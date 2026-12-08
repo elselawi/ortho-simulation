@@ -77,121 +77,124 @@ export interface ArchParams {
 
 export const ARCH_PARAMS: Record<'upper' | 'lower', ArchParams> = {
   upper: {
-    // Parametric dental arch (ovoid/catenary-blended curve in XZ plane)
-    // Anterior apex at Z = +zApex, posterior molars flare gently to width halfWidth
-    zApex: 27.6,
-    halfWidthPosterior: 28.4,
-    anteriorCurvature: 19.6, // radius-like width scale in anterior region
-    archLength: 52.5,
+    // Parametric ovoid-parabolic dental arch in XZ plane:
+    // Broad natural anterior curve (central yaw ~8.5 deg, lateral ~27 deg, canine ~45 deg)
+    // flaring smoothly into posterior buccal corridors
+    zApex: 27.9,
+    halfWidthPosterior: 29.2,
+    anteriorCurvature: 21.8,
+    archLength: 50.6,
     occlusalPlaneY: 0.0,
     ySign: 1, // roots point +Y, crowns point -Y
-    speeDepth: 1.1
+    speeDepth: 0.55
   },
   lower: {
-    // Slightly tighter than upper arch to create natural ~2.2 mm overjet and buccal overjet
-    zApex: 25.3,
-    halfWidthPosterior: 26.2,
-    anteriorCurvature: 17.4,
-    archLength: 50.5,
+    // Nested inside upper arch for ~2.2 mm anterior overjet, textbook Angle Class I canine & molar seating
+    zApex: 25.95,
+    halfWidthPosterior: 26.8,
+    anteriorCurvature: 19.8,
+    archLength: 46.8,
     occlusalPlaneY: 0.0,
     ySign: -1, // roots point -Y, crowns point +Y
-    speeDepth: 1.25
+    speeDepth: 0.85
   }
 };
 
 /**
  * Per-tooth-position anatomical templates (1 = central incisor ... 8 = third molar).
- * Dimensions calibrated to average adult Caucasian/universal clinical orthodontic tables (Wheeler / Moyers / MBT).
+ * Dimensions calibrated to average adult clinical orthodontic tables (Wheeler / Moyers / MBT)
+ * with textbook W/H ratios (1: 81.9%, 2: 74.0%, 3: 75.7%), high-low-high anterior zeniths,
+ * smooth 7-to-7 straight-wire bracket slot heights, and a harmonious consonant smile arc.
  */
 export const UPPER_TOOTH_TEMPLATES: Record<number, ToothTemplate> = {
   1: {
     type: 'incisor_central',
     name: 'Central Incisor',
     mesiodistal: 8.6,
-    labiolingual: 7.1,
-    crownHeight: 10.4,
+    labiolingual: 7.0,
+    crownHeight: 10.5, // W/H = 81.9% (ideal 80-83%)
     rootLength: 13.0,
     roots: 1,
     bracketed: true,
     bracketType: 'twin',
-    faRatio: 0.46, // FA point from CEJ toward incisal (fraction of crownHeight)
-    defaultTip: 4.0,
-    defaultTorque: 14.0, // MBT +17°, slightly softened for visual labial root harmony
+    faRatio: 0.56, // smooth 7-to-7 straight-wire slot plane (~3.25-3.40 mm)
+    defaultTip: 3.2,
+    defaultTorque: 11.0,
     defaultRotation: 0,
-    verticalOffset: 1.15, // positive = deeper toward/past occlusal plane (creates overbite)
+    verticalOffset: 1.55, // incisal edge at Y ~ -1.20 mm (~2.2 mm overbite)
     inOutOffset: 0.0,
     hasIntegralHook: false
   },
   2: {
     type: 'incisor_lateral',
     name: 'Lateral Incisor',
-    mesiodistal: 6.6,
-    labiolingual: 6.2,
-    crownHeight: 9.0,
+    mesiodistal: 6.55,
+    labiolingual: 6.1,
+    crownHeight: 8.85, // W/H = 74.0% (ideal 73-76%); ~0.95 mm more coronal zenith than 1 & 3
     rootLength: 12.6,
     roots: 1,
     bracketed: true,
     bracketType: 'twin',
-    faRatio: 0.48,
-    defaultTip: 8.0,
-    defaultTorque: 9.0,
+    faRatio: 0.525,
+    defaultTip: 5.5,
+    defaultTorque: 7.5,
     defaultRotation: 0,
-    verticalOffset: 0.55, // slightly shorter than central (~0.6 mm incisal step)
-    inOutOffset: -0.45, // natural inset of upper lateral
+    verticalOffset: 0.78, // ~0.60 mm gingival step vs central for consonant smile arc
+    inOutOffset: -0.26, // subtle natural lateral inset
     hasIntegralHook: false
   },
   3: {
     type: 'canine',
     name: 'Canine',
-    mesiodistal: 7.7,
-    labiolingual: 8.0,
-    crownHeight: 10.2,
-    rootLength: 16.5, // longest root in the arch
+    mesiodistal: 7.65,
+    labiolingual: 7.9,
+    crownHeight: 10.1, // W/H = 75.7% (ideal 75-78%); high zenith matching central (high-low-high!)
+    rootLength: 15.8, // longest root in the arch
     roots: 1,
     bracketed: true,
     bracketType: 'twin',
-    faRatio: 0.47,
-    defaultTip: 8.0,
+    faRatio: 0.535, // aligns smoothly with 12 & 14 slots
+    defaultTip: 5.5,
     defaultTorque: -3.0,
     defaultRotation: 0,
-    verticalOffset: 1.05,
-    inOutOffset: 0.35, // canine prominence
+    verticalOffset: 0.65, // cusp tip consonant with central (~-1.05 mm), zenith high (~9.05 mm)
+    inOutOffset: 0.24, // natural canine prominence
     hasIntegralHook: true
   },
   4: {
     type: 'premolar_first',
     name: 'First Premolar',
     mesiodistal: 7.0,
-    labiolingual: 9.0,
-    crownHeight: 8.4,
-    rootLength: 13.6,
+    labiolingual: 8.9,
+    crownHeight: 8.35,
+    rootLength: 13.4,
     roots: 2, // bifurcated buccal & palatal roots
     bracketed: true,
     bracketType: 'twin',
-    faRatio: 0.50,
+    faRatio: 0.48,
     defaultTip: 2.0,
     defaultTorque: -7.0,
     defaultRotation: 0,
-    verticalOffset: 0.45,
-    inOutOffset: 0.1,
+    verticalOffset: 0.42, // clean Class I buccal cusp overlap
+    inOutOffset: 0.08,
     hasIntegralHook: true
   },
   5: {
     type: 'premolar_second',
     name: 'Second Premolar',
     mesiodistal: 6.7,
-    labiolingual: 8.9,
-    crownHeight: 8.1,
-    rootLength: 13.8,
+    labiolingual: 8.8,
+    crownHeight: 8.05,
+    rootLength: 13.6,
     roots: 1,
     bracketed: true,
     bracketType: 'twin',
-    faRatio: 0.50,
+    faRatio: 0.48,
     defaultTip: 2.0,
-    defaultTorque: -7.0,
+    defaultTorque: -7.5,
     defaultRotation: 0,
-    verticalOffset: 0.35,
-    inOutOffset: 0.1,
+    verticalOffset: 0.28,
+    inOutOffset: 0.08,
     hasIntegralHook: true
   },
   6: {
@@ -199,52 +202,52 @@ export const UPPER_TOOTH_TEMPLATES: Record<number, ToothTemplate> = {
     name: 'First Molar',
     mesiodistal: 10.4,
     labiolingual: 11.1,
-    crownHeight: 7.6,
-    rootLength: 13.0,
+    crownHeight: 7.55,
+    rootLength: 12.8,
     roots: 3, // MB, DB, Palatal
     bracketed: true,
     bracketType: 'molar_tube',
-    faRatio: 0.50,
+    faRatio: 0.43,
     defaultTip: 2.0,
-    defaultTorque: -11.0,
-    defaultRotation: -6.0, // subtle distobuccal offset
-    verticalOffset: 0.25,
-    inOutOffset: 0.35,
+    defaultTorque: -10.5,
+    defaultRotation: -5.0, // subtle mesiopalatal/distobuccal Class I offset
+    verticalOffset: 0.15, // MB cusp seats cleanly into L6 buccal groove
+    inOutOffset: 0.28,
     hasIntegralHook: true
   },
   7: {
     type: 'molar_second',
     name: 'Second Molar',
     mesiodistal: 9.3,
-    labiolingual: 10.6,
-    crownHeight: 7.2,
-    rootLength: 12.2,
+    labiolingual: 10.5,
+    crownHeight: 7.15,
+    rootLength: 12.0,
     roots: 3,
     bracketed: true,
     bracketType: 'molar_tube',
-    faRatio: 0.50,
+    faRatio: 0.42,
     defaultTip: 0.0,
-    defaultTorque: -12.0,
-    defaultRotation: -4.0,
+    defaultTorque: -11.5,
+    defaultRotation: -3.5,
     verticalOffset: 0.0,
-    inOutOffset: 0.2,
+    inOutOffset: 0.16,
     hasIntegralHook: true
   },
   8: {
     type: 'molar_third',
     name: 'Third Molar (Wisdom)',
     mesiodistal: 8.4,
-    labiolingual: 9.6,
-    crownHeight: 6.6,
-    rootLength: 10.8,
+    labiolingual: 9.5,
+    crownHeight: 6.5,
+    rootLength: 10.6,
     roots: 3,
     bracketed: false, // brackets span 7-to-7 only
     bracketType: 'none',
-    faRatio: 0.50,
-    defaultTip: -4.0,
-    defaultTorque: -13.0,
-    defaultRotation: -3.0,
-    verticalOffset: -0.45,
+    faRatio: 0.42,
+    defaultTip: -3.0,
+    defaultTorque: -12.5,
+    defaultRotation: -2.5,
+    verticalOffset: -0.25,
     inOutOffset: 0.0,
     hasIntegralHook: false
   }
@@ -257,15 +260,15 @@ export const LOWER_TOOTH_TEMPLATES: Record<number, ToothTemplate> = {
     mesiodistal: 5.4,
     labiolingual: 5.9,
     crownHeight: 8.8,
-    rootLength: 12.4,
+    rootLength: 12.2,
     roots: 1,
     bracketed: true,
     bracketType: 'twin',
-    faRatio: 0.50,
-    defaultTip: 0.0,
-    defaultTorque: 2.0, // gentle physiological lower incisor proclination
+    faRatio: 0.54,
+    defaultTip: 0.5,
+    defaultTorque: 2.5, // gentle physiological lower incisor proclination
     defaultRotation: 0,
-    verticalOffset: 1.05, // rises ~1.05 mm above Y=0 for realistic ~2.2 mm overbite
+    verticalOffset: 1.25, // incisal edge Y ~ +0.98 mm (~2.2 mm overbite with U11)
     inOutOffset: 0.0,
     hasIntegralHook: false
   },
@@ -275,15 +278,15 @@ export const LOWER_TOOTH_TEMPLATES: Record<number, ToothTemplate> = {
     mesiodistal: 5.9,
     labiolingual: 6.2,
     crownHeight: 9.1,
-    rootLength: 13.0,
+    rootLength: 12.8,
     roots: 1,
     bracketed: true,
     bracketType: 'twin',
-    faRatio: 0.50,
-    defaultTip: 1.0,
+    faRatio: 0.555,
+    defaultTip: 1.5,
     defaultTorque: 2.0,
     defaultRotation: 0,
-    verticalOffset: 1.0,
+    verticalOffset: 1.22,
     inOutOffset: 0.0,
     hasIntegralHook: false
   },
@@ -292,17 +295,17 @@ export const LOWER_TOOTH_TEMPLATES: Record<number, ToothTemplate> = {
     name: 'Canine',
     mesiodistal: 6.8,
     labiolingual: 7.4,
-    crownHeight: 10.3,
-    rootLength: 15.2,
+    crownHeight: 10.1,
+    rootLength: 14.8,
     roots: 1,
     bracketed: true,
     bracketType: 'twin',
-    faRatio: 0.48,
+    faRatio: 0.585,
     defaultTip: 3.5,
-    defaultTorque: -4.0,
+    defaultTorque: -3.5,
     defaultRotation: 0,
-    verticalOffset: 1.15,
-    inOutOffset: 0.25,
+    verticalOffset: 1.05, // cusp tip seats cleanly in U2-U3 embrasure
+    inOutOffset: 0.22,
     hasIntegralHook: true
   },
   4: {
@@ -311,52 +314,52 @@ export const LOWER_TOOTH_TEMPLATES: Record<number, ToothTemplate> = {
     mesiodistal: 7.0,
     labiolingual: 7.7,
     crownHeight: 8.4,
-    rootLength: 13.6,
+    rootLength: 13.4,
     roots: 1,
     bracketed: true,
     bracketType: 'twin',
     faRatio: 0.50,
     defaultTip: 2.0,
-    defaultTorque: -11.0,
+    defaultTorque: -10.5,
     defaultRotation: 0,
-    verticalOffset: 0.55,
+    verticalOffset: 0.72,
     inOutOffset: 0.05,
     hasIntegralHook: true
   },
   5: {
     type: 'premolar_lower',
     name: 'Second Premolar',
-    mesiodistal: 7.2,
+    mesiodistal: 7.15,
     labiolingual: 8.2,
     crownHeight: 8.1,
-    rootLength: 13.8,
+    rootLength: 13.6,
     roots: 1,
     bracketed: true,
     bracketType: 'twin',
-    faRatio: 0.50,
+    faRatio: 0.48,
     defaultTip: 2.0,
-    defaultTorque: -15.0,
+    defaultTorque: -14.5,
     defaultRotation: 0,
-    verticalOffset: 0.45,
-    inOutOffset: 0.1,
+    verticalOffset: 0.58,
+    inOutOffset: 0.08,
     hasIntegralHook: true
   },
   6: {
     type: 'molar_lower_first',
     name: 'First Molar',
-    mesiodistal: 11.0,
+    mesiodistal: 11.1,
     labiolingual: 10.4,
     crownHeight: 7.5,
-    rootLength: 13.4,
+    rootLength: 13.2,
     roots: 2, // mesial & distal roots
     bracketed: true,
     bracketType: 'molar_tube',
-    faRatio: 0.50,
+    faRatio: 0.43,
     defaultTip: 2.0,
-    defaultTorque: -18.0,
+    defaultTorque: -17.5,
     defaultRotation: 0,
-    verticalOffset: 0.35,
-    inOutOffset: 0.25,
+    verticalOffset: 0.30, // buccal groove receives U6 MB cusp cleanly
+    inOutOffset: 0.22,
     hasIntegralHook: true
   },
   7: {
@@ -365,16 +368,16 @@ export const LOWER_TOOTH_TEMPLATES: Record<number, ToothTemplate> = {
     mesiodistal: 10.0,
     labiolingual: 10.0,
     crownHeight: 7.0,
-    rootLength: 12.4,
+    rootLength: 12.2,
     roots: 2,
     bracketed: true,
     bracketType: 'molar_tube',
-    faRatio: 0.50,
+    faRatio: 0.41,
     defaultTip: 2.0,
-    defaultTorque: -20.0,
+    defaultTorque: -19.5,
     defaultRotation: 0,
-    verticalOffset: 0.55, // rises along Curve of Spee
-    inOutOffset: 0.15,
+    verticalOffset: 0.35, // gentle upward posterior Curve of Spee
+    inOutOffset: 0.14,
     hasIntegralHook: true
   },
   8: {
@@ -383,15 +386,15 @@ export const LOWER_TOOTH_TEMPLATES: Record<number, ToothTemplate> = {
     mesiodistal: 9.2,
     labiolingual: 9.4,
     crownHeight: 6.5,
-    rootLength: 11.0,
+    rootLength: 10.8,
     roots: 2,
     bracketed: false, // brackets span 7-to-7 only
     bracketType: 'none',
-    faRatio: 0.50,
-    defaultTip: 4.0,
-    defaultTorque: -22.0,
+    faRatio: 0.41,
+    defaultTip: 3.5,
+    defaultTorque: -20.5,
     defaultRotation: 0,
-    verticalOffset: 0.75,
+    verticalOffset: 0.40,
     inOutOffset: 0.0,
     hasIntegralHook: false
   }

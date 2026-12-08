@@ -76,11 +76,31 @@ function createRoundedBox(w: number, h: number, d: number, radius = 0.12) {
   const geom = new THREE.ExtrudeGeometry(shape, {
     depth: d,
     bevelEnabled: true,
-    bevelThickness: Math.min(0.055, d * 0.22),
-    bevelSize: Math.min(0.05, r * 0.45),
-    bevelSegments: 2
+    bevelThickness: Math.min(0.06, d * 0.24),
+    bevelSize: Math.min(0.055, r * 0.48),
+    bevelSegments: 3
   });
   geom.translate(0, 0, -d * 0.5);
+  return geom;
+}
+
+/**
+ * Create a subtly curved orthodontic mesh bonding pad that hugs the convex labial enamel
+ * surface smoothly without floating mesial/distal corners.
+ */
+function createContouredPad(w: number, h: number, d: number, radius = 0.32, curveK = 0.032) {
+  const geom = createRoundedBox(w, h, d, radius);
+  const pos = geom.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    // Curve mesial/distal & gingival/occlusal pad edges slightly lingually (-Z) to hug curved enamel
+    const bend = -(x * x * curveK + y * y * (curveK * 0.45));
+    pos.setZ(i, z + bend);
+  }
+  pos.needsUpdate = true;
+  geom.computeVertexNormals();
   return geom;
 }
 
@@ -140,8 +160,9 @@ export function createTwinBracket(
     ? materials.getElastomericMaterial(options.ligatureColor)
     : materials.ligatureDefault;
 
-  // 1) Mesh bonding base pad flush on enamel (z: -0.04 -> 0.22)
-  const padMesh = new THREE.Mesh(createRoundedBox(padW, padH, padD, 0.30), brushed);
+  // 1) Contoured mesh bonding base pad flush on curved labial enamel (z: -0.05 -> 0.21)
+  const padCurve = toothSpec.type === 'canine' || toothSpec.type.startsWith('premolar') ? 0.042 : 0.026;
+  const padMesh = new THREE.Mesh(createContouredPad(padW, padH, padD, 0.30, padCurve), brushed);
   padMesh.position.set(0, 0, padD * 0.5 - 0.03);
   padMesh.castShadow = true;
   group.add(padMesh);
@@ -263,8 +284,8 @@ export function createMolarTube(
   const steel = materials.stainlessSteel;
   const brushed = materials.brushedSteel;
 
-  // 1) Contoured molar bonding pad (z: -0.03 -> 0.21)
-  const padMesh = new THREE.Mesh(createRoundedBox(padW, padH, padD, 0.34), brushed);
+  // 1) Contoured molar bonding pad hugging convex buccal enamel (z: -0.04 -> 0.20)
+  const padMesh = new THREE.Mesh(createContouredPad(padW, padH, padD, 0.34, 0.026), brushed);
   padMesh.position.set(0, 0, padD * 0.5 - 0.03);
   padMesh.castShadow = true;
   group.add(padMesh);

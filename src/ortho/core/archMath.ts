@@ -48,11 +48,13 @@ export function evaluateArchCurve(arch: ArchName, u: number, archExpansion = 0):
   const s = Math.abs(u); // 0 at midline, ~1 at distal of 8
   const sign = u >= 0 ? 1 : -1;
 
-  // Width grows rapidly in anterior (incisors -> canines) then smoothly tapers toward molars
-  // Blends sinusoidal anterior curvature with gentle posterior flare (beta-function arch form)
+  // Smooth ovoid-parabolic dental arch:
+  // Broad rounded anterior curve (central yaw ~8.5 deg, lateral ~27 deg, canine ~45 deg)
+  // transitioning cleanly into smooth buccal corridors posteriorly.
   const halfW = p.halfWidthPosterior + archExpansion * 0.5;
-  const xMag = halfW * Math.pow(Math.sin((Math.min(s, 1.15) * Math.PI) / 2.18), 0.86);
-  const z = p.zApex - p.archLength * Math.pow(s, 1.58);
+  const sClamped = Math.min(s, 1.15);
+  const xMag = halfW * Math.sin(sClamped * Math.PI * 0.452);
+  const z = p.zApex - p.archLength * (0.58 * s * s + 0.42 * s * s * s);
 
   return new THREE.Vector3(sign * xMag, 0, z);
 }
@@ -108,10 +110,11 @@ export function arcLengthToS(arch: ArchName, targetArc: number): number {
  */
 export function computeIdealArcDistances(arch: ArchName): Record<number, number> {
   const templates = arch === 'upper' ? UPPER_TOOTH_TEMPLATES : LOWER_TOOTH_TEMPLATES;
-  // Tight physiological interproximal contacts (slight overlap accounts for convex contact heights)
-  const contactGap = arch === 'upper' ? -0.18 : -0.14;
+  // Tight physiological interproximal contacts: slight contact overlap keeps enamel touching
+  // cleanly across convex proximal walls without gaps or heavy clipping.
+  const contactGap = arch === 'upper' ? -0.10 : -0.08;
   const distances: Record<number, number> = {};
-  let cursor = arch === 'upper' ? -0.22 : -0.14; // tight interincisal midline contact
+  let cursor = arch === 'upper' ? -0.10 : -0.06; // tight midline contact between 11/21 & 41/31
   for (let pos = 1; pos <= 8; pos++) {
     const w = templates[pos].mesiodistal;
     const center = cursor + w * 0.5;
@@ -149,14 +152,9 @@ export function computeBaselineToothFrame(toothSpec: ToothSpec, archExpansion = 
   const tangentRL = pPlus.clone().sub(pMinus).normalize();
 
   // Outward buccal/labial normal in XZ plane:
-  // At midline u=0, tangentRL = (+1, 0, 0). We want buccal = (0, 0, +1).
-  // (-tangentRL.z, 0, tangentRL.x) = (0, 0, +1)! Verify at left molar: tangentRL = (0, 0, -1) -> (+1, 0, 0) = +X (buccal!).
-  // Verify at right molar: tangentRL = (0, 0, +1) -> (-1, 0, 0) = -X (buccal!). Exact everywhere!
   const eBuccal = new THREE.Vector3(-tangentRL.z, 0, tangentRL.x).normalize();
 
   // Mesial tangent points TOWARD the midline:
-  // On left side (sideSign = +1), midline is decreasing u -> -tangentRL
-  // On right side (sideSign = -1), midline is increasing u -> +tangentRL
   const eMesial = tangentRL.clone().multiplyScalar(-sideSign).normalize();
 
   // Occlusal direction: downward (-Y) for upper, upward (+Y) for lower
@@ -169,21 +167,36 @@ export function computeBaselineToothFrame(toothSpec: ToothSpec, archExpansion = 
   // Apply subtle Curve of Spee along sagittal axis
   const speeT = Math.min(1, s / 0.85);
   const speeWave = Math.sin(speeT * Math.PI) * ARCH_PARAMS[arch].speeDepth;
-  // Upper dips slightly downward at premolars/6; lower dips slightly downward too (concave up)
-  const speeY = -speeWave * 0.45;
-
-  // Position of CEJ so crown tip/occlusal surface reaches the target verticalOffset relative to occlusal plane Y=0:
-  // Upper crown points -Y, so CEJ sits at Y = +(crownHeight - verticalOffset) + speeY
-  // Lower crown points +Y, so CEJ sits at Y = -(crownHeight - verticalOffset) + speeY
-  const cejY = ySign * (crownHeight - verticalOffset) + speeY;
-
-  // Apply subtle buccal in-out offset (Andrews Key / canine prominence / lateral inset)
-  const cejPos = pCenter.clone().addScaledVector(eBuccal, inOutOffset);
-  cejPos.y = cejY;
+  const speeY = -speeWave * 0.40;
 
   // Base orientation matrix (columns: eX, eOcclusal, eBuccal)
   const baseMatrix = new THREE.Matrix4().makeBasis(eX, eOcclusal, eBuccal);
   const baseQuat = new THREE.Quaternion().setFromRotationMatrix(baseMatrix);
+
+  // Pivot baseline Andrews Keys (defaultTip, defaultTorque, defaultRotation) around the
+  // crown's FA/contact midpoint (y = crownHeight * 0.56) so the crown & interproximal contacts
+  // sit directly on the ideal arch curve while roots naturally incline palatally & distally!
+  const qBaseLocal = new THREE.Quaternion()
+    .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), toothSpec.defaultTorque * DEG2RAD))
+    .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -mesialSign * toothSpec.defaultTip * DEG2RAD))
+    .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -mesialSign * toothSpec.defaultRotation * DEG2RAD));
+
+  const crownAnchorLocal = new THREE.Vector3(0, crownHeight * 0.56, 0);
+  const anchorDispLocal = crownAnchorLocal.clone().applyQuaternion(qBaseLocal).sub(crownAnchorLocal);
+  const anchorDispWorld = anchorDispLocal.applyQuaternion(baseQuat);
+
+  // Position of CEJ so crown tip reaches target verticalOffset relative to occlusal plane Y=0
+  // (compensating for vertical foreshortening from torque/tip)
+  const incisalTipLocal = new THREE.Vector3(0, crownHeight, 0).applyQuaternion(qBaseLocal);
+  const effectiveCrownY = incisalTipLocal.y;
+  const cejY = ySign * (effectiveCrownY - verticalOffset) + speeY;
+
+  // Apply subtle buccal in-out offset (Andrews Key / canine prominence / lateral inset)
+  // and subtract anchorDispWorld in XZ so crowns sit cleanly on the arch with tight contacts.
+  const cejPos = pCenter.clone().addScaledVector(eBuccal, inOutOffset);
+  cejPos.x -= anchorDispWorld.x;
+  cejPos.z -= anchorDispWorld.z;
+  cejPos.y = cejY;
 
   return {
     cejPos,

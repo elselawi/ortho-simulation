@@ -45,13 +45,15 @@ export interface CameraPreset {
 export interface LightingTheme {
   label: string;
   bgClass: string;
+  exposure: number;
   envIntensity: number;
   keyIntensity: number;
   fillIntensity: number;
   rimIntensity: number;
+  sideFillIntensity: number;
+  bounceIntensity: number;
 }
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 export const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
   frontal: {
@@ -114,26 +116,35 @@ export const LIGHTING_THEMES: Record<LightingThemeId, LightingTheme> = {
   studio: {
     label: 'Clinical Studio',
     bgClass: 'theme-studio',
-    envIntensity: 0.95,
-    keyIntensity: 2.15,
-    fillIntensity: 0.85,
-    rimIntensity: 1.15
+    exposure: 0.93,
+    envIntensity: 0.82,
+    keyIntensity: 1.62,
+    fillIntensity: 0.62,
+    rimIntensity: 0.98,
+    sideFillIntensity: 0.42,
+    bounceIntensity: 0.72
   },
   light: {
     label: 'Dental Light',
     bgClass: 'theme-light',
-    envIntensity: 1.05,
-    keyIntensity: 2.35,
-    fillIntensity: 1.15,
-    rimIntensity: 0.9
+    exposure: 0.90,
+    envIntensity: 0.90,
+    keyIntensity: 1.82,
+    fillIntensity: 0.80,
+    rimIntensity: 0.82,
+    sideFillIntensity: 0.48,
+    bounceIntensity: 0.78
   },
   xray: {
     label: 'Root X-Ray',
     bgClass: 'theme-xray',
-    envIntensity: 0.75,
-    keyIntensity: 1.7,
-    fillIntensity: 0.65,
-    rimIntensity: 1.65
+    exposure: 0.96,
+    envIntensity: 0.68,
+    keyIntensity: 1.44,
+    fillIntensity: 0.52,
+    rimIntensity: 1.48,
+    sideFillIntensity: 0.36,
+    bounceIntensity: 0.62
   }
 };
 
@@ -158,6 +169,7 @@ export class SceneManager {
   _rafId: number | null;
   hemiLight!: THREE.HemisphereLight;
   keyLight!: THREE.DirectionalLight;
+  sideFillLight!: THREE.DirectionalLight;
   rimLight!: THREE.DirectionalLight;
   bounceLight!: THREE.DirectionalLight;
   _onResize!: () => void;
@@ -189,16 +201,24 @@ export class SceneManager {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(w, h);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 0.94;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.container.appendChild(this.renderer.domElement);
 
-    // PMREM clinical softbox reflections
+    // Custom clinical macro-photography softbox PMREM studio environment
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.envRenderTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    const studioScene = this._buildClinicalStudioEnv();
+    this.envRenderTarget = pmrem.fromScene(studioScene, 0.035);
     this.scene.environment = this.envRenderTarget.texture;
-    this.scene.environmentIntensity = 0.95;
+    this.scene.environmentIntensity = 0.88;
+    studioScene.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry.dispose();
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+        else obj.material.dispose();
+      }
+    });
     pmrem.dispose();
 
     // Lighting rig
@@ -246,12 +266,85 @@ export class SceneManager {
     this._rafId = requestAnimationFrame(this._animate);
   }
 
+  /**
+   * Build a dedicated clinical dental macro-photography softbox environment for PMREM baking:
+   *  - Dark neutral negative-fill cavity so enamel & chrome have crisp specular micro-contrast
+   *  - Overhead warm-daylight softbox key panel (5400K)
+   *  - Dual lateral vertical diffuser strips catching mesiofacial & distofacial line angles
+   *  - Cool rear rim strip + gentle warm inferior bounce panel
+   */
+  _buildClinicalStudioEnv(): THREE.Scene {
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0x525d6e);
+
+    const addSoftbox = (
+      w: number,
+      h: number,
+      pos: [number, number, number],
+      colorHex: number,
+      intensity: number
+    ) => {
+      const mat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(colorHex).multiplyScalar(intensity),
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      mesh.position.set(pos[0], pos[1], pos[2]);
+      mesh.lookAt(0, 0, 0);
+      envScene.add(mesh);
+    };
+
+    // Bright neutral clinical studio cyclorama dome (gives surgical stainless steel gleaming silver luster
+    // while preserving controlled mid-tone contrast on wet enamel & gingiva)
+    const domeGeom = new THREE.SphereGeometry(60, 24, 16);
+    const dPos = domeGeom.attributes.position;
+    const dCols: number[] = [];
+    const colTop = new THREE.Color(0x9aa6b8);
+    const colMid = new THREE.Color(0x6d798c);
+    const colBot = new THREE.Color(0x4a5363);
+    const cTmp = new THREE.Color();
+    for (let i = 0; i < dPos.count; i++) {
+      const ny = dPos.getY(i) / 60;
+      if (ny >= 0) {
+        cTmp.lerpColors(colMid, colTop, ny);
+      } else {
+        cTmp.lerpColors(colMid, colBot, -ny);
+      }
+      dCols.push(cTmp.r, cTmp.g, cTmp.b);
+    }
+    domeGeom.setAttribute('color', new THREE.Float32BufferAttribute(dCols, 3));
+    const dome = new THREE.Mesh(
+      domeGeom,
+      new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })
+    );
+    envScene.add(dome);
+
+    // 1) Main overhead clinical softbox (crisp smooth window highlight across labial enamel & steel)
+    addSoftbox(34, 20, [6, 30, 22], 0xfffaf2, 2.8);
+
+    // 2) Dual twin-flash lateral vertical diffuser strips (classic intraoral macro photography rig!)
+    addSoftbox(15, 28, [32, 6, 22], 0xfff9f0, 2.3);
+    addSoftbox(15, 28, [-32, 7, 22], 0xeef5ff, 1.9);
+
+    // 3) Broad frontal studio diffuser card (ensures gleaming bright 316L brackets & natural enamel luster)
+    addSoftbox(32, 18, [0, 3, 38], 0xf8faff, 1.35);
+
+    // 4) Cool rear-upper rim light strip separating posterior silhouettes & incisal translucency
+    addSoftbox(36, 16, [-10, 20, -34], 0xd6e8ff, 2.0);
+
+    // 5) Warm inferior dental bounce panel (illuminates upper occlusal tables, palatal rugae & lower brackets!)
+    addSoftbox(38, 28, [0, -28, 14], 0xfff4ec, 1.85);
+
+    return envScene;
+  }
+
   _setupLights() {
-    this.hemiLight = new THREE.HemisphereLight(0xf6f9ff, 0x3b3d52, 0.85);
+    this.hemiLight = new THREE.HemisphereLight(0xf6f9ff, 0x625a68, 0.62);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfffaf2, 2.15);
-    this.keyLight.position.set(42, 62, 85);
+    // Key clinical studio light positioned at 3/4 overhead angle for sculptural micro-contrast
+    this.keyLight = new THREE.DirectionalLight(0xfffaf2, 1.62);
+    this.keyLight.position.set(44, 60, 78);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(2048, 2048);
     this.keyLight.shadow.camera.near = 20;
@@ -261,17 +354,23 @@ export class SceneManager {
     this.keyLight.shadow.camera.right = d;
     this.keyLight.shadow.camera.top = d;
     this.keyLight.shadow.camera.bottom = -d;
-    this.keyLight.shadow.bias = -0.0004;
+    this.keyLight.shadow.bias = -0.00025;
+    this.keyLight.shadow.normalBias = 0.04;
     this.scene.add(this.keyLight);
 
-    // Subtle cool-toned rim light separating silhouettes
-    this.rimLight = new THREE.DirectionalLight(0xbcd8ff, 1.15);
-    this.rimLight.position.set(-60, 28, -68);
+    // Cool balanced contralateral fill light revealing labial line angles & buccal corridor depth
+    this.sideFillLight = new THREE.DirectionalLight(0xe2efff, 0.42);
+    this.sideFillLight.position.set(-54, 22, 52);
+    this.scene.add(this.sideFillLight);
+
+    // Crisp cool-toned rear rim light accentuating translucent incisal edges & silhouettes
+    this.rimLight = new THREE.DirectionalLight(0xc2dcff, 0.98);
+    this.rimLight.position.set(-58, 30, -66);
     this.scene.add(this.rimLight);
 
-    // Soft inferior bounce light illuminating lower brackets & palatal vault
-    this.bounceLight = new THREE.DirectionalLight(0xffe9e4, 0.55);
-    this.bounceLight.position.set(0, -55, 45);
+    // Warm inferior bounce light illuminating upper occlusal anatomy, palatal vault & lower brackets
+    this.bounceLight = new THREE.DirectionalLight(0xfff1ea, 0.72);
+    this.bounceLight.position.set(0, -62, 34);
     this.scene.add(this.bounceLight);
   }
 
@@ -392,10 +491,13 @@ export class SceneManager {
     document.body.classList.remove('theme-studio', 'theme-light', 'theme-xray');
     document.body.classList.add(theme.bgClass);
 
+    this.renderer.toneMappingExposure = theme.exposure;
     this.scene.environmentIntensity = theme.envIntensity;
     this.keyLight.intensity = theme.keyIntensity;
     this.hemiLight.intensity = theme.fillIntensity;
     this.rimLight.intensity = theme.rimIntensity;
+    this.sideFillLight.intensity = theme.sideFillIntensity;
+    this.bounceLight.intensity = theme.bounceIntensity;
   }
 
   setLabelMode(mode: LabelMode) {
