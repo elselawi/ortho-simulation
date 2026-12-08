@@ -7,9 +7,11 @@
  */
 
 import * as THREE from 'three';
-import { resolveToothId } from '../core/toothIds.js';
+import type { AuxContext } from './index.ts';
+import type { AnchorRefShape, OpeningCoilSpec } from '../core/scenarioTypes.ts';
+import { resolveToothId } from '../core/toothIds.ts';
 
-export function createOpeningCoilAuxiliary(spec, context) {
+export function createOpeningCoilAuxiliary(spec: OpeningCoilSpec, context: AuxContext) {
   const group = new THREE.Group();
   group.name = `aux_openingCoil_${spec.id || 'anon'}`;
 
@@ -30,8 +32,11 @@ export function createOpeningCoilAuxiliary(spec, context) {
       return;
     }
 
-    const fdiA = resolveToothId(typeof pair[0] === 'string' ? pair[0] : pair[0]?.tooth);
-    const fdiB = resolveToothId(typeof pair[1] === 'string' ? pair[1] : pair[1]?.tooth);
+    const toothOf = (ref: unknown): string | undefined =>
+      typeof ref === 'string' ? ref : (ref as AnchorRefShape | undefined)?.tooth;
+
+    const fdiA = resolveToothId(toothOf(pair[0]));
+    const fdiB = resolveToothId(toothOf(pair[1]));
     if (!fdiA || !fdiB) {
       group.visible = false;
       return;
@@ -71,7 +76,7 @@ export function createOpeningCoilAuxiliary(spec, context) {
     const samplesPerTurn = 10;
     const totalSteps = turns * samplesPerTurn;
     const upRef = new THREE.Vector3(0, 1, 0);
-    const helixPts = [];
+    const helixPts: THREE.Vector3[] = [];
 
     for (let i = 0; i <= totalSteps; i++) {
       const frac = i / totalSteps;

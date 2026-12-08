@@ -6,22 +6,76 @@
  * scenarios declare them by `type` inside `setup.auxiliaries` or `stages[i].auxiliaries`.
  */
 
-import { createHookAuxiliary } from './hook.js';
-import { createButtonAuxiliary } from './button.js';
-import { createTadAuxiliary } from './tad.js';
-import { createElasticAuxiliary } from './elastic.js';
-import { createPowerChainAuxiliary } from './powerChain.js';
-import { createClosingCoilAuxiliary } from './closingCoil.js';
-import { createOpeningCoilAuxiliary } from './openingCoil.js';
-import { createPalatalArchAuxiliary } from './palatalArch.js';
-import { createCantileverAuxiliary } from './cantilever.js';
-import { createForceVectorAuxiliary } from './forceVector.js';
-import { DynamicArchwire } from './archwire.js';
+import type * as THREE from 'three';
+import { createHookAuxiliary } from './hook.ts';
+import { createButtonAuxiliary } from './button.ts';
+import { createTadAuxiliary } from './tad.ts';
+import { createElasticAuxiliary } from './elastic.ts';
+import { createPowerChainAuxiliary } from './powerChain.ts';
+import { createClosingCoilAuxiliary } from './closingCoil.ts';
+import { createOpeningCoilAuxiliary } from './openingCoil.ts';
+import { createPalatalArchAuxiliary } from './palatalArch.ts';
+import { createCantileverAuxiliary } from './cantilever.ts';
+import { createForceVectorAuxiliary } from './forceVector.ts';
+import { DynamicArchwire } from './archwire.ts';
+import type {
+  AuxSpec,
+  AuxiliaryType,
+  ButtonSpec,
+  CantileverSpec,
+  ClosingCoilSpec,
+  ElasticSpec,
+  ForceVectorSpec,
+  HookSpec,
+  OpeningCoilSpec,
+  PalatalArchSpec,
+  PowerChainSpec,
+  TadSpec
+} from '../core/scenarioTypes.ts';
+import type { DentalModel } from '../core/dentalModel.ts';
+import type { AnchorResolver } from '../core/anchorResolver.ts';
+import type { createMaterials } from '../constants/materials.ts';
 
-export const AUXILIARY_FACTORIES = {
+/** Services the factories need from the live scene. */
+export interface AuxContext {
+  anchorResolver: AnchorResolver;
+  dentalModel: DentalModel;
+  materials: ReturnType<typeof createMaterials>;
+  showForceVectors: boolean;
+}
+
+/** Every auxiliary instance exposes a group, a frame update and a disposer. */
+export interface AuxiliaryInstance {
+  id?: string;
+  type: string;
+  group: THREE.Group;
+  update: () => void;
+  dispose: () => void;
+}
+
+/** Spec type produced for each auxiliary `type` key, mirroring `AuxSpec`. */
+export interface AuxSpecByType {
+  hook: HookSpec;
+  button: ButtonSpec;
+  biteTurbo: ButtonSpec;
+  tad: TadSpec;
+  elastic: ElasticSpec;
+  powerChain: PowerChainSpec;
+  closingCoil: ClosingCoilSpec;
+  openingCoil: OpeningCoilSpec;
+  palatalArch: PalatalArchSpec;
+  cantilever: CantileverSpec;
+  forceVector: ForceVectorSpec;
+}
+
+export type AuxiliaryFactoryMap = {
+  [K in AuxiliaryType]: (spec: AuxSpecByType[K], context: AuxContext) => AuxiliaryInstance | null;
+};
+
+export const AUXILIARY_FACTORIES: AuxiliaryFactoryMap = {
   hook: createHookAuxiliary,
   button: createButtonAuxiliary,
-  biteTurbo: (spec, ctx) => createButtonAuxiliary({ ...spec, style: 'biteTurbo' }, ctx),
+  biteTurbo: (spec, ctx) => createButtonAuxiliary({ ...spec, type: 'biteTurbo', style: 'biteTurbo' }, ctx),
   tad: createTadAuxiliary,
   elastic: createElasticAuxiliary,
   powerChain: createPowerChainAuxiliary,
@@ -141,9 +195,11 @@ export const AUXILIARY_TYPE_SET = new Set(Object.keys(AUXILIARY_FACTORIES));
  * Note: TADs, hooks, and buttons should be created before elastics/coils/chains
  * that reference their named IDs!
  */
-export function createAuxiliary(spec, context) {
+export function createAuxiliary(spec: AuxSpec, context: AuxContext): AuxiliaryInstance | null {
   if (!spec || !spec.type) return null;
-  const factory = AUXILIARY_FACTORIES[spec.type];
+  const factory = AUXILIARY_FACTORIES[spec.type] as
+    | ((s: AuxSpec, c: AuxContext) => AuxiliaryInstance | null)
+    | undefined;
   if (!factory) {
     console.warn(`[OrthoSim] Unknown auxiliary type "${spec.type}". Available: ${[...AUXILIARY_TYPE_SET].join(', ')}`);
     return null;
@@ -155,7 +211,7 @@ export function createAuxiliary(spec, context) {
  * Sorting priority so anchor-providing auxiliaries (TADs, hooks, buttons) always update
  * BEFORE force-delivering auxiliaries (elastics, coils, power chains, cantilevers, force vectors)!
  */
-export function auxiliaryUpdatePriority(type) {
+export function auxiliaryUpdatePriority(type: string): number {
   if (type === 'tad' || type === 'button' || type === 'biteTurbo' || type === 'hook') return 0;
   if (type === 'palatalArch') return 1;
   if (type === 'closingCoil' || type === 'openingCoil' || type === 'cantilever' || type === 'powerChain' || type === 'elastic') return 2;

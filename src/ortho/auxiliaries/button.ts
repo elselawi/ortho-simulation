@@ -9,8 +9,10 @@
  */
 
 import * as THREE from 'three';
+import type { AuxContext } from './index.ts';
+import type { AnchorRef, ButtonSpec } from '../core/scenarioTypes.ts';
 
-export function createButtonAuxiliary(spec, context) {
+export function createButtonAuxiliary(spec: ButtonSpec, context: AuxContext) {
   const group = new THREE.Group();
   group.name = `aux_button_${spec.id || 'anon'}`;
 
@@ -79,12 +81,13 @@ export function createButtonAuxiliary(spec, context) {
 
   pivot.add(tipMarker);
 
-  const anchorSpec = spec.anchor || {
-    tooth: spec.tooth,
-    site: surface,
-    vRatio: spec.vRatio,
-    offset: spec.offset
-  };
+  const anchorSpec: AnchorRef =
+    spec.anchor ?? {
+      tooth: spec.tooth ?? '',
+      site: surface,
+      vRatio: spec.vRatio,
+      offset: spec.offset
+    };
 
   function update() {
     const resolved = context.anchorResolver.resolve(anchorSpec);
@@ -130,7 +133,7 @@ export function createButtonAuxiliary(spec, context) {
     dispose() {
       if (spec.id) context.anchorResolver.unregisterNamedAnchor(spec.id);
       group.traverse((obj) => {
-        if (obj.isMesh && obj.geometry) obj.geometry.dispose();
+        if (obj instanceof THREE.Mesh) obj.geometry.dispose();
       });
     }
   };

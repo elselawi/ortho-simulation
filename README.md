@@ -6,7 +6,7 @@ A procedural, anatomically sculpted **3D orthodontic simulation studio** built i
 
 ## What's Included Out of the Box
 
-### 1. Default Baseline: Angle Class I Permanent Dentition (`src/scenarios/class-i-baseline.js`)
+### 1. Default Baseline: Angle Class I Permanent Dentition (`src/scenarios/class-i-baseline.ts`)
 - **All 32 Permanent Teeth** (`18–28` upper, `38–48` lower; FDI, Universal `#1–#32`, and Clinical `UR1–LR8` natively supported):
   - Sculpted tooth-class morphologies: shovel-shaped incisors with lingual fossa & cingulum, pointed canines with labial ridge, two-cusp premolars with central groove, 4-cusp upper molars with oblique ridge, and 5-cusp lower first molars.
   - **Multi-root anatomy**: single tapering roots, bifurcated upper 1st premolar (buccal/palatal) & lower molars (mesial/distal), and trifurcated upper molars (MB/DB/palatal) with natural distal apical curvature.
@@ -17,30 +17,33 @@ A procedural, anatomically sculpted **3D orthodontic simulation studio** built i
 
 ### 2. Modular Reusable Auxiliary Library (`src/ortho/auxiliaries/`)
 Ready for any simulation (and individually inspectable in 3D via the sidebar's **Auxiliaries Library → Preview** toggle):
-- **Archwires (`archwire.js`)**: Round/Rectangular NiTi, Stainless Steel, TMA; segmented wires; T-loops & teardrop closing loops; Reverse Curve of Spee.
-- **Hooks & Power Arms (`hook.js`)**: Crimpable wire hooks, extended CR power arms, Kobayashi hooks.
-- **Buttons & Eyelets (`button.js`)**: Bondable lingual/palatal/buccal buttons and surgical traction eyelets.
-- **Bite Turbos (`button.js`)**: Anterior palatal composite bite ramps & posterior occlusal bite blocks.
-- **Mini-Implants / TADs (`tad.js`)**: Threaded Grade-5 titanium mini-screws for interradicular, IZC, buccal shelf, or palatal anchorage.
-- **Elastics (`elastic.js`)**: Dynamic 2-point (Class II, Class III, crossbite, midline) and multi-point (triangle, box) stretching bands.
-- **Power Chains (`powerChain.js`)**: Continuous elastomeric O-ring chains across any anchor sequence.
-- **NiTi Closed-Coil Springs (`closingCoil.js`)**: Dynamic helical retraction springs with dual end eyelets.
-- **NiTi Open-Coil Springs (`openingCoil.js`)**: Helical space-opening springs threaded directly over the live archwire spline.
-- **TPA / Nance / Lingual Arch (`palatalArch.js`)**: Heavy `.036"` anchorage arches with midline omega loop or Nance button.
-- **TMA Cantilevers (`cantilever.js`)**: Auxiliary intrusion / canine-traction springs with activation helix.
-- **3D Force Vectors & CR Markers (`forceVector.js`)**: Toggleable biomechanical force arrows ($\vec{F}$) and Center of Resistance (CR) indicators.
+- **Archwires (`archwire.ts`)**: Round/Rectangular NiTi, Stainless Steel, TMA; segmented wires; T-loops & teardrop closing loops; Reverse Curve of Spee.
+- **Hooks & Power Arms (`hook.ts`)**: Crimpable wire hooks, extended CR power arms, Kobayashi hooks.
+- **Buttons & Eyelets (`button.ts`)**: Bondable lingual/palatal/buccal buttons and surgical traction eyelets.
+- **Bite Turbos (`button.ts`)**: Anterior palatal composite bite ramps & posterior occlusal bite blocks.
+- **Mini-Implants / TADs (`tad.ts`)**: Threaded Grade-5 titanium mini-screws for interradicular, IZC, buccal shelf, or palatal anchorage.
+- **Elastics (`elastic.ts`)**: Dynamic 2-point (Class II, Class III, crossbite, midline) and multi-point (triangle, box) stretching bands.
+- **Power Chains (`powerChain.ts`)**: Continuous elastomeric O-ring chains across any anchor sequence.
+- **NiTi Closed-Coil Springs (`closingCoil.ts`)**: Dynamic helical retraction springs with dual end eyelets.
+- **NiTi Open-Coil Springs (`openingCoil.ts`)**: Helical space-opening springs threaded directly over the live archwire spline.
+- **TPA / Nance / Lingual Arch (`palatalArch.ts`)**: Heavy `.036"` anchorage arches with midline omega loop or Nance button.
+- **TMA Cantilevers (`cantilever.ts`)**: Auxiliary intrusion / canine-traction springs with activation helix.
+- **3D Force Vectors & CR Markers (`forceVector.ts`)**: Toggleable biomechanical force arrows ($\vec{F}$) and Center of Resistance (CR) indicators.
 
 ### 3. AI Skill Package (`.agents/skills/ortho-simulation/`)
 Auto-discovered by DSH and cross-agent tools (`.agents/skills/` standard):
-- `SKILL.md` — Concise authoring workflow & rules
+- `SKILL.md` — Concise authoring workflow & rules, including the `satisfies Scenario` type contract
 - `references/coordinate-system-and-teeth.md` — 32-tooth lookup & anatomical axis conventions
 - `references/auxiliaries-catalog.md` — Complete auxiliary & anchor API reference
 - `references/biomechanics-recipes.md` — 8 clinical orthodontic blueprints
-- `references/scenario-template.js` — Copy-ready declarative scenario template
+- `references/scenario-template.ts` — Copy-ready, type-checked declarative scenario template
 
 ---
 
 ## Quick Start
+
+Requires **Node 22.18+** (the CLI validator runs TypeScript sources directly via
+Node's built-in type stripping).
 
 ```bash
 pnpm install
@@ -49,10 +52,27 @@ pnpm run dev
 
 Open `http://localhost:5173`.
 
-### Validate All Scenarios (CLI)
+### Type-Check, Validate & Build
 ```bash
-pnpm run validate:scenarios
+pnpm run typecheck          # tsc --noEmit (strict)
+pnpm run validate:scenarios # lints every scenario module
+pnpm run check              # both at once
 ```
+
+### Typed Scenario DSL
+Scenarios and the engine are authored in TypeScript. Every scenario is checked against
+the declarative contract in `src/ortho/core/scenarioTypes.ts`:
+
+```ts
+import type { Scenario } from '../ortho/core/scenarioTypes.ts';
+
+export default {
+  meta: { id: 'my-case', title: 'My Case' },
+  stages: [/* ... */]
+} satisfies Scenario;
+```
+
+Both `.ts` and `.js` scenario modules are discovered, so plain-JS scenarios keep working.
 
 ### URL Deep-Linking
 Load any scenario, stage, camera angle, or visual state directly:

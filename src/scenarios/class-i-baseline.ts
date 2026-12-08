@@ -7,7 +7,11 @@
  *  - Fixed MBT/Edgewise twin brackets (5-to-5) & molar buccal tubes (6s & 7s) — spanning 7-to-7
  *  - Regular continuous stainless steel archwires (upper & lower)
  *  - ZERO auxiliaries active (all reusable auxiliary modules stay dormant in src/ortho/auxiliaries/)
+ *
+ * Typed against the scenario DSL, so any drift from the engine contract is a compile error.
  */
+
+import type { Scenario } from '../ortho/core/scenarioTypes.ts';
 
 export default {
   meta: {
@@ -53,4 +57,4 @@ export default {
 
   // Static baseline (no animation stages)
   stages: []
-};
+} satisfies Scenario;

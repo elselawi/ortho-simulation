@@ -18,13 +18,26 @@
  */
 
 import * as THREE from 'three';
+import type { ToothSpec } from '../constants/dentalData.ts';
+import type { BracketPlacement } from '../core/scenarioTypes.ts';
 
-export const BRACKET_SLOT_HEIGHTS = {
+/** Options accepted when (re)building one bracket or molar tube. */
+export interface BracketBuildOptions {
+  slotSize?: string;
+  placement?: BracketPlacement;
+  hook?: boolean | string;
+  ligatureColor?: string;
+}
+
+/** Materials bag supplied by `createMaterials()`. */
+export type BracketMaterials = ReturnType<typeof import('../constants/materials.ts').createMaterials>;
+
+export const BRACKET_SLOT_HEIGHTS: Record<string, number> = {
   '0.018': 0.62, // 0.018" * 25.4 * 1.32 visual clarity scale
   '0.022': 0.76  // 0.022" * 25.4 * 1.32 visual clarity scale
 };
 
-export const BRACKET_PLACEMENT_RATIOS = {
+export const BRACKET_PLACEMENT_RATIOS: Record<string, number | null> = {
   apical: 0.34,
   gingival: 0.34,
   mid: null, // uses tooth's natural Andrews FA point (~0.46-0.50)
@@ -35,7 +48,7 @@ export const BRACKET_PLACEMENT_RATIOS = {
   occlusal: 0.63
 };
 
-export function resolveBracketVRatio(toothSpec, placement = 'mid') {
+export function resolveBracketVRatio(toothSpec: ToothSpec, placement: BracketPlacement = 'mid'): number {
   if (typeof placement === 'number' && Number.isFinite(placement)) {
     return Math.max(0.24, Math.min(0.76, placement));
   }
@@ -44,7 +57,7 @@ export function resolveBracketVRatio(toothSpec, placement = 'mid') {
   return mapped !== null && mapped !== undefined ? mapped : toothSpec.faRatio;
 }
 
-function createRoundedBox(w, h, d, radius = 0.12) {
+function createRoundedBox(w: number, h: number, d: number, radius = 0.12) {
   const shape = new THREE.Shape();
   const hw = w * 0.5;
   const hh = h * 0.5;
@@ -75,7 +88,7 @@ function createRoundedBox(w, h, d, radius = 0.12) {
  * Create a clinically accurate gingival ball hook that curves safely BUCCALLY (+Z)
  * away from the gingival tissue as it travels gingivally (-Y) and distally (-mesialSign).
  */
-function createBallHook(basePos, mesialSign, material) {
+function createBallHook(basePos: THREE.Vector3, mesialSign: number, material: THREE.Material) {
   const group = new THREE.Group();
   const distalDir = -mesialSign;
 
@@ -102,7 +115,12 @@ function createBallHook(basePos, mesialSign, material) {
 /**
  * Build a precision Twin Edgewise / MBT bracket with TRUE open labial 0.018" or 0.022" archwire slot.
  */
-export function createTwinBracket(toothSpec, mesialSign, materials, options = {}) {
+export function createTwinBracket(
+  toothSpec: ToothSpec,
+  mesialSign: number,
+  materials: BracketMaterials,
+  options: BracketBuildOptions = {}
+) {
   const group = new THREE.Group();
   group.name = `bracket_${toothSpec.fdi}`;
 
@@ -178,7 +196,7 @@ export function createTwinBracket(toothSpec, mesialSign, materials, options = {}
   // 4) Elastomeric Ligature O-ring:
   // Seats under the occlusal/gingival tie-wing undercuts (z ~ 0.84) and arches neatly over
   // the wire at the mesial/distal wing edges (z ~ 1.44) — leaving the wire center 100% visible!
-  const ligPts = [];
+  const ligPts: THREE.Vector3[] = [];
   const ligRx = wingOffsetX + wingW * 0.46;
   const ligRy = wingCenterY + wingH * 0.28;
   const segs = 28;
@@ -225,7 +243,12 @@ export function createTwinBracket(toothSpec, mesialSign, materials, options = {}
  * Build a Bondable Molar Buccal Tube (6s & 7s) with a TRUE HOLLOW rectangular main tunnel
  * so the archwire passes continuously straight through without any solid occlusion!
  */
-export function createMolarTube(toothSpec, mesialSign, materials, options = {}) {
+export function createMolarTube(
+  toothSpec: ToothSpec,
+  mesialSign: number,
+  materials: BracketMaterials,
+  options: BracketBuildOptions = {}
+) {
   const group = new THREE.Group();
   group.name = `molar_tube_${toothSpec.fdi}`;
 

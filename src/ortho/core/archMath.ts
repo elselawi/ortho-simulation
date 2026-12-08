@@ -14,17 +14,36 @@ import {
   ALL_TEETH,
   ARCH_PARAMS,
   UPPER_TOOTH_TEMPLATES,
-  LOWER_TOOTH_TEMPLATES
-} from '../constants/dentalData.js';
+  LOWER_TOOTH_TEMPLATES,
+  type ToothSpec
+} from '../constants/dentalData.ts';
+import type { ArchName, ToothPosePatch } from './scenarioTypes.ts';
 
 const DEG2RAD = Math.PI / 180;
+
+/** Idealised anatomical frame of one tooth in the untreated Angle Class I baseline. */
+export interface BaselineFrame {
+  /** Cementoenamel junction position in world space. */
+  cejPos: THREE.Vector3;
+  baseQuat: THREE.Quaternion;
+  /** Local basis: +X = right-handed lateral, +Y = occlusal, +Z = buccal. */
+  eX: THREE.Vector3;
+  eOcclusal: THREE.Vector3;
+  eBuccal: THREE.Vector3;
+  eMesial: THREE.Vector3;
+  mesialSign: number;
+  /** Signed arch parameter, negative on the patient's right. */
+  archParamU: number;
+  /** Cumulative arc distance from the midline (mm). */
+  idealArc: number;
+}
 
 /**
  * Evaluate the dental arch curve at normalized signed parameter u in [-1, 1],
  * where u = 0 is the anterior midline, u > 0 is patient's LEFT (+X), u < 0 is patient's RIGHT (-X).
  * Uses a smooth super-parabolic / catenary-inspired ovoid dental arch equation.
  */
-export function evaluateArchCurve(arch, u, archExpansion = 0) {
+export function evaluateArchCurve(arch: ArchName, u: number, archExpansion = 0): THREE.Vector3 {
   const p = ARCH_PARAMS[arch];
   const s = Math.abs(u); // 0 at midline, ~1 at distal of 8
   const sign = u >= 0 ? 1 : -1;
@@ -42,7 +61,7 @@ export function evaluateArchCurve(arch, u, archExpansion = 0) {
  * Build a high-resolution arc-length lookup table for one half-arch (s >= 0),
  * enabling exact placement of teeth by cumulative mesiodistal width in mm!
  */
-function buildHalfArchArcTable(arch, samples = 400) {
+function buildHalfArchArcTable(arch: ArchName, samples = 400) {
   const table = [{ s: 0, arc: 0, pt: evaluateArchCurve(arch, 0) }];
   let total = 0;
   let prev = table[0].pt;
@@ -64,7 +83,7 @@ const ARCH_TABLES = {
 /**
  * Map a target arc length (in mm from midline) to parameter s along the half-arch.
  */
-export function arcLengthToS(arch, targetArc) {
+export function arcLengthToS(arch: ArchName, targetArc: number): number {
   const table = ARCH_TABLES[arch];
   if (targetArc <= 0) return 0;
   if (targetArc >= table[table.length - 1].arc) {
@@ -87,11 +106,11 @@ export function arcLengthToS(arch, targetArc) {
  * Compute ideal Angle Class I arc-length center (in mm from midline) for each tooth position (1..8).
  * Includes tiny realistic tight contact spacing (0.12 mm) so enamel contacts kiss without z-fighting.
  */
-export function computeIdealArcDistances(arch) {
+export function computeIdealArcDistances(arch: ArchName): Record<number, number> {
   const templates = arch === 'upper' ? UPPER_TOOTH_TEMPLATES : LOWER_TOOTH_TEMPLATES;
   // Tight physiological interproximal contacts (slight overlap accounts for convex contact heights)
   const contactGap = arch === 'upper' ? -0.18 : -0.14;
-  const distances = {};
+  const distances: Record<number, number> = {};
   let cursor = arch === 'upper' ? -0.22 : -0.14; // tight interincisal midline contact
   for (let pos = 1; pos <= 8; pos++) {
     const w = templates[pos].mesiodistal;
@@ -111,7 +130,7 @@ const IDEAL_ARC_DISTANCES = {
  * Compute the ideal baseline anatomical pose (CEJ position + orthonormal frame + metadata)
  * for every one of the 32 permanent teeth in Angle Class I relationship.
  */
-export function computeBaselineToothFrame(toothSpec, archExpansion = 0) {
+export function computeBaselineToothFrame(toothSpec: ToothSpec, archExpansion = 0): BaselineFrame {
   const { arch, side, position, crownHeight, verticalOffset, inOutOffset } = toothSpec;
   const sideSign = side === 'left' ? 1 : -1; // +1 for Q2/Q3 (+X), -1 for Q1/Q4 (-X)
   const ySign = ARCH_PARAMS[arch].ySign; // +1 upper (roots +Y), -1 lower (roots -Y)
@@ -190,7 +209,11 @@ export function computeBaselineToothFrame(toothSpec, archExpansion = 0) {
  *   - 'cej': rotation around CEJ
  *   - number: custom local Y coordinate (mm; + = crownward, - = apical)
  */
-export function computeToothWorldTransform(toothSpec, baseline, delta = {}) {
+export function computeToothWorldTransform(
+  toothSpec: ToothSpec,
+  baseline: BaselineFrame,
+  delta: ToothPosePatch = {}
+): { position: THREE.Vector3; quaternion: THREE.Quaternion } {
   const {
     mesial = 0,
     distal = 0,
@@ -278,8 +301,8 @@ export function computeToothWorldTransform(toothSpec, baseline, delta = {}) {
 /**
  * Precompute baseline frames for all 32 teeth.
  */
-export function buildBaselineFrames() {
-  const frames = {};
+export function buildBaselineFrames(): Record<string, BaselineFrame> {
+  const frames: Record<string, BaselineFrame> = {};
   for (const spec of ALL_TEETH) {
     frames[spec.fdi] = computeBaselineToothFrame(spec);
   }

@@ -8,20 +8,25 @@ whenToUse: Use whenever the user asks to create, edit, animate, or simulate an o
 
 Create multi-stage 3D orthodontic treatment simulations in this workspace **without modifying core Three.js geometry or breaking the default Angle Class I baseline**.
 
-Every simulation is a **single declarative ES module** dropped into `src/scenarios/<slug>.js`. Vite automatically discovers all files in `src/scenarios/` and populates the viewer's Scenario Selector dropdown.
+Every simulation is a **single declarative module** dropped into `src/scenarios/<slug>.ts`. Vite automatically discovers both `.ts` and `.js` files in `src/scenarios/` and populates the viewer's Scenario Selector dropdown.
+
+The workspace is **strict TypeScript**. The scenario DSL is fully typed in `src/ortho/core/scenarioTypes.ts`
+(`Scenario`, `StageSpec`, `ToothPose`, `WireSpec`, and a discriminated union `AuxSpec` covering all 11
+auxiliary types). Annotate your export with `satisfies Scenario` and `npm run typecheck` will reject
+mistyped pose axes, unknown auxiliary `type` values, and wrong field types **before** you ever open the viewer.
 
 ---
 
 ## Non-Negotiable Rules
 
-1. **Never overwrite `src/scenarios/class-i-baseline.js`.** It is the pristine Angle Class I baseline with regular 7-to-7 brackets and standard continuous archwires (zero auxiliaries).
-2. **Create one new file per simulation:** `src/scenarios/<kebab-case-slug>.js` (e.g., `src/scenarios/class-ii-central-diastema.js`).
-3. **Always run `npm run validate:scenarios`** after creating or editing a scenario to verify tooth IDs, wire specs, auxiliary types, named TAD/hook/button anchor IDs, and biomechanical plausibility.
-4. **Never write raw Three.js meshes inside a scenario file.** Use the declarative `setup`, `stages`, `wires`, and `auxiliaries` DSL backed by the modular engine in `src/ortho/`.
+1. **Never overwrite `src/scenarios/class-i-baseline.ts`.** It is the pristine Angle Class I baseline with regular 7-to-7 brackets and standard continuous archwires (zero auxiliaries).
+2. **Create one new file per simulation:** `src/scenarios/<kebab-case-slug>.ts` (e.g., `src/scenarios/class-ii-central-diastema.ts`), annotated `satisfies Scenario` from `src/ortho/core/scenarioTypes.ts`.
+3. **Always run `npm run typecheck` and `npm run validate:scenarios`** after creating or editing a scenario. `typecheck` enforces the DSL contract; the validator catches invalid tooth IDs, wire specs, auxiliary types, named TAD/hook/button anchor IDs, and biomechanical implausibility.
+4. **Never write raw Three.js meshes inside a scenario file.** Use the declarative `setup`, `stages`, `wires`, and `auxiliaries` DSL typed in `src/ortho/core/scenarioTypes.ts` and implemented by the modular engine in `src/ortho/`.
 5. **Respect real orthodontic biomechanics:**
    - Progress archwires realistically across stages (e.g., `0.014"` NiTi → `0.016x0.022"` NiTi → `0.019x0.025"` SS → settling/finishing).
    - Match the mechanics to the goal (e.g., open-coil springs to create space, closing coils / power chains to close space, TADs + power arms for absolute anchorage / bodily en-masse retraction, bite turbos for deep bite disclusion, Class II/III/box/crossbite elastics for interarch correction).
-   - Account for **Center of Rotation** (`centerOfRotation: 'cr' | 'apex' | 'crown' | 'cej'`) so tipping vs. bodily translation vs. root torque looks clinically authentic!
+   - Account for **Center of Rotation** (`centerOfRotation: 'cr' | 'apex' | 'crown' | 'bracket' | 'cej'`, or a numeric local Y in mm) so tipping vs. bodily translation vs. root torque looks clinically authentic!
    - Include `forceVectors` on active stages when illustrating mechanics so viewers can toggle 3D force arrows ($\vec{F}$) and Center of Resistance (CR) markers.
 
 ---
@@ -35,8 +40,10 @@ Every simulation is a **single declarative ES module** dropped into `src/scenari
    - **Stage 2 (Working / Space Closure / AP Correction):** Heavy rectangular SS (`0.019x0.025"`), active auxiliaries (power chains, closing coils, TADs, crimpable power arms, Class II/III elastics, TPA, cantilevers) + biomechanical `forceVectors`.
    - **Stage 3 (Finishing & Detailing):** Root torque correction (`centerOfRotation: 'crown'`), vertical settling elastics (triangle/box), midline refinement.
    - **Stage 4 (Final Ideal Occlusion):** Clean settled Class I occlusion (optional debond / retainers or final passive wire).
-3. **Write `src/scenarios/<slug>.js`** using the schema in `references/scenario-template.js`.
-4. **Validate:** Run `npm run validate:scenarios` and fix any reported errors.
+3. **Write `src/scenarios/<slug>.ts`** using the typed contract in `src/ortho/core/scenarioTypes.ts` (start from `references/scenario-template.ts`).
+   - Import the type: `import type { Scenario } from '../ortho/core/scenarioTypes.ts';`
+   - End the export with `} satisfies Scenario;`
+4. **Validate:** Run `npm run typecheck` (catches DSL drift at compile time) and `npm run validate:scenarios` (catches clinical/anchor errors). Fix **all** reported errors before presenting the case.
 5. **Preview URL:** Tell the user they can open the simulation directly at:
    `http://localhost:5173/?scenario=<meta.id>&autoplay=1`
 
@@ -82,5 +89,6 @@ All translations and rotations in `teeth[id]` are **deltas from ideal Angle Clas
 |---|---|
 | Complete 32-tooth FDI/Universal/Clinical table, crown widths, exact axis signs & `centerOfRotation` | `references/coordinate-system-and-teeth.md` |
 | Full parameter schema & examples for every auxiliary and every anchor format | `references/auxiliaries-catalog.md` |
+| Authoritative, compiler-checked field names & enums for the whole DSL | `src/ortho/core/scenarioTypes.ts` |
 | Ready-to-use clinical biomechanics blueprints (Class II diastema, extraction retraction, crowding, deep/open bite, crossbite, impacted canine, Class III) | `references/biomechanics-recipes.md` |
-| Annotated drop-in scenario boilerplate template | `references/scenario-template.js` |
+| Annotated, type-checked drop-in scenario template (validated against the engine) | `references/scenario-template.ts` |

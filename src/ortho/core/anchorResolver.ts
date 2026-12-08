@@ -15,22 +15,41 @@
  */
 
 import * as THREE from 'three';
-import { resolveToothId } from './toothIds.js';
-import { getToothSurfacePoint } from '../geometry/toothGeometry.js';
+import { resolveToothId } from './toothIds.ts';
+import { getToothSurfacePoint } from '../geometry/toothGeometry.ts';
+import type { DentalModel } from './dentalModel.ts';
+import type { AnchorRef, AnchorRefShape, ArchName } from './scenarioTypes.ts';
+
+/** Live world-space frame produced for any resolved anchor descriptor. */
+export interface AnchorFrame {
+  position: THREE.Vector3;
+  normal: THREE.Vector3;
+  tangent: THREE.Vector3;
+  up: THREE.Vector3;
+  arch: ArchName;
+  archGroup?: THREE.Group;
+  /** FDI id when the anchor resolved on a specific tooth. */
+  toothFdi?: string;
+}
+
+/** Lazy provider registered by TADs, hooks and buttons under a named id. */
+export type NamedAnchorGetter = () => AnchorFrame | null;
 
 export class AnchorResolver {
-  constructor(dentalModel) {
+  model: DentalModel;
+  namedAnchors: Map<string, NamedAnchorGetter>;
+  constructor(dentalModel: DentalModel) {
     this.model = dentalModel;
-    this.namedAnchors = new Map(); // id -> () => { position, normal, tangent, up, arch }
+    this.namedAnchors = new Map();
   }
 
-  registerNamedAnchor(id, getter) {
+  registerNamedAnchor(id: string, getter: NamedAnchorGetter): void {
     if (id) {
       this.namedAnchors.set(id, getter);
     }
   }
 
-  unregisterNamedAnchor(id) {
+  unregisterNamedAnchor(id: string): void {
     if (id) {
       this.namedAnchors.delete(id);
     }
@@ -43,13 +62,13 @@ export class AnchorResolver {
   /**
    * Resolve any anchor descriptor to live world coordinates & orientation vectors.
    */
-  resolve(ref) {
+  resolve(ref: AnchorRef | null | undefined): AnchorFrame | null {
     if (!ref) return null;
 
     // 1) Shorthand string -> tooth bracket slot
     if (typeof ref === 'string') {
       if (this.namedAnchors.has(ref)) {
-        return this.namedAnchors.get(ref)();
+        return this.namedAnchors.get(ref)!();
       }
       const fdi = resolveToothId(ref);
       if (fdi) {
@@ -58,23 +77,25 @@ export class AnchorResolver {
       return null;
     }
 
+    const anchor: AnchorRefShape = ref;
+
     // 2) Named TAD or Auxiliary anchor
-    if (ref.tad && this.namedAnchors.has(ref.tad)) {
-      return this.namedAnchors.get(ref.tad)();
+    if (anchor.tad && this.namedAnchors.has(anchor.tad)) {
+      return this.namedAnchors.get(anchor.tad)!();
     }
-    if (ref.aux && this.namedAnchors.has(ref.aux)) {
-      return this.namedAnchors.get(ref.aux)();
+    if (anchor.aux && this.namedAnchors.has(anchor.aux)) {
+      return this.namedAnchors.get(anchor.aux)!();
     }
 
     // 3) Point on active archwire between two teeth
-    if (Array.isArray(ref.wireBetween) && ref.wireBetween.length === 2) {
-      const fdiA = resolveToothId(ref.wireBetween[0]);
-      const fdiB = resolveToothId(ref.wireBetween[1]);
+    if (Array.isArray(anchor.wireBetween) && anchor.wireBetween.length === 2) {
+      const fdiA = resolveToothId(anchor.wireBetween[0]);
+      const fdiB = resolveToothId(anchor.wireBetween[1]);
       if (!fdiA || !fdiB) return null;
       const entryA = this.model.teeth.get(fdiA);
-      const arch = ref.arch || (entryA ? entryA.spec.arch : 'upper');
+      const arch = anchor.arch || (entryA ? entryA.spec.arch : 'upper');
       const wireObj = this.model.getActiveWire(arch);
-      const t = ref.t !== undefined ? ref.t : 0.5;
+      const t = anchor.t !== undefined ? anchor.t : 0.5;
       if (wireObj && wireObj.sampleBetween) {
         const res = wireObj.sampleBetween(fdiA, fdiB, t);
         if (res) return { ...res, arch };
@@ -93,17 +114,19 @@ export class AnchorResolver {
     }
 
     // 4) Interradicular / Alveolar Bone site between two teeth (ideal for TAD placement!)
-    if (Array.isArray(ref.betweenTeeth) && ref.betweenTeeth.length === 2) {
-      const fdiA = resolveToothId(ref.betweenTeeth[0]);
-      const fdiB = resolveToothId(ref.betweenTeeth[1]);
+    if (Array.isArray(anchor.betweenTeeth) && anchor.betweenTeeth.length === 2) {
+      const [btA, btB] = anchor.betweenTeeth;
+      const fdiA = resolveToothId(btA);
+      const fdiB = resolveToothId(btB);
+      if (!fdiA || !fdiB) return null;
       const eA = this.model.teeth.get(fdiA);
       const eB = this.model.teeth.get(fdiB);
       if (!eA || !eB) return null;
 
-      const arch = ref.arch || eA.spec.arch;
-      const side = ref.side || 'buccal';
-      const apicalOffset = ref.apicalOffset !== undefined ? ref.apicalOffset : 6.2;
-      const buccalOffset = ref.buccalOffset !== undefined ? ref.buccalOffset : 1.1;
+      const arch = anchor.arch || eA.spec.arch;
+      const side = anchor.side || 'buccal';
+      const apicalOffset = anchor.apicalOffset !== undefined ? anchor.apicalOffset : 6.2;
+      const buccalOffset = anchor.buccalOffset !== undefined ? anchor.buccalOffset : 1.1;
 
       const cejA = eA.getWorldPoint(new THREE.Vector3(0, 0, 0));
       const cejB = eB.getWorldPoint(new THREE.Vector3(0, 0, 0));
@@ -131,27 +154,32 @@ export class AnchorResolver {
     }
 
     // 5) Tooth anatomical or bracket site
-    if (ref.tooth) {
-      const fdi = resolveToothId(ref.tooth);
+    if (anchor.tooth) {
+      const fdi = resolveToothId(anchor.tooth);
       if (!fdi) return null;
-      return this.resolveToothSite(fdi, ref.site || 'slot', ref.offset, ref.vRatio);
+      return this.resolveToothSite(fdi, anchor.site || 'slot', anchor.offset ?? null, anchor.vRatio ?? null);
     }
 
     // 6) Raw world coordinates
-    if (Array.isArray(ref.world) && ref.world.length === 3) {
+    if (Array.isArray(anchor.world) && anchor.world.length === 3) {
       return {
-        position: new THREE.Vector3(ref.world[0], ref.world[1], ref.world[2]),
+        position: new THREE.Vector3(anchor.world[0], anchor.world[1], anchor.world[2]),
         normal: new THREE.Vector3(0, 0, 1),
         tangent: new THREE.Vector3(1, 0, 0),
         up: new THREE.Vector3(0, 1, 0),
-        arch: ref.arch || 'upper'
+        arch: anchor.arch || 'upper'
       };
     }
 
     return null;
   }
 
-  resolveToothSite(fdi, site = 'slot', offset = null, vRatio = null) {
+  resolveToothSite(
+    fdi: string,
+    site: string = 'slot',
+    offset: [number, number, number] | null = null,
+    vRatio: number | null = null
+  ): AnchorFrame | null {
     const entry = this.model.teeth.get(fdi);
     if (!entry) return null;
 

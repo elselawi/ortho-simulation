@@ -6,11 +6,11 @@
  *    use '#1'..'#32' for unambiguous Universal notation)
  */
 
-import { ALL_TEETH } from '../constants/dentalData.js';
+import { ALL_TEETH, type ToothSpec } from '../constants/dentalData.ts';
 
-const FDI_MAP = new Map();
-const CLINICAL_MAP = new Map();
-const UNIVERSAL_MAP = new Map();
+const FDI_MAP = new Map<string, ToothSpec>();
+const CLINICAL_MAP = new Map<string, ToothSpec>();
+const UNIVERSAL_MAP = new Map<string, ToothSpec>();
 
 for (const t of ALL_TEETH) {
   FDI_MAP.set(t.fdi, t);
@@ -22,7 +22,7 @@ for (const t of ALL_TEETH) {
  * Resolve any supported tooth notation to its canonical FDI string (e.g. '11', '36').
  * Returns null if invalid.
  */
-export function resolveToothId(input) {
+export function resolveToothId(input: unknown): string | null {
   if (input === null || input === undefined) return null;
   const raw = String(input).trim();
   if (!raw) return null;
@@ -35,32 +35,32 @@ export function resolveToothId(input) {
   // Clinical ('UR1', 'ul6', 'LR3', etc.)
   const upper = raw.toUpperCase();
   if (CLINICAL_MAP.has(upper)) {
-    return CLINICAL_MAP.get(upper).fdi;
+    return CLINICAL_MAP.get(upper)!.fdi;
   }
 
   // Universal prefixed ('#1'..'#32' or 'UNIV1'..'UNIV32')
   const univMatch = upper.match(/^(?:#|UNIV)(\d{1,2})$/);
-  if (univMatch && UNIVERSAL_MAP.has(univMatch[1])) {
-    return UNIVERSAL_MAP.get(univMatch[1]).fdi;
+  if (univMatch && UNIVERSAL_MAP.has(univMatch[1]!)) {
+    return UNIVERSAL_MAP.get(univMatch[1]!)!.fdi;
   }
 
   return null;
 }
 
-export function getToothSpec(input) {
+export function getToothSpec(input: unknown): ToothSpec | null {
   const fdi = resolveToothId(input);
-  return fdi ? FDI_MAP.get(fdi) : null;
+  return fdi ? (FDI_MAP.get(fdi) ?? null) : null;
 }
 
-export function isValidToothId(input) {
+export function isValidToothId(input: unknown): boolean {
   return resolveToothId(input) !== null;
 }
 
 /**
  * Normalize a dictionary keyed by any tooth notation into canonical FDI keys.
  */
-export function normalizeToothMap(map) {
-  const out = {};
+export function normalizeToothMap<T>(map: Record<string, T> | null | undefined): Record<string, T> {
+  const out: Record<string, T> = {};
   if (!map || typeof map !== 'object') return out;
   for (const [key, val] of Object.entries(map)) {
     const fdi = resolveToothId(key);

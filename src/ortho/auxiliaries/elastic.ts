@@ -13,10 +13,14 @@
  */
 
 import * as THREE from 'three';
+import type { AuxContext } from './index.ts';
+import type { AnchorFrame } from '../core/anchorResolver.ts';
+import type { AnchorRef, AnchorRefShape, ElasticSpec } from '../core/scenarioTypes.ts';
 
-function isPalatalOrLingualRef(ref) {
+function isPalatalOrLingualRef(ref: AnchorRef): boolean {
   if (!ref || typeof ref !== 'object') return false;
-  const site = String(ref.site || ref.surface || '').toLowerCase();
+  const anchor = ref as AnchorRefShape;
+  const site = String(anchor.site || anchor.surface || '').toLowerCase();
   return site === 'palatal' || site === 'lingual';
 }
 
@@ -24,7 +28,11 @@ function isPalatalOrLingualRef(ref) {
  * Push a world-space point strictly buccal of any nearby bracket tie-wing face so
  * intermaxillary elastics drape smoothly IN FRONT OF intervening brackets.
  */
-function enforceBuccalBracketClearance(point, context, minClearance = 1.45) {
+function enforceBuccalBracketClearance(
+  point: THREE.Vector3,
+  context: AuxContext,
+  minClearance = 1.45
+): THREE.Vector3 {
   const teeth = context.dentalModel.teeth;
   const out = point.clone();
 
@@ -65,12 +73,18 @@ function enforceBuccalBracketClearance(point, context, minClearance = 1.45) {
  * Build a cleared 3D centerline path between pA and pB, ensuring every intermediate sample
  * clears intervening brackets buccally.
  */
-function buildClearedSpanPoints(rA, rB, context, isCrossbite, extraLift = 0.55) {
+function buildClearedSpanPoints(
+  rA: AnchorFrame,
+  rB: AnchorFrame,
+  context: AuxContext,
+  isCrossbite: boolean,
+  extraLift = 0.55
+): { pA: THREE.Vector3; pB: THREE.Vector3; mids: THREE.Vector3[] } {
   const pA = rA.position.clone().addScaledVector(rA.normal, isCrossbite ? 0.15 : 0.45);
   const pB = rB.position.clone().addScaledVector(rB.normal, isCrossbite ? 0.15 : 0.45);
 
   const steps = 6;
-  const pts = [];
+  const pts: THREE.Vector3[] = [];
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
     const avgNorm = rA.normal.clone().lerp(rB.normal, t).normalize();
@@ -102,7 +116,7 @@ function buildClearedSpanPoints(rA, rB, context, isCrossbite, extraLift = 0.55) 
   return { pA, pB, mids: pts };
 }
 
-export function createElasticAuxiliary(spec, context) {
+export function createElasticAuxiliary(spec: ElasticSpec, context: AuxContext) {
   const group = new THREE.Group();
   group.name = `aux_elastic_${spec.id || 'anon'}`;
 
@@ -117,7 +131,7 @@ export function createElasticAuxiliary(spec, context) {
 
   const anchorRefs = Array.isArray(spec.anchors)
     ? spec.anchors
-    : [spec.from, spec.to].filter(Boolean);
+    : [spec.from, spec.to].filter((r): r is AnchorRef => Boolean(r));
 
   const isCrossbite =
     Boolean(spec.crossbite) || anchorRefs.some((ref) => isPalatalOrLingualRef(ref));
@@ -128,14 +142,16 @@ export function createElasticAuxiliary(spec, context) {
       return;
     }
 
-    const resolved = anchorRefs.map((r) => context.anchorResolver.resolve(r)).filter(Boolean);
+    const resolved = anchorRefs
+      .map((r) => context.anchorResolver.resolve(r))
+      .filter((r): r is AnchorFrame => Boolean(r));
     if (resolved.length < 2) {
       group.visible = false;
       return;
     }
     group.visible = true;
 
-    let loopPts = [];
+    let loopPts: THREE.Vector3[] = [];
     let perimeter = 0;
 
     if (resolved.length === 2) {

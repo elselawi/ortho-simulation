@@ -17,8 +17,10 @@
  */
 
 import * as THREE from 'three';
+import type { AuxContext } from './index.ts';
+import type { AnchorRef, TadSpec } from '../core/scenarioTypes.ts';
 
-export function createTadAuxiliary(spec, context) {
+export function createTadAuxiliary(spec: TadSpec, context: AuxContext) {
   const group = new THREE.Group();
   group.name = `aux_tad_${spec.id || 'anon'}`;
 
@@ -46,7 +48,7 @@ export function createTadAuxiliary(spec, context) {
 
   // 2) Helical screw threads along endosseous shaft
   const threadTurns = Math.round(screwLength * 1.15);
-  const threadPts = [];
+  const threadPts: THREE.Vector3[] = [];
   const steps = threadTurns * 10;
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
@@ -90,7 +92,8 @@ export function createTadAuxiliary(spec, context) {
   headMarker.position.set(0, 0, 2.02);
   pivot.add(headMarker);
 
-  const anchorSpec = spec.anchor || {
+  const anchorSpec: AnchorRef =
+    spec.anchor ?? {
     arch: spec.arch,
     betweenTeeth: spec.betweenTeeth,
     side: spec.side || 'buccal',
@@ -150,7 +153,7 @@ export function createTadAuxiliary(spec, context) {
     dispose() {
       if (spec.id) context.anchorResolver.unregisterNamedAnchor(spec.id);
       group.traverse((obj) => {
-        if (obj.isMesh && obj.geometry) obj.geometry.dispose();
+        if (obj instanceof THREE.Mesh) obj.geometry.dispose();
       });
     }
   };

@@ -12,17 +12,18 @@
  */
 
 import * as THREE from 'three';
+import type { LipsMode } from '../core/scenarioTypes.ts';
 
-function clamp(v, lo, hi) {
+function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
-function smoothstep(a, b, x) {
+function smoothstep(a: number, b: number, x: number): number {
   const t = clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 }
 
-function gauss2(x, y, cx, cy, sx, sy) {
+function gauss2(x: number, y: number, cx: number, cy: number, sx: number, sy: number): number {
   const dx = (x - cx) / sx;
   const dy = (y - cy) / sy;
   return Math.exp(-(dx * dx + dy * dy));
@@ -33,7 +34,7 @@ function gauss2(x, y, cx, cy, sx, sy) {
  * Calibrated with realistic 10–13 mm soft-tissue thickness ahead of maxillary/mandibular
  * alveolar bone (which reaches Z ≈ +30.5 mm at Y = ±22 mm), preventing ANY gingival clipping!
  */
-function sampleFaceCranioZ(x, y, retracted) {
+function sampleFaceCranioZ(x: number, y: number, retracted: boolean): number {
   const ax = Math.abs(x);
 
   // Craniofacial horizontal width tapers anatomically from temples/cheekbones -> narrow lower jaw -> chin
@@ -135,7 +136,7 @@ function sampleFaceCranioZ(x, y, retracted) {
 /**
  * Evaluate the continuous oral aperture edge (x, y, z) at angle theta in [0, 2*PI].
  */
-function sampleOralAperture(theta, retracted) {
+function sampleOralAperture(theta: number, retracted: boolean) {
   const ct = Math.cos(theta);
   const st = Math.sin(theta);
   const isUpper = st >= 0;
@@ -170,7 +171,7 @@ function sampleOralAperture(theta, retracted) {
 /**
  * Evaluate anatomically contoured outer facial boundary (cranium -> cheekbones -> gonial jaw angle -> chin!).
  */
-function sampleFaceOuterBoundary(theta) {
+function sampleFaceOuterBoundary(theta: number) {
   const ct = Math.cos(theta);
   const st = Math.sin(theta);
   const absCt = Math.abs(ct);
@@ -205,15 +206,15 @@ function sampleFaceOuterBoundary(theta) {
   return { x, y };
 }
 
-function createFullFaceMesh(mode, material) {
+function createFullFaceMesh(mode: LipsMode, material: THREE.Material) {
   const retracted = mode === 'retracted';
 
   const uSegs = 144;
   const vSegs = 60;
 
-  const positions = [];
-  const colors = [];
-  const indices = [];
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
 
   // Realistic clinical soft-tissue skin & vermilion lip shading palette
   const colInnerMucosa = new THREE.Color(0x963b4a);
@@ -357,7 +358,7 @@ function createFullFaceMesh(mode, material) {
 /**
  * Create the complete anatomical Face & Lips group in the requested mode.
  */
-export function createLipsGroup(mode = 'retracted', material) {
+export function createLipsGroup(mode: LipsMode = 'retracted', material: THREE.Material) {
   const group = new THREE.Group();
   group.name = `face_lips_${mode}`;
 

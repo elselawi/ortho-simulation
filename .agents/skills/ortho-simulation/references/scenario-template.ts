@@ -1,10 +1,19 @@
 /**
  * Drop-In Scenario Template for OrthoSim 3D.
  *
- * Copy to `src/scenarios/<your-kebab-slug>.js`, customize the clinical case,
- * and verify with `npm run validate:scenarios`.
+ * Copy to `src/scenarios/<your-kebab-slug>.ts`, customize the clinical case, then verify with:
+ *   npm run typecheck          # DSL contract (src/ortho/core/scenarioTypes.ts)
+ *   npm run validate:scenarios # tooth IDs, anchors, clinical plausibility
  * Vite auto-discovers this file — no imports or registry edits needed!
+ *
+ * The `satisfies Scenario` annotation is what turns the prose docs into compiler errors:
+ * a mistyped pose axis, unknown auxiliary type, or wrong field type fails `typecheck`.
  */
+
+// This template lives inside .agents/, so its import climbs back to the repo root.
+// Once copied into src/scenarios/, change it to:
+//   import type { Scenario } from '../ortho/core/scenarioTypes.ts';
+import type { Scenario } from '../../../../src/ortho/core/scenarioTypes.ts';
 
 export default {
   meta: {
@@ -120,4 +129,4 @@ export default {
       auxiliaries: []
     }
   ]
-};
+} satisfies Scenario;

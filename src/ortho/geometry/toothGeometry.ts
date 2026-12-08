@@ -12,12 +12,13 @@
  */
 
 import * as THREE from 'three';
+import type { ToothClassType, ToothSpec } from '../constants/dentalData.ts';
 
-function clamp(v, lo, hi) {
+function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
-function smoothstep(edge0, edge1, x) {
+function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
   return t * t * (3 - 2 * t);
 }
@@ -26,7 +27,12 @@ function smoothstep(edge0, edge1, x) {
  * Compute occlusal/incisal relief height modulation & enamel groove depth
  * for a given normalized crown coordinate (nx, nz in [-1, 1], with mesialSign).
  */
-function sampleOcclusalSurface(type, nx, nz, mesialSign) {
+function sampleOcclusalSurface(
+  type: ToothClassType,
+  nx: number,
+  nz: number,
+  mesialSign: number
+) {
   // mx > 0 means mesial side, mx < 0 means distal side
   const mx = nx * mesialSign;
 
@@ -130,7 +136,12 @@ function sampleOcclusalSurface(type, nx, nz, mesialSign) {
  *   cos(theta) -> X axis (mesial/distal)
  *   sin(theta) -> Z axis (+sin = buccal/labial, -sin = lingual/palatal)
  */
-export function evaluateCrownPoint(spec, theta, v, mesialSign) {
+export function evaluateCrownPoint(
+  spec: ToothSpec,
+  theta: number,
+  v: number,
+  mesialSign: number
+) {
   const { type, mesiodistal, labiolingual, crownHeight } = spec;
   const halfW = mesiodistal * 0.5;
   const halfD = labiolingual * 0.5;
@@ -249,7 +260,12 @@ export function evaluateCrownPoint(spec, theta, v, mesialSign) {
  * Query exact labial/buccal surface position & outward normal for placing brackets,
  * molar tubes, buccal buttons, or lingual buttons flush against the crown enamel!
  */
-export function getToothSurfacePoint(spec, side = 'buccal', vRatio = null, mesialSign = 1) {
+export function getToothSurfacePoint(
+  spec: ToothSpec,
+  side: 'buccal' | 'lingual' | 'palatal' = 'buccal',
+  vRatio: number | null = null,
+  mesialSign = 1
+) {
   const v = vRatio !== null ? vRatio : spec.faRatio;
   const theta = side === 'lingual' || side === 'palatal' ? -Math.PI / 2 : Math.PI / 2;
 
@@ -270,14 +286,14 @@ export function getToothSurfacePoint(spec, side = 'buccal', vRatio = null, mesia
 /**
  * Build a complete watertight, vertex-colored crown BufferGeometry for a given tooth spec.
  */
-export function createCrownGeometry(spec, mesialSign = 1) {
+export function createCrownGeometry(spec: ToothSpec, mesialSign = 1): THREE.BufferGeometry {
   const radialSegs = 40;
   const heightSegs = 18;
   const capRings = 6; // concentric rings for sculpted occlusal table / incisal dome
 
-  const positions = [];
-  const colors = [];
-  const indices = [];
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
 
   // Realistic enamel vertex color palette (warm cervical ivory -> bright pearl crown -> subtle fossa tone)
   const colCervical = new THREE.Color(0xe6d9bc);
@@ -330,7 +346,6 @@ export function createCrownGeometry(spec, mesialSign = 1) {
     for (let iu = 0; iu <= radialSegs; iu++) {
       const theta = (iu / radialSegs) * Math.PI * 2;
       const rimPt = evaluateCrownPoint(spec, theta, 1.0, mesialSign);
-      const centerRef = evaluateCrownPoint(spec, theta, 1.0, mesialSign);
 
       // Compute radial centroid of rim (approx x=0, z=labialShift)
       const rimOp = evaluateCrownPoint(spec, theta + Math.PI, 1.0, mesialSign);
@@ -387,9 +402,9 @@ export function createCrownGeometry(spec, mesialSign = 1) {
  * Helper to generate one tapered, gently curved anatomical root prong from y=startY down to y=-length.
  */
 function appendRootProng(
-  positions,
-  colors,
-  indices,
+  positions: number[],
+  colors: number[],
+  indices: number[],
   {
     startX = 0,
     startZ = 0,
@@ -466,11 +481,11 @@ function appendRootProng(
 /**
  * Build anatomically accurate single, bifurcated, or trifurcated root geometry for any tooth.
  */
-export function createRootGeometry(spec, mesialSign = 1) {
+export function createRootGeometry(spec: ToothSpec, mesialSign = 1) {
   const { roots, mesiodistal, labiolingual, rootLength, arch } = spec;
-  const positions = [];
-  const colors = [];
-  const indices = [];
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
 
   const rxBase = mesiodistal * 0.35;
   const rzBase = labiolingual * 0.38;

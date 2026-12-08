@@ -7,8 +7,10 @@
  */
 
 import * as THREE from 'three';
+import type { AuxContext } from './index.ts';
+import type { CantileverSpec } from '../core/scenarioTypes.ts';
 
-export function createCantileverAuxiliary(spec, context) {
+export function createCantileverAuxiliary(spec: CantileverSpec, context: AuxContext) {
   const group = new THREE.Group();
   group.name = `aux_cantilever_${spec.id || 'anon'}`;
 

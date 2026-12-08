@@ -156,7 +156,7 @@ export function createMaterials() {
 
   // Helper to create custom-colored elastomeric material (power chains, ligatures, colored elastics)
   const customElastomericCache = new Map();
-  function getElastomericMaterial(color = 0x8ea4bd, opacity = 0.92) {
+  function getElastomericMaterial(color: number | string = 0x8ea4bd, opacity = 0.92) {
     const key = `${color}_${opacity}`;
     if (customElastomericCache.has(key)) return customElastomericCache.get(key);
     const mat = new THREE.MeshPhysicalMaterial({
@@ -172,7 +172,7 @@ export function createMaterials() {
     return mat;
   }
 
-  function getWireMaterial(alloy = 'ss') {
+  function getWireMaterial(alloy: string = 'ss') {
     const key = String(alloy).toLowerCase();
     if (key === 'niti' || key === 'cu-niti' || key === 'cuninti') return niti;
     if (key === 'tma' || key === 'beta-ti') return tma;

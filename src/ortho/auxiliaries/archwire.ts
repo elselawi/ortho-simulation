@@ -14,15 +14,46 @@
  */
 
 import * as THREE from 'three';
-import { UPPER_BRACKETED_ORDER, LOWER_BRACKETED_ORDER } from '../constants/dentalData.js';
-import { resolveToothId } from '../core/toothIds.js';
+import { UPPER_BRACKETED_ORDER, LOWER_BRACKETED_ORDER } from '../constants/dentalData.ts';
+import { resolveToothId } from '../core/toothIds.ts';
+import type { AuxContext } from './index.ts';
+import type { ArchName, WireLoopSpec, WireProfile, WireSpec } from '../core/scenarioTypes.ts';
 
 /**
  * Parse wire gauge string like '0.019x0.025"' or '0.014"' into visual millimeter dimensions.
  * Scaled slightly (~1.35x) so fine .014" wires remain crisply visible in 3D view while
  * maintaining accurate relative thickness differences between round NiTi and heavy SS!
  */
-export function parseWireDimensions(sizeStr = '0.019x0.025"', profile = 'rectangular') {
+export interface WireDimensions {
+  profile: WireProfile;
+  height: number;
+  depth: number;
+}
+
+/** A live bracket-slot sample along the wire, cached for anchor lookups. */
+export interface WireSlotNode {
+  fdi: string;
+  pos: THREE.Vector3;
+  normal: THREE.Vector3;
+  up: THREE.Vector3;
+}
+
+/** Fully-defaulted wire spec used internally by the dynamic wire. */
+export interface ResolvedWireSpec extends Required<Pick<WireSpec, 'alloy' | 'size' | 'visible'>> {
+  arch: ArchName;
+  profile?: WireProfile;
+  id?: string;
+  teeth?: string[] | null;
+  loops?: WireLoopSpec[];
+  reverseCurveOfSpee?: boolean | number;
+  distalOverhang?: number;
+  segments?: WireSpec[];
+}
+
+export function parseWireDimensions(
+  sizeStr = '0.019x0.025"',
+  profile: WireProfile = 'rectangular'
+): WireDimensions {
   const clean = String(sizeStr).replace(/["'\s]/g, '').toLowerCase();
   const scale = 25.4 * 1.32; // inches -> mm * visual clarity factor
   const rectMatch = clean.match(/^(\d*\.?\d+)x(\d*\.?\d+)$/);
@@ -49,7 +80,11 @@ export function parseWireDimensions(sizeStr = '0.019x0.025"', profile = 'rectang
  * Sweep a clean round or beveled-rectangular cross-section along a 3D curve
  * using parallel transport / arch-up stabilized frames (zero Frenet twists!).
  */
-function buildSweptWireGeometry(points, dims, archUpVec) {
+function buildSweptWireGeometry(
+  points: THREE.Vector3[],
+  dims: WireDimensions,
+  archUpVec: THREE.Vector3
+): THREE.BufferGeometry {
   if (points.length < 2) return new THREE.BufferGeometry();
 
   const isRect = dims.profile === 'rectangular';
@@ -57,7 +92,7 @@ function buildSweptWireGeometry(points, dims, archUpVec) {
   const hd = dims.depth * 0.5;
 
   // Cross-section ring coordinates in (normal = buccal, binormal = occlusal/up)
-  const ring = [];
+  const ring: [number, number][] = [];
   if (isRect) {
     // Chamfered 8-vertex rectangle for crisp specular metallic edges
     const ch = Math.min(hh, hd) * 0.25;
@@ -81,8 +116,8 @@ function buildSweptWireGeometry(points, dims, archUpVec) {
   }
 
   const ringCount = ring.length;
-  const positions = [];
-  const indices = [];
+  const positions: number[] = [];
+  const indices: number[] = [];
 
   const tangent = new THREE.Vector3();
   const normal = new THREE.Vector3();
@@ -153,7 +188,12 @@ function buildSweptWireGeometry(points, dims, archUpVec) {
 /**
  * Insert gingival T-loop or teardrop closing loop control points between slot A and slot B.
  */
-function buildLoopPoints(pA, pB, arch, loopSpec) {
+function buildLoopPoints(
+  pA: THREE.Vector3,
+  pB: THREE.Vector3,
+  arch: ArchName,
+  loopSpec: WireLoopSpec
+): THREE.Vector3[] {
   const mid = pA.clone().add(pB).multiplyScalar(0.5);
   const dir = pB.clone().sub(pA);
   const span = dir.length();
@@ -190,7 +230,14 @@ function buildLoopPoints(pA, pB, arch, loopSpec) {
 }
 
 export class DynamicArchwire {
-  constructor(spec, context) {
+  spec: ResolvedWireSpec;
+  context: AuxContext;
+  group: THREE.Group;
+  mesh: THREE.Mesh;
+  slotMap: Map<string, { pos: THREE.Vector3; controlIndex: number; node: WireSlotNode }>;
+  curve: THREE.CatmullRomCurve3 | null;
+  sampledPoints: THREE.Vector3[];
+  constructor(spec: WireSpec & { arch?: ArchName; id?: string }, context: AuxContext) {
     this.spec = {
       arch: 'upper',
       alloy: 'ss',
@@ -228,11 +275,11 @@ export class DynamicArchwire {
     const arch = this.spec.arch;
     const defaultOrder = arch === 'upper' ? UPPER_BRACKETED_ORDER : LOWER_BRACKETED_ORDER;
     const requestedOrder = Array.isArray(this.spec.teeth)
-      ? this.spec.teeth.map(resolveToothId).filter(Boolean)
+      ? this.spec.teeth.map((t) => resolveToothId(t)).filter((t): t is string => Boolean(t))
       : defaultOrder;
 
     // Collect live slot positions for every active bracketed tooth in arch order
-    const slotNodes = [];
+    const slotNodes: WireSlotNode[] = [];
     for (const fdi of requestedOrder) {
       const entry = dentalModel.teeth.get(fdi);
       if (!entry || entry.missing || !entry.hasBracket || !entry.group.visible) continue;
@@ -250,7 +297,7 @@ export class DynamicArchwire {
     this.mesh.visible = true;
 
     // Build control points including smooth distal overhang tails past terminal molar tubes
-    const controlPts = [];
+    const controlPts: THREE.Vector3[] = [];
     const firstDir = slotNodes[0].pos.clone().sub(slotNodes[1].pos).normalize();
     const lastDir = slotNodes[slotNodes.length - 1].pos
       .clone()
@@ -272,7 +319,8 @@ export class DynamicArchwire {
         const normPos = i / Math.max(1, slotNodes.length - 1);
         const wave = Math.sin(normPos * Math.PI);
         const sign = arch === 'upper' ? 1 : -1;
-        pt.y += sign * wave * this.spec.reverseCurveOfSpee * 0.4;
+        const speeDepth = typeof this.spec.reverseCurveOfSpee === 'number' ? this.spec.reverseCurveOfSpee : 1;
+        pt.y += sign * wave * speeDepth * 0.4;
       }
 
       controlPts.push(pt);
@@ -281,7 +329,7 @@ export class DynamicArchwire {
       // Check if a closing loop sits between slotNodes[i] and slotNodes[i+1]
       if (i < slotNodes.length - 1) {
         const nextNode = slotNodes[i + 1];
-        const matchingLoop = loopDefs.find((lp) => {
+        const matchingLoop = loopDefs.find((lp: WireLoopSpec) => {
           if (!Array.isArray(lp.between) || lp.between.length !== 2) return false;
           const a = resolveToothId(lp.between[0]);
           const b = resolveToothId(lp.between[1]);
@@ -314,7 +362,11 @@ export class DynamicArchwire {
    * Sample an exact point, tangent, buccal normal, and up vector along the archwire
    * between two teeth (for crimpable hooks, sliding jigs, or open coils!).
    */
-  sampleBetween(fdiA, fdiB, t = 0.5) {
+  sampleBetween(
+    fdiA: string,
+    fdiB: string,
+    t = 0.5
+  ): { position: THREE.Vector3; tangent: THREE.Vector3; normal: THREE.Vector3; up: THREE.Vector3 } | null {
     const a = this.slotMap.get(fdiA);
     const b = this.slotMap.get(fdiB);
     if (!a || !b || !this.curve) return null;
@@ -335,7 +387,7 @@ export class DynamicArchwire {
   /**
    * Extract ordered 3D points strictly along the archwire segment between two teeth.
    */
-  getSubPointsBetween(fdiA, fdiB, segments = 24) {
+  getSubPointsBetween(fdiA: string, fdiB: string, segments = 24): THREE.Vector3[] | null {
     const a = this.slotMap.get(fdiA);
     const b = this.slotMap.get(fdiB);
     if (!a || !b || !this.sampledPoints.length) return null;

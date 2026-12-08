@@ -16,6 +16,9 @@
  */
 
 import * as THREE from 'three';
+import type { AuxContext } from './index.ts';
+import type { AnchorFrame } from '../core/anchorResolver.ts';
+import type { PowerChainSpec } from '../core/scenarioTypes.ts';
 
 const PITCH_BY_SPACING = {
   closed: 2.35,
@@ -28,16 +31,16 @@ const PITCH_BY_SPACING = {
  * oriented in world space at `center` with local axes `(axisTangent, axisUp, axisNormal)`.
  */
 function appendStretchedOvalLink(
-  positions,
-  indices,
-  center,
-  axisTangent,
-  axisUp,
-  axisNormal,
-  halfLen,
-  halfWidth,
-  tubeRadiusT,
-  tubeRadiusN
+  positions: number[],
+  indices: number[],
+  center: THREE.Vector3,
+  axisTangent: THREE.Vector3,
+  axisUp: THREE.Vector3,
+  axisNormal: THREE.Vector3,
+  halfLen: number,
+  halfWidth: number,
+  tubeRadiusT: number,
+  tubeRadiusN: number
 ) {
   const ringSegs = 20;
   const tubeSegs = 7;
@@ -96,7 +99,13 @@ function appendStretchedOvalLink(
 /**
  * Append a taut rounded-square elastomeric collar hugging all 4 bracket tie-wings.
  */
-function appendBracketCollar(positions, indices, anchor, halfW = 1.48, halfH = 1.24) {
+function appendBracketCollar(
+  positions: number[],
+  indices: number[],
+  anchor: AnchorFrame,
+  halfW = 1.48,
+  halfH = 1.24
+): void {
   const zAxis = anchor.normal.clone().normalize();
   const yAxis = anchor.up.clone().normalize();
   const xAxis = new THREE.Vector3().crossVectors(yAxis, zAxis).normalize();
@@ -162,13 +171,14 @@ function appendBracketCollar(positions, indices, anchor, halfW = 1.48, halfH = 1
   }
 }
 
-export function createPowerChainAuxiliary(spec, context) {
+export function createPowerChainAuxiliary(spec: PowerChainSpec, context: AuxContext) {
   const group = new THREE.Group();
   group.name = `aux_powerChain_${spec.id || 'anon'}`;
 
   const mat = context.materials.getElastomericMaterial(spec.color || 0x7ca7c9, spec.opacity ?? 0.92);
   const anchorRefs = Array.isArray(spec.anchors) ? spec.anchors : [];
-  const nominalPitch = PITCH_BY_SPACING[spec.spacing] || PITCH_BY_SPACING.closed;
+  const nominalPitch =
+    (PITCH_BY_SPACING as Record<string, number>)[String(spec.spacing)] || PITCH_BY_SPACING.closed;
 
   const chainMesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
   chainMesh.castShadow = true;
@@ -180,15 +190,17 @@ export function createPowerChainAuxiliary(spec, context) {
       return;
     }
 
-    const resolved = anchorRefs.map((r) => context.anchorResolver.resolve(r)).filter(Boolean);
+    const resolved = anchorRefs
+      .map((r) => context.anchorResolver.resolve(r))
+      .filter((r): r is AnchorFrame => Boolean(r));
     if (resolved.length < 2) {
       group.visible = false;
       return;
     }
     group.visible = true;
 
-    const positions = [];
-    const indices = [];
+    const positions: number[] = [];
+    const indices: number[] = [];
 
     // 1) Add stretched tie-wing engagement collars on every anchor in the chain
     for (const r of resolved) {

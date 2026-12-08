@@ -9,8 +9,10 @@
  */
 
 import * as THREE from 'three';
+import type { AuxContext } from './index.ts';
+import type { AnchorRefShape, ForceVectorSpec } from '../core/scenarioTypes.ts';
 
-export function createForceVectorAuxiliary(spec, context) {
+export function createForceVectorAuxiliary(spec: ForceVectorSpec, context: AuxContext) {
   const group = new THREE.Group();
   group.name = `aux_forceVector_${spec.id || 'anon'}`;
   group.userData.isBiomechanicalOverlay = true;
@@ -39,8 +41,11 @@ export function createForceVectorAuxiliary(spec, context) {
   group.add(arrowGroup);
 
   // Optional Center of Resistance (CR) glowing marker
-  let crSphere = null;
-  if (spec.showCR && spec.origin?.tooth) {
+  const origin: AnchorRefShape | undefined =
+    typeof spec.origin === 'string' ? { tooth: spec.origin } : (spec.origin as AnchorRefShape | undefined);
+
+  let crSphere: THREE.Mesh | null = null;
+  if (spec.showCR && origin?.tooth) {
     const crMat = new THREE.MeshStandardMaterial({
       color: 0xf59e0b,
       emissive: 0xf59e0b,
@@ -104,8 +109,8 @@ export function createForceVectorAuxiliary(spec, context) {
     arrowGroup.position.copy(start);
     arrowGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
 
-    if (crSphere && spec.origin?.tooth) {
-      const crAnchor = context.anchorResolver.resolve({ tooth: spec.origin.tooth, site: 'cr' });
+    if (crSphere && origin?.tooth) {
+      const crAnchor = context.anchorResolver.resolve({ tooth: origin.tooth, site: 'cr' });
       if (crAnchor) {
         crSphere.visible = true;
         crSphere.position.copy(crAnchor.position);
@@ -126,7 +131,9 @@ export function createForceVectorAuxiliary(spec, context) {
       mat.dispose();
       if (crSphere) {
         crSphere.geometry.dispose();
-        crSphere.material.dispose();
+        const crMat = crSphere.material;
+        if (Array.isArray(crMat)) crMat.forEach((m) => m.dispose());
+        else crMat.dispose();
       }
     }
   };

@@ -7,7 +7,17 @@
  * so its craftsmanship and anchor behavior can be inspected directly!
  */
 
-export const AUXILIARY_PREVIEW_PRESETS = {
+/** One demo auxiliary arrangement shown by the sidebar's "Preview" toggle. */
+import type { AuxSpec } from '../core/scenarioTypes.ts';
+
+export interface AuxiliaryPreviewPreset {
+  label: string;
+  camera: string;
+  gingivaOpacity?: number;
+  auxiliaries: AuxSpec[];
+}
+
+export const AUXILIARY_PREVIEW_PRESETS: Record<string, AuxiliaryPreviewPreset> = {
   hook: {
     label: 'Crimpable Power Arm Hooks (U2–U3)',
     camera: 'frontal',

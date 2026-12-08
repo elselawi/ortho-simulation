@@ -11,25 +11,110 @@
  */
 
 import * as THREE from 'three';
-import { ALL_TEETH } from '../constants/dentalData.js';
-import { createMaterials } from '../constants/materials.js';
-import { buildBaselineFrames, computeToothWorldTransform } from './archMath.js';
-import { createCrownGeometry, createRootGeometry, getToothSurfacePoint } from '../geometry/toothGeometry.js';
+import { ALL_TEETH } from '../constants/dentalData.ts';
+import { createMaterials } from '../constants/materials.ts';
+import { buildBaselineFrames, computeToothWorldTransform } from './archMath.ts';
+import { createCrownGeometry, createRootGeometry, getToothSurfacePoint } from '../geometry/toothGeometry.ts';
 import {
   createTwinBracket,
   createMolarTube,
   resolveBracketVRatio
-} from '../geometry/bracketGeometry.js';
-import { createGingivaGroup } from '../geometry/gingivaGeometry.js';
-import { createLipsGroup } from '../geometry/lipsGeometry.js';
-import { AnchorResolver } from './anchorResolver.js';
+} from '../geometry/bracketGeometry.ts';
+import { createGingivaGroup } from '../geometry/gingivaGeometry.ts';
+import { createLipsGroup } from '../geometry/lipsGeometry.ts';
+import { AnchorResolver } from './anchorResolver.ts';
 import {
   DynamicArchwire,
   createAuxiliary,
-  auxiliaryUpdatePriority
-} from '../auxiliaries/index.js';
+  auxiliaryUpdatePriority,
+  type AuxiliaryInstance
+} from '../auxiliaries/index.ts';
+import type { BaselineFrame } from './archMath.ts';
+import type { ToothSpec } from '../constants/dentalData.ts';
+import type {
+  ArchName,
+  ArchShifts,
+  ArchShiftsPatch,
+  AuxSpec,
+  BracketConfig,
+  BracketOption,
+  BracketPlacement,
+  LipsMode,
+  ToothBracketOption,
+  ToothPosePatch,
+  WireSpec,
+  WiresSpec
+} from './scenarioTypes.ts';
+
+/** One tooth's live scene graph node plus its current clinical state. */
+export interface ToothEntry {
+  fdi: string;
+  spec: ToothSpec;
+  baseline: BaselineFrame;
+  group: THREE.Group;
+  crownMesh: THREE.Mesh;
+  rootMesh: THREE.Mesh;
+  bracketGroup: THREE.Group | null;
+  bracketAnchors: Record<string, THREE.Vector3> | null;
+  ligatureMesh: THREE.Mesh | null;
+  bracketSlotSize: string;
+  bracketPlacement: BracketPlacement;
+  bracketHookOpt: boolean | string | undefined;
+  hasBracket: boolean;
+  missing: boolean;
+  currentDelta: ToothPosePatch;
+  currentCejPos: THREE.Vector3;
+  getWorldPoint(localVec: THREE.Vector3): THREE.Vector3;
+  getWorldDirection(localDir: THREE.Vector3): THREE.Vector3;
+}
+
+/** Every user-togglable part of the display state. */
+export interface ModelState {
+  showUpper: boolean;
+  showLower: boolean;
+  showGingiva: boolean;
+  gingivaOpacity: number;
+  showRoots: boolean;
+  showWisdom: boolean;
+  showBrackets: boolean;
+  showWires: boolean;
+  showForceVectors: boolean;
+  bracketSlotSize: string;
+  bracketPlacement: BracketPlacement;
+  lipsMode: LipsMode;
+  faceOpacity: number;
+  jawOpeningDeg: number;
+  archSeparation: number;
+  archShifts: ArchShifts;
+}
+
+export interface WireState {
+  upper: DynamicArchwire | null;
+  lower: DynamicArchwire | null;
+  extra: DynamicArchwire[];
+}
+
+export type WireConfig = WiresSpec;
 
 export class DentalModel {
+  root: THREE.Group;
+  materials: ReturnType<typeof createMaterials>;
+  baselineFrames: Record<string, BaselineFrame>;
+  upperArchGroup: THREE.Group;
+  hingeOffset: THREE.Vector3;
+  lowerHingePivot: THREE.Group;
+  lowerArchGroup: THREE.Group;
+  lipsRoot: THREE.Group;
+  wiresRoot: THREE.Group;
+  auxiliariesRoot: THREE.Group;
+  teeth: Map<string, ToothEntry>;
+  wires: WireState;
+  auxiliaries: AuxiliaryInstance[];
+  selectedToothFdi: string | null;
+  state: ModelState;
+  anchorResolver: AnchorResolver;
+  gingivaGroups: Record<ArchName, THREE.Group | null>;
+  lipsGroup: THREE.Group | null;
   constructor() {
     this.root = new THREE.Group();
     this.root.name = 'ortho_dental_model';
@@ -140,7 +225,7 @@ export class DentalModel {
       toothGroup.add(rootMesh);
 
       // 3) Orthodontic Bracket (5-to-5 twin bracket) or Molar Buccal Tube (6s & 7s)
-      const entry = {
+      const entry: ToothEntry = {
         fdi: spec.fdi,
         spec,
         baseline,
@@ -157,11 +242,11 @@ export class DentalModel {
         missing: false,
         currentDelta: {},
         currentCejPos: baseline.cejPos.clone(),
-        getWorldPoint(localVec) {
+        getWorldPoint(localVec: THREE.Vector3) {
           toothGroup.updateWorldMatrix(true, false);
           return localVec.clone().applyMatrix4(toothGroup.matrixWorld);
         },
-        getWorldDirection(localDir) {
+        getWorldDirection(localDir: THREE.Vector3) {
           toothGroup.updateWorldMatrix(true, false);
           return localDir.clone().transformDirection(toothGroup.matrixWorld).normalize();
         }
@@ -187,7 +272,7 @@ export class DentalModel {
    * at the requested vertical placement ('apical' | 'mid' | 'coronal' | numeric vRatio)
    * and slot size ('0.018' | '0.022').
    */
-  _mountBracket(entry, opts = {}) {
+  _mountBracket(entry: ToothEntry, opts: BracketOption = {}) {
     const { spec, baseline, group } = entry;
     if (!spec.bracketed) return;
 
@@ -205,7 +290,7 @@ export class DentalModel {
       if (entry.bracketGroup) {
         group.remove(entry.bracketGroup);
         entry.bracketGroup.traverse((obj) => {
-          if (obj.isMesh && obj.geometry) obj.geometry.dispose();
+          if (obj instanceof THREE.Mesh) obj.geometry.dispose();
         });
       }
       const bObj =
@@ -230,22 +315,25 @@ export class DentalModel {
     const vRatio = resolveBracketVRatio(spec, placement);
     entry.bracketPlacement = placement;
 
+    const bracketGroup = entry.bracketGroup;
+    if (!bracketGroup) return;
+
     const surf = getToothSurfacePoint(spec, 'buccal', vRatio, baseline.mesialSign);
-    entry.bracketGroup.position.copy(surf.position);
+    bracketGroup.position.copy(surf.position);
 
     const zAxis = surf.normal.clone().normalize();
     const yAxis = new THREE.Vector3(0, 1, 0);
     const xAxis = new THREE.Vector3().crossVectors(yAxis, zAxis).normalize();
     const yOrtho = new THREE.Vector3().crossVectors(zAxis, xAxis).normalize();
     const bMat = new THREE.Matrix4().makeBasis(xAxis, yOrtho, zAxis);
-    entry.bracketGroup.quaternion.setFromRotationMatrix(bMat);
-    entry.bracketGroup.visible = entry.hasBracket && this.state.showBrackets;
+    bracketGroup.quaternion.setFromRotationMatrix(bMat);
+    bracketGroup.visible = entry.hasBracket && this.state.showBrackets;
   }
 
   /**
    * Configure global or arch-wide bracket slot size ('0.018' | '0.022') and vertical placement ('apical' | 'mid' | 'coronal').
    */
-  setBracketConfig(config = {}) {
+  setBracketConfig(config: BracketConfig = {}) {
     if (config.slotSize) {
       this.state.bracketSlotSize = String(config.slotSize).replace(/["'\s]/g, '');
     }
@@ -269,18 +357,22 @@ export class DentalModel {
     this.updateAll();
   }
 
-  getArchGroup(arch) {
+  getArchGroup(arch: ArchName): THREE.Group {
     return arch === 'upper' ? this.upperArchGroup : this.lowerArchGroup;
   }
 
-  getActiveWire(arch) {
+  getActiveWire(arch: ArchName): DynamicArchwire | null {
     return arch === 'upper' ? this.wires.upper : this.wires.lower;
   }
 
   /**
    * Apply anatomical movement/orientation delta & bracket/missing overrides to a single tooth.
    */
-  applyToothPose(fdi, delta = {}, options = {}) {
+  applyToothPose(
+    fdi: string,
+    delta: ToothPosePatch = {},
+    options: { missing?: boolean; bracket?: ToothBracketOption } = {}
+  ) {
     const entry = this.teeth.get(fdi);
     if (!entry) return;
 
@@ -349,7 +441,7 @@ export class DentalModel {
    * Apply arch-level sagittal/vertical/transverse jaw relationship shifts
    * (e.g., `lower: { sagittal: -3.5 }` for full-cusp Class II!).
    */
-  setArchShifts(shifts = {}) {
+  setArchShifts(shifts: ArchShiftsPatch = {}) {
     this.state.archShifts = {
       upper: { sagittal: 0, vertical: 0, transverse: 0, ...(shifts.upper || {}) },
       lower: { sagittal: 0, vertical: 0, transverse: 0, ...(shifts.lower || {}) }
@@ -357,12 +449,12 @@ export class DentalModel {
     this._applyArchTransforms();
   }
 
-  setJawOpening(degrees) {
+  setJawOpening(degrees: number) {
     this.state.jawOpeningDeg = Math.max(0, Math.min(40, degrees));
     this._applyArchTransforms();
   }
 
-  setArchSeparation(mm) {
+  setArchSeparation(mm: number) {
     this.state.archSeparation = Math.max(0, Math.min(20, mm));
     this._applyArchTransforms();
   }
@@ -394,12 +486,13 @@ export class DentalModel {
    * Rebuild upper & lower scalloped gingiva meshes matching live tooth positions & extractions.
    */
   rebuildGingiva() {
-    for (const arch of ['upper', 'lower']) {
+    for (const arch of ['upper', 'lower'] as const) {
       const parent = arch === 'upper' ? this.upperArchGroup : this.lowerArchGroup;
-      if (this.gingivaGroups[arch]) {
-        parent.remove(this.gingivaGroups[arch]);
-        this.gingivaGroups[arch].traverse((obj) => {
-          if (obj.isMesh && obj.geometry) obj.geometry.dispose();
+      const existing = this.gingivaGroups[arch];
+      if (existing) {
+        parent.remove(existing);
+        existing.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) obj.geometry.dispose();
         });
       }
       const g = createGingivaGroup(arch, this.teeth, this.materials.gingiva, {
@@ -412,7 +505,7 @@ export class DentalModel {
     this.setGingivaOpacity(this.state.gingivaOpacity);
   }
 
-  setGingivaOpacity(opacity) {
+  setGingivaOpacity(opacity: number) {
     const op = Math.max(0, Math.min(1, opacity));
     this.state.gingivaOpacity = op;
     const mat = this.materials.gingiva;
@@ -426,12 +519,12 @@ export class DentalModel {
     if (this.gingivaGroups.lower) this.gingivaGroups.lower.visible = show;
   }
 
-  setLipsMode(mode) {
+  setLipsMode(mode: LipsMode) {
     this.state.lipsMode = mode;
     if (this.lipsGroup) {
       this.lipsRoot.remove(this.lipsGroup);
       this.lipsGroup.traverse((obj) => {
-        if (obj.isMesh && obj.geometry) obj.geometry.dispose();
+        if (obj instanceof THREE.Mesh) obj.geometry.dispose();
       });
     }
     this.lipsGroup = createLipsGroup(mode, this.materials.lips);
@@ -439,7 +532,7 @@ export class DentalModel {
     this.setFaceOpacity(this.state.faceOpacity);
   }
 
-  setFaceOpacity(opacity) {
+  setFaceOpacity(opacity: number) {
     const op = Math.max(0, Math.min(1, opacity));
     this.state.faceOpacity = op;
     const mat = this.materials.lips;
@@ -455,7 +548,7 @@ export class DentalModel {
   /**
    * Configure active archwires (upper, lower, plus optional extra segmented/overlay wires).
    */
-  setWires(wireConfig = {}) {
+  setWires(wireConfig: WireConfig = {}) {
     // Dispose existing wires
     for (const w of [this.wires.upper, this.wires.lower, ...this.wires.extra]) {
       if (w) {
@@ -468,7 +561,7 @@ export class DentalModel {
     const ctx = this._getAuxContext();
 
     if (wireConfig.upper !== false) {
-      const upperSpec = {
+      const upperSpec: WireSpec & { arch: ArchName } = {
         arch: 'upper',
         alloy: 'ss',
         size: '0.019x0.025"',
@@ -480,7 +573,7 @@ export class DentalModel {
     }
 
     if (wireConfig.lower !== false) {
-      const lowerSpec = {
+      const lowerSpec: WireSpec & { arch: ArchName } = {
         arch: 'lower',
         alloy: 'ss',
         size: '0.019x0.025"',
@@ -505,7 +598,7 @@ export class DentalModel {
   /**
    * Replace all active auxiliaries with a declarative array of auxiliary specs.
    */
-  setAuxiliaries(specs = []) {
+  setAuxiliaries(specs: AuxSpec[] = []) {
     // Clear existing auxiliaries
     for (const aux of this.auxiliaries) {
       this.auxiliariesRoot.remove(aux.group);
@@ -587,23 +680,24 @@ export class DentalModel {
   /**
    * Highlight a clicked tooth in the clinical inspector.
    */
-  selectTooth(fdi) {
+  selectTooth(fdi: string | null): ToothEntry | null {
     if (this.selectedToothFdi && this.teeth.has(this.selectedToothFdi)) {
-      this.teeth.get(this.selectedToothFdi).crownMesh.material = this.materials.enamel;
+      this.teeth.get(this.selectedToothFdi)!.crownMesh.material = this.materials.enamel;
     }
     this.selectedToothFdi = fdi;
     if (fdi && this.teeth.has(fdi)) {
-      this.teeth.get(fdi).crownMesh.material = this.materials.enamelSelected;
-      return this.teeth.get(fdi);
+      const entry = this.teeth.get(fdi)!;
+      entry.crownMesh.material = this.materials.enamelSelected;
+      return entry;
     }
     return null;
   }
 
-  setDisplayOptions(partial) {
+  setDisplayOptions(partial: Partial<ModelState>) {
     const prevWisdom = this.state.showWisdom;
     Object.assign(this.state, partial);
 
-    for (const [fdi, entry] of this.teeth.entries()) {
+    for (const [, entry] of this.teeth.entries()) {
       const isWisdomHidden = entry.spec.position === 8 && !this.state.showWisdom;
       entry.group.visible = !entry.missing && !isWisdomHidden;
       entry.rootMesh.visible = this.state.showRoots;

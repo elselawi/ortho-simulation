@@ -9,15 +9,19 @@
  */
 
 import * as THREE from 'three';
-import { resolveToothId } from '../core/toothIds.js';
+import type { AuxContext } from './index.ts';
+import type { PalatalArchSpec } from '../core/scenarioTypes.ts';
+import { resolveToothId } from '../core/toothIds.ts';
 
-export function createPalatalArchAuxiliary(spec, context) {
+export function createPalatalArchAuxiliary(spec: PalatalArchSpec, context: AuxContext) {
   const group = new THREE.Group();
   group.name = `aux_palatalArch_${spec.id || 'anon'}`;
 
   const style = spec.style || 'tpa'; // 'tpa' | 'nance' | 'lingualArch'
   const defaultTeeth = style === 'lingualArch' ? ['46', '36'] : ['16', '26'];
-  const teeth = (spec.teeth || defaultTeeth).map(resolveToothId).filter(Boolean);
+  const teeth = (spec.teeth || defaultTeeth)
+    .map((t) => resolveToothId(t))
+    .filter((t): t is string => Boolean(t));
 
   const steel = context.materials.stainlessSteel;
   const wireMesh = new THREE.Mesh(new THREE.BufferGeometry(), steel);
@@ -31,7 +35,7 @@ export function createPalatalArchAuxiliary(spec, context) {
   group.add(sheathL, sheathR);
 
   // Optional acrylic Nance palatal button
-  let nanceButton = null;
+  let nanceButton: THREE.Mesh | null = null;
   if (style === 'nance') {
     const acrylicMat = context.materials.getElastomericMaterial(0xe88f9e, 0.84);
     const btnGeom = new THREE.SphereGeometry(4.5, 18, 14);

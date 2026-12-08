@@ -14,17 +14,18 @@
  *   &autoplay=<1|true>
  */
 
-import { DentalModel } from './ortho/core/dentalModel.js';
-import { ScenarioEngine } from './ortho/core/scenarioEngine.js';
-import { SceneManager } from './ortho/viewer/sceneManager.js';
-import { UIController } from './ortho/viewer/uiController.js';
+import { DentalModel } from './ortho/core/dentalModel.ts';
+import { ScenarioEngine } from './ortho/core/scenarioEngine.ts';
+import { SceneManager } from './ortho/viewer/sceneManager.ts';
+import { UIController } from './ortho/viewer/uiController.ts';
+import type { BracketPlacement, CameraPresetId, LipsMode, Scenario } from './ortho/core/scenarioTypes.ts';
 
-// Auto-discover all scenario files in src/scenarios/*.js
-const scenarioModules = import.meta.glob('./scenarios/*.js', { eager: true });
+// Auto-discover every scenario module in src/scenarios/ — both .ts (typed) and .js (plain).
+const scenarioModules = import.meta.glob(['./scenarios/*.ts', './scenarios/*.js'], { eager: true });
 
-const scenarios = Object.values(scenarioModules)
-  .map((mod) => mod.default || mod.scenario)
-  .filter((sc) => sc && sc.meta && sc.meta.id)
+const scenarios: Scenario[] = Object.values(scenarioModules as Record<string, { default?: Scenario; scenario?: Scenario }>)
+  .map((mod) => mod.default || mod.scenario!)
+  .filter((sc): sc is Scenario => Boolean(sc && sc.meta && sc.meta.id))
   .sort((a, b) => {
     // Always keep default Angle Class I baseline first
     if (a.meta.id === 'class-i-baseline') return -1;
@@ -33,9 +34,10 @@ const scenarios = Object.values(scenarioModules)
   });
 
 const viewport = document.getElementById('viewport');
+if (!viewport) throw new Error('Missing #viewport container in index.html');
 
 const dentalModel = new DentalModel();
-let uiController = null;
+let uiController: UIController | null = null;
 
 const scenarioEngine = new ScenarioEngine(dentalModel, (status) => {
   if (uiController) uiController.updateTimeline(status);
@@ -50,7 +52,7 @@ const sceneManager = new SceneManager(viewport, dentalModel, scenarioEngine, {
   }
 });
 
-function selectScenarioById(id) {
+function selectScenarioById(id: string) {
   const sc = scenarios.find((s) => s.meta.id === id) || scenarios[0];
   if (!sc) return;
   scenarioEngine.loadScenario(sc);
@@ -74,11 +76,11 @@ const initialScenarioId = params.get('scenario') || 'class-i-baseline';
 selectScenarioById(initialScenarioId);
 
 const viewParam = params.get('view') || 'frontal';
-sceneManager.setCameraPreset(viewParam, true);
+sceneManager.setCameraPreset(viewParam as CameraPresetId, true);
 
 const lipsParam = params.get('lips');
 if (lipsParam && ['retracted', 'natural', 'hidden'].includes(lipsParam)) {
-  dentalModel.setDisplayOptions({ lipsMode: lipsParam });
+  dentalModel.setDisplayOptions({ lipsMode: lipsParam as LipsMode });
 }
 
 const gingivaParam = params.get('gingiva');
@@ -98,7 +100,7 @@ const placementParam = params.get('placement');
 if (slotParam || placementParam) {
   dentalModel.setBracketConfig({
     ...(slotParam ? { slotSize: slotParam } : {}),
-    ...(placementParam ? { placement: placementParam } : {})
+    ...(placementParam ? { placement: placementParam as BracketPlacement } : {})
   });
 }
 
@@ -108,7 +110,7 @@ if (previewParam && uiController) {
   uiController.toggleAuxiliaryPreview(previewParam);
 }
 
-uiController.syncFromState(viewParam);
+uiController?.syncFromState(viewParam as CameraPresetId);
 
 const stageParam = params.get('stage');
 if (stageParam !== null && scenarioEngine.hasTimeline()) {

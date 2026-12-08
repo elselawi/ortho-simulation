@@ -3,17 +3,24 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "description": "Modular 3D Orthodontic Biomechanics Simulation Engine & AI Skill Platform in Three.js",
   "scripts": {
     "dev": "vite --port 5173",
     "build": "vite build",
     "preview": "vite preview --port 4173",
-    "validate:scenarios": "node scripts/validate-scenarios.mjs"
+    "typecheck": "tsc --noEmit",
+    "validate:scenarios": "node scripts/validate-scenarios.mjs",
+    "check": "npm run typecheck && npm run validate:scenarios"
   },
   "dependencies": {
     "three": "^0.174.0"
   },
   "devDependencies": {
+    "@types/three": "^0.174.0",
+    "typescript": "^5.9.3",
     "vite": "^6.2.0"
   }
 }

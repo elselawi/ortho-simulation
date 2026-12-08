@@ -2,12 +2,105 @@
  * Clinical HUD & Interactive Controls Controller for OrthoSim 3D.
  */
 
-import { CAMERA_PRESETS, LIGHTING_THEMES } from './sceneManager.js';
-import { AUXILIARY_CATALOG } from '../auxiliaries/index.js';
-import { AUXILIARY_PREVIEW_PRESETS } from './auxiliaryPreview.js';
+import { CAMERA_PRESETS } from './sceneManager.ts';
+import { AUXILIARY_CATALOG } from '../auxiliaries/index.ts';
+import { AUXILIARY_PREVIEW_PRESETS, type AuxiliaryPreviewPreset } from './auxiliaryPreview.ts';
+import type { LabelMode, SceneManager } from './sceneManager.ts';
+import type { DentalModel, ToothEntry } from '../core/dentalModel.ts';
+import type { ScenarioEngine } from '../core/scenarioEngine.ts';
+import type {
+  BracketPlacement,
+  CameraPresetId,
+  LightingThemeId,
+  LipsMode,
+  Scenario
+} from '../core/scenarioTypes.ts';
+
+/** Typed view of the elements declared in `index.html`. */
+export interface UIRefs {
+  scenarioSelect: HTMLSelectElement;
+  wireBadge: HTMLElement;
+  sidebar: HTMLElement;
+  toggleSidebarBtn: HTMLButtonElement;
+  tabBtns: NodeListOf<HTMLButtonElement>;
+  tabControls: HTMLElement;
+  tabAux: HTMLElement;
+  cameraBar: HTMLElement;
+  auxList: HTMLElement;
+  auxClearBtn: HTMLButtonElement;
+  auxBanner: HTMLElement;
+
+  chkUpper: HTMLInputElement;
+  chkLower: HTMLInputElement;
+  chkGingiva: HTMLInputElement;
+  rngGingivaOpacity: HTMLInputElement;
+  valGingivaOpacity: HTMLElement;
+  chkRoots: HTMLInputElement;
+  chkWisdom: HTMLInputElement;
+  chkBrackets: HTMLInputElement;
+  chkWires: HTMLInputElement;
+  chkVectors: HTMLInputElement;
+  chkGrid: HTMLInputElement;
+  rngJawOpen: HTMLInputElement;
+  valJawOpen: HTMLElement;
+  rngArchSep: HTMLInputElement;
+  valArchSep: HTMLElement;
+  rngFaceOpacity: HTMLInputElement;
+  valFaceOpacity: HTMLElement;
+  slotGroup: HTMLElement;
+  placementGroup: HTMLElement;
+  lipsGroup: HTMLElement;
+  labelsGroup: HTMLElement;
+  themeGroup: HTMLElement;
+
+  timelineDock: HTMLElement;
+  baselinePill: HTMLElement;
+  baselineTitle: HTMLElement;
+  baselineSub: HTMLElement;
+  btnPlay: HTMLButtonElement;
+  btnPrevStage: HTMLButtonElement;
+  btnNextStage: HTMLButtonElement;
+  btnSpeed: HTMLButtonElement;
+  scrubber: HTMLInputElement;
+  stageChips: HTMLElement;
+  stageName: HTMLElement;
+  stageTimeframe: HTMLElement;
+  stageDesc: HTMLElement;
+  stageMechanics: HTMLElement;
+
+  toothCard: HTMLElement;
+  toothName: HTMLElement;
+  toothIds: HTMLElement;
+  toothMeta: HTMLElement;
+  toothPose: HTMLElement;
+  btnCloseTooth: HTMLButtonElement;
+}
+
+/** Look up a required element, failing loudly if index.html and the HUD drift apart. */
+function byId<T extends HTMLElement>(id: string): T {
+  const node = document.getElementById(id);
+  if (!node) throw new Error(`UIController: missing #${id} in index.html`);
+  return node as T;
+}
+
+export interface UIControllerOptions {
+  dentalModel: DentalModel;
+  scenarioEngine: ScenarioEngine;
+  sceneManager: SceneManager;
+  scenarios: Scenario[];
+  onSelectScenario: (scenarioId: string) => void;
+}
 
 export class UIController {
-  constructor({ dentalModel, scenarioEngine, sceneManager, scenarios, onSelectScenario }) {
+  model: DentalModel;
+  engine: ScenarioEngine;
+  scene: SceneManager;
+  scenarios: Scenario[];
+  onSelectScenario: UIControllerOptions['onSelectScenario'];
+  activePreviewKey: string | null;
+  savedGingivaOpacity: number | null;
+  el!: UIRefs;
+  constructor({ dentalModel, scenarioEngine, sceneManager, scenarios, onSelectScenario }: UIControllerOptions) {
     this.model = dentalModel;
     this.engine = scenarioEngine;
     this.scene = sceneManager;
@@ -26,65 +119,65 @@ export class UIController {
 
   _cacheElements() {
     this.el = {
-      scenarioSelect: document.getElementById('scenario-select'),
-      wireBadge: document.getElementById('wire-badge'),
-      sidebar: document.getElementById('sidebar'),
-      toggleSidebarBtn: document.getElementById('btn-toggle-sidebar'),
-      tabBtns: document.querySelectorAll('.tab-btn'),
-      tabControls: document.getElementById('tab-controls'),
-      tabAux: document.getElementById('tab-auxiliaries'),
-      cameraBar: document.getElementById('camera-bar'),
-      auxList: document.getElementById('aux-catalog-list'),
-      auxClearBtn: document.getElementById('btn-clear-aux-preview'),
-      auxBanner: document.getElementById('aux-preview-banner'),
+      scenarioSelect: byId<HTMLSelectElement>('scenario-select'),
+      wireBadge: byId<HTMLElement>('wire-badge'),
+      sidebar: byId<HTMLElement>('sidebar'),
+      toggleSidebarBtn: byId<HTMLButtonElement>('btn-toggle-sidebar'),
+      tabBtns: document.querySelectorAll<HTMLButtonElement>('.tab-btn'),
+      tabControls: byId<HTMLElement>('tab-controls'),
+      tabAux: byId<HTMLElement>('tab-auxiliaries'),
+      cameraBar: byId<HTMLElement>('camera-bar'),
+      auxList: byId<HTMLElement>('aux-catalog-list'),
+      auxClearBtn: byId<HTMLButtonElement>('btn-clear-aux-preview'),
+      auxBanner: byId<HTMLElement>('aux-preview-banner'),
 
       // Anatomy controls
-      chkUpper: document.getElementById('chk-upper'),
-      chkLower: document.getElementById('chk-lower'),
-      chkGingiva: document.getElementById('chk-gingiva'),
-      rngGingivaOpacity: document.getElementById('rng-gingiva-opacity'),
-      valGingivaOpacity: document.getElementById('val-gingiva-opacity'),
-      chkRoots: document.getElementById('chk-roots'),
-      chkWisdom: document.getElementById('chk-wisdom'),
-      chkBrackets: document.getElementById('chk-brackets'),
-      chkWires: document.getElementById('chk-wires'),
-      chkVectors: document.getElementById('chk-vectors'),
-      chkGrid: document.getElementById('chk-grid'),
-      rngJawOpen: document.getElementById('rng-jaw-open'),
-      valJawOpen: document.getElementById('val-jaw-open'),
-      rngArchSep: document.getElementById('rng-arch-sep'),
-      valArchSep: document.getElementById('val-arch-sep'),
-      rngFaceOpacity: document.getElementById('rng-face-opacity'),
-      valFaceOpacity: document.getElementById('val-face-opacity'),
-      slotGroup: document.getElementById('seg-slot'),
-      placementGroup: document.getElementById('seg-placement'),
-      lipsGroup: document.getElementById('seg-lips'),
-      labelsGroup: document.getElementById('seg-labels'),
-      themeGroup: document.getElementById('seg-theme'),
+      chkUpper: byId<HTMLInputElement>('chk-upper'),
+      chkLower: byId<HTMLInputElement>('chk-lower'),
+      chkGingiva: byId<HTMLInputElement>('chk-gingiva'),
+      rngGingivaOpacity: byId<HTMLInputElement>('rng-gingiva-opacity'),
+      valGingivaOpacity: byId<HTMLElement>('val-gingiva-opacity'),
+      chkRoots: byId<HTMLInputElement>('chk-roots'),
+      chkWisdom: byId<HTMLInputElement>('chk-wisdom'),
+      chkBrackets: byId<HTMLInputElement>('chk-brackets'),
+      chkWires: byId<HTMLInputElement>('chk-wires'),
+      chkVectors: byId<HTMLInputElement>('chk-vectors'),
+      chkGrid: byId<HTMLInputElement>('chk-grid'),
+      rngJawOpen: byId<HTMLInputElement>('rng-jaw-open'),
+      valJawOpen: byId<HTMLElement>('val-jaw-open'),
+      rngArchSep: byId<HTMLInputElement>('rng-arch-sep'),
+      valArchSep: byId<HTMLElement>('val-arch-sep'),
+      rngFaceOpacity: byId<HTMLInputElement>('rng-face-opacity'),
+      valFaceOpacity: byId<HTMLElement>('val-face-opacity'),
+      slotGroup: byId<HTMLElement>('seg-slot'),
+      placementGroup: byId<HTMLElement>('seg-placement'),
+      lipsGroup: byId<HTMLElement>('seg-lips'),
+      labelsGroup: byId<HTMLElement>('seg-labels'),
+      themeGroup: byId<HTMLElement>('seg-theme'),
 
       // Timeline HUD
-      timelineDock: document.getElementById('timeline-dock'),
-      baselinePill: document.getElementById('baseline-pill'),
-      baselineTitle: document.getElementById('baseline-title'),
-      baselineSub: document.getElementById('baseline-sub'),
-      btnPlay: document.getElementById('btn-play'),
-      btnPrevStage: document.getElementById('btn-prev-stage'),
-      btnNextStage: document.getElementById('btn-next-stage'),
-      btnSpeed: document.getElementById('btn-speed'),
-      scrubber: document.getElementById('timeline-scrubber'),
-      stageChips: document.getElementById('stage-chips'),
-      stageName: document.getElementById('stage-name'),
-      stageTimeframe: document.getElementById('stage-timeframe'),
-      stageDesc: document.getElementById('stage-desc'),
-      stageMechanics: document.getElementById('stage-mechanics'),
+      timelineDock: byId<HTMLElement>('timeline-dock'),
+      baselinePill: byId<HTMLElement>('baseline-pill'),
+      baselineTitle: byId<HTMLElement>('baseline-title'),
+      baselineSub: byId<HTMLElement>('baseline-sub'),
+      btnPlay: byId<HTMLButtonElement>('btn-play'),
+      btnPrevStage: byId<HTMLButtonElement>('btn-prev-stage'),
+      btnNextStage: byId<HTMLButtonElement>('btn-next-stage'),
+      btnSpeed: byId<HTMLButtonElement>('btn-speed'),
+      scrubber: byId<HTMLInputElement>('timeline-scrubber'),
+      stageChips: byId<HTMLElement>('stage-chips'),
+      stageName: byId<HTMLElement>('stage-name'),
+      stageTimeframe: byId<HTMLElement>('stage-timeframe'),
+      stageDesc: byId<HTMLElement>('stage-desc'),
+      stageMechanics: byId<HTMLElement>('stage-mechanics'),
 
       // Tooth inspector
-      toothCard: document.getElementById('tooth-inspector'),
-      toothName: document.getElementById('tooth-name'),
-      toothIds: document.getElementById('tooth-ids'),
-      toothMeta: document.getElementById('tooth-meta'),
-      toothPose: document.getElementById('tooth-pose'),
-      btnCloseTooth: document.getElementById('btn-close-tooth')
+      toothCard: byId<HTMLElement>('tooth-inspector'),
+      toothName: byId<HTMLElement>('tooth-name'),
+      toothIds: byId<HTMLElement>('tooth-ids'),
+      toothMeta: byId<HTMLElement>('tooth-meta'),
+      toothPose: byId<HTMLElement>('tooth-pose'),
+      btnCloseTooth: byId<HTMLButtonElement>('btn-close-tooth')
     };
   }
 
@@ -98,7 +191,7 @@ export class UIController {
     }
     this.el.scenarioSelect.addEventListener('change', (e) => {
       this.clearAuxiliaryPreview(false);
-      this.onSelectScenario(e.target.value);
+      this.onSelectScenario((e.target as HTMLInputElement).value);
     });
   }
 
@@ -107,10 +200,10 @@ export class UIController {
     for (const [id, preset] of Object.entries(CAMERA_PRESETS)) {
       const btn = document.createElement('button');
       btn.className = 'cam-btn';
-      btn.dataset.preset = id;
+      (btn as HTMLElement).dataset.preset = id;
       btn.textContent = preset.label;
       btn.addEventListener('click', () => {
-        this.scene.setCameraPreset(id);
+        this.scene.setCameraPreset(id as CameraPresetId);
         this.el.cameraBar.querySelectorAll('.cam-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
       });
@@ -126,7 +219,7 @@ export class UIController {
       const card = document.createElement('div');
       card.className = 'aux-card';
 
-      const preview = AUXILIARY_PREVIEW_PRESETS[item.type];
+      const preview = (AUXILIARY_PREVIEW_PRESETS as Record<string, AuxiliaryPreviewPreset | undefined>)[item.type];
       card.innerHTML = `
         <div class="aux-card-head">
           <div>
@@ -148,13 +241,13 @@ export class UIController {
     this.el.auxClearBtn.addEventListener('click', () => this.clearAuxiliaryPreview(true));
   }
 
-  toggleAuxiliaryPreview(typeKey) {
+  toggleAuxiliaryPreview(typeKey: string) {
     if (this.activePreviewKey === typeKey) {
       this.clearAuxiliaryPreview(true);
       return;
     }
 
-    const preset = AUXILIARY_PREVIEW_PRESETS[typeKey];
+    const preset = (AUXILIARY_PREVIEW_PRESETS as Record<string, AuxiliaryPreviewPreset | undefined>)[typeKey];
     if (!preset) return;
 
     this.activePreviewKey = typeKey;
@@ -163,11 +256,11 @@ export class UIController {
         this.savedGingivaOpacity = this.model.state.gingivaOpacity;
       }
       this.model.setDisplayOptions({ gingivaOpacity: preset.gingivaOpacity });
-      this.el.rngGingivaOpacity.value = Math.round(preset.gingivaOpacity * 100);
+      this.el.rngGingivaOpacity.value = String(Math.round(preset.gingivaOpacity * 100));
       this.el.valGingivaOpacity.textContent = `${Math.round(preset.gingivaOpacity * 100)}%`;
     } else if (this.savedGingivaOpacity !== null) {
       this.model.setDisplayOptions({ gingivaOpacity: this.savedGingivaOpacity });
-      this.el.rngGingivaOpacity.value = Math.round(this.savedGingivaOpacity * 100);
+      this.el.rngGingivaOpacity.value = String(Math.round(this.savedGingivaOpacity * 100));
       this.el.valGingivaOpacity.textContent = `${Math.round(this.savedGingivaOpacity * 100)}%`;
       this.savedGingivaOpacity = null;
     }
@@ -176,11 +269,12 @@ export class UIController {
     this.model.updateAll();
 
     if (preset.camera) {
-      this.scene.setCameraPreset(preset.camera);
+      this.scene.setCameraPreset(preset.camera as CameraPresetId);
     }
 
     this.el.auxBanner.classList.remove('hidden');
-    this.el.auxBanner.querySelector('span').textContent = `Previewing: ${preset.label}`;
+    const bannerLabel = this.el.auxBanner.querySelector('span');
+    if (bannerLabel) bannerLabel.textContent = `Previewing: ${preset.label}`;
     this._syncAuxPreviewButtons();
   }
 
@@ -190,7 +284,7 @@ export class UIController {
 
     if (this.savedGingivaOpacity !== null) {
       this.model.setDisplayOptions({ gingivaOpacity: this.savedGingivaOpacity });
-      this.el.rngGingivaOpacity.value = Math.round(this.savedGingivaOpacity * 100);
+      this.el.rngGingivaOpacity.value = String(Math.round(this.savedGingivaOpacity * 100));
       this.el.valGingivaOpacity.textContent = `${Math.round(this.savedGingivaOpacity * 100)}%`;
       this.savedGingivaOpacity = null;
     }
@@ -207,7 +301,7 @@ export class UIController {
 
   _syncAuxPreviewButtons() {
     this.el.auxList.querySelectorAll('.aux-preview-btn').forEach((btn) => {
-      const active = btn.dataset.aux === this.activePreviewKey;
+      const active = (btn as HTMLElement).dataset.aux === this.activePreviewKey;
       btn.classList.toggle('active', active);
       btn.textContent = active ? 'Hide' : 'Preview';
     });
@@ -226,7 +320,7 @@ export class UIController {
       btn.addEventListener('click', () => {
         this.el.tabBtns.forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
-        const tab = btn.dataset.tab;
+        const tab = (btn as HTMLElement).dataset.tab;
         this.el.tabControls.classList.toggle('hidden', tab !== 'controls');
         this.el.tabAux.classList.toggle('hidden', tab !== 'auxiliaries');
       });
@@ -234,56 +328,56 @@ export class UIController {
 
     // Checkboxes
     this.el.chkUpper.addEventListener('change', (e) =>
-      this.model.setDisplayOptions({ showUpper: e.target.checked })
+      this.model.setDisplayOptions({ showUpper: (e.target as HTMLInputElement).checked })
     );
     this.el.chkLower.addEventListener('change', (e) =>
-      this.model.setDisplayOptions({ showLower: e.target.checked })
+      this.model.setDisplayOptions({ showLower: (e.target as HTMLInputElement).checked })
     );
     this.el.chkGingiva.addEventListener('change', (e) =>
-      this.model.setDisplayOptions({ showGingiva: e.target.checked })
+      this.model.setDisplayOptions({ showGingiva: (e.target as HTMLInputElement).checked })
     );
     this.el.chkRoots.addEventListener('change', (e) =>
-      this.model.setDisplayOptions({ showRoots: e.target.checked })
+      this.model.setDisplayOptions({ showRoots: (e.target as HTMLInputElement).checked })
     );
     this.el.chkWisdom.addEventListener('change', (e) =>
-      this.model.setDisplayOptions({ showWisdom: e.target.checked })
+      this.model.setDisplayOptions({ showWisdom: (e.target as HTMLInputElement).checked })
     );
     this.el.chkBrackets.addEventListener('change', (e) =>
-      this.model.setDisplayOptions({ showBrackets: e.target.checked })
+      this.model.setDisplayOptions({ showBrackets: (e.target as HTMLInputElement).checked })
     );
     this.el.chkWires.addEventListener('change', (e) =>
-      this.model.setDisplayOptions({ showWires: e.target.checked })
+      this.model.setDisplayOptions({ showWires: (e.target as HTMLInputElement).checked })
     );
     this.el.chkVectors.addEventListener('change', (e) =>
-      this.model.setDisplayOptions({ showForceVectors: e.target.checked })
+      this.model.setDisplayOptions({ showForceVectors: (e.target as HTMLInputElement).checked })
     );
     this.el.chkGrid.addEventListener('change', (e) =>
-      this.scene.setOcclusalGrid(e.target.checked)
+      this.scene.setOcclusalGrid((e.target as HTMLInputElement).checked)
     );
 
     // Sliders
     this.el.rngGingivaOpacity.addEventListener('input', (e) => {
-      const val = Number(e.target.value);
+      const val = Number((e.target as HTMLInputElement).value);
       this.el.valGingivaOpacity.textContent = `${val}%`;
       this.model.setDisplayOptions({ gingivaOpacity: val / 100 });
     });
 
     this.el.rngJawOpen.addEventListener('input', (e) => {
-      const val = Number(e.target.value);
+      const val = Number((e.target as HTMLInputElement).value);
       this.el.valJawOpen.textContent = `${val}°`;
       this.model.setJawOpening(val);
       this.model.updateAll();
     });
 
     this.el.rngArchSep.addEventListener('input', (e) => {
-      const val = Number(e.target.value);
+      const val = Number((e.target as HTMLInputElement).value);
       this.el.valArchSep.textContent = `${val} mm`;
       this.model.setArchSeparation(val);
       this.model.updateAll();
     });
 
     this.el.rngFaceOpacity.addEventListener('input', (e) => {
-      const val = Number(e.target.value);
+      const val = Number((e.target as HTMLInputElement).value);
       this.el.valFaceOpacity.textContent = `${val}%`;
       this.model.setDisplayOptions({ faceOpacity: val / 100 });
     });
@@ -293,23 +387,23 @@ export class UIController {
       this.model.setBracketConfig({ slotSize: val });
     });
     this._bindSegmented(this.el.placementGroup, (val) => {
-      this.model.setBracketConfig({ placement: val });
+      this.model.setBracketConfig({ placement: val as BracketPlacement });
     });
     this._bindSegmented(this.el.lipsGroup, (val) => {
-      this.model.setDisplayOptions({ lipsMode: val });
+      this.model.setDisplayOptions({ lipsMode: val as LipsMode });
     });
     this._bindSegmented(this.el.labelsGroup, (val) => {
-      this.scene.setLabelMode(val);
+      this.scene.setLabelMode(val as LabelMode);
     });
     this._bindSegmented(this.el.themeGroup, (val) => {
-      this.scene.setTheme(val);
+      this.scene.setTheme(val as LightingThemeId);
       if (val === 'xray') {
-        this.el.rngGingivaOpacity.value = 28;
+        this.el.rngGingivaOpacity.value = '28';
         this.el.valGingivaOpacity.textContent = '28%';
         this.model.setDisplayOptions({ gingivaOpacity: 0.28, lipsMode: 'hidden' });
         this._setSegmentedActive(this.el.lipsGroup, 'hidden');
       } else if (this.model.state.gingivaOpacity < 0.35) {
-        this.el.rngGingivaOpacity.value = 100;
+        this.el.rngGingivaOpacity.value = '100';
         this.el.valGingivaOpacity.textContent = '100%';
         this.model.setDisplayOptions({ gingivaOpacity: 1.0 });
       }
@@ -330,7 +424,7 @@ export class UIController {
 
     this.el.scrubber.addEventListener('input', (e) => {
       this.engine.pause();
-      this.engine.seekNormalized(Number(e.target.value) / 1000);
+      this.engine.seekNormalized(Number((e.target as HTMLInputElement).value) / 1000);
     });
 
     this.el.btnCloseTooth.addEventListener('click', () => {
@@ -339,23 +433,23 @@ export class UIController {
     });
   }
 
-  _bindSegmented(container, onChange) {
+  _bindSegmented(container: HTMLElement, onChange: (value: string) => void) {
     container.querySelectorAll('button').forEach((btn) => {
       btn.addEventListener('click', () => {
         container.querySelectorAll('button').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
-        onChange(btn.dataset.val);
+        onChange((btn as HTMLElement).dataset.val ?? '');
       });
     });
   }
 
-  _setSegmentedActive(container, val) {
+  _setSegmentedActive(container: HTMLElement, val: string) {
     container.querySelectorAll('button').forEach((b) => {
-      b.classList.toggle('active', b.dataset.val === val);
+      b.classList.toggle('active', (b as HTMLElement).dataset.val === val);
     });
   }
 
-  setSelectedScenarioId(id) {
+  setSelectedScenarioId(id: string) {
     this.el.scenarioSelect.value = id;
   }
 
@@ -363,7 +457,7 @@ export class UIController {
    * Synchronize sidebar checkboxes, sliders, segmented controls, and camera bar
    * with the current DentalModel & SceneManager state (e.g. after URL param boot or occlusal view switch).
    */
-  syncFromState(activeCameraPreset = null) {
+  syncFromState(activeCameraPreset: CameraPresetId | null = null) {
     const st = this.model.state;
     this.el.chkUpper.checked = st.showUpper;
     this.el.chkLower.checked = st.showLower;
@@ -375,17 +469,17 @@ export class UIController {
     this.el.chkVectors.checked = st.showForceVectors;
 
     const pct = Math.round(st.gingivaOpacity * 100);
-    this.el.rngGingivaOpacity.value = pct;
+    this.el.rngGingivaOpacity.value = String(pct);
     this.el.valGingivaOpacity.textContent = `${pct}%`;
 
-    this.el.rngJawOpen.value = st.jawOpeningDeg;
+    this.el.rngJawOpen.value = String(st.jawOpeningDeg);
     this.el.valJawOpen.textContent = `${st.jawOpeningDeg}°`;
 
-    this.el.rngArchSep.value = st.archSeparation;
+    this.el.rngArchSep.value = String(st.archSeparation);
     this.el.valArchSep.textContent = `${st.archSeparation} mm`;
 
     const facePct = Math.round(st.faceOpacity * 100);
-    this.el.rngFaceOpacity.value = facePct;
+    this.el.rngFaceOpacity.value = String(facePct);
     this.el.valFaceOpacity.textContent = `${facePct}%`;
 
     this._setSegmentedActive(this.el.slotGroup, st.bracketSlotSize);
@@ -394,7 +488,7 @@ export class UIController {
 
     if (activeCameraPreset) {
       this.el.cameraBar.querySelectorAll('.cam-btn').forEach((b) => {
-        b.classList.toggle('active', b.dataset.preset === activeCameraPreset);
+        b.classList.toggle('active', (b as HTMLElement).dataset.preset === activeCameraPreset);
       });
     }
   }
@@ -402,11 +496,11 @@ export class UIController {
   /**
    * Called by ScenarioEngine whenever timeline progress or active stage updates.
    */
-  updateTimeline(status) {
+  updateTimeline(status: ReturnType<ScenarioEngine['getStatus']>) {
     // Update wire gauge pill in top bar
     const uWire = this.model.wires.upper?.spec;
     const lWire = this.model.wires.lower?.spec;
-    const fmtWire = (w) =>
+    const fmtWire = (w: { size?: string; alloy?: string; visible?: boolean } | null | undefined) =>
       w && w.visible !== false ? `${w.size || ''} ${String(w.alloy || 'ss').toUpperCase()}`.trim() : 'None';
     this.el.wireBadge.textContent = `U: ${fmtWire(uWire)}  |  L: ${fmtWire(lWire)}`;
 
@@ -424,27 +518,28 @@ export class UIController {
     this.el.timelineDock.classList.remove('hidden');
 
     this.el.btnPlay.textContent = status.isPlaying ? '⏸ Pause' : '▶ Play';
-    this.el.scrubber.value = Math.round(status.progress * 1000);
+    this.el.scrubber.value = String(Math.round(status.progress * 1000));
 
     // Rebuild stage chips if scenario changed
-    if (this.el.stageChips.dataset.scenarioId !== status.scenario.meta.id) {
-      this.el.stageChips.dataset.scenarioId = status.scenario.meta.id;
+    const scenarioId = status.scenario?.meta.id ?? '';
+    if (this.el.stageChips.dataset.scenarioId !== scenarioId) {
+      this.el.stageChips.dataset.scenarioId = scenarioId;
       this.el.stageChips.innerHTML = '';
       for (const st of status.stages) {
         const chip = document.createElement('button');
         chip.className = 'stage-chip';
-        chip.dataset.idx = st.index;
+        (chip as HTMLElement).dataset.idx = String(st.index);
         chip.textContent = `${st.index + 1}. ${st.name}`;
         chip.addEventListener('click', () => {
           this.engine.seekStage(st.index, 0);
-          if (st.cameraHint) this.scene.setCameraPreset(st.cameraHint);
+          if (st.cameraHint) this.scene.setCameraPreset(st.cameraHint as CameraPresetId);
         });
         this.el.stageChips.appendChild(chip);
       }
     }
 
     this.el.stageChips.querySelectorAll('.stage-chip').forEach((chip) => {
-      chip.classList.toggle('active', Number(chip.dataset.idx) === status.stageIndex);
+      chip.classList.toggle('active', Number((chip as HTMLElement).dataset.idx) === status.stageIndex);
     });
 
     if (status.stage) {
@@ -456,7 +551,7 @@ export class UIController {
     }
   }
 
-  showToothInspector(entry) {
+  showToothInspector(entry: ToothEntry | null) {
     if (!entry) {
       this.el.toothCard.classList.add('hidden');
       return;

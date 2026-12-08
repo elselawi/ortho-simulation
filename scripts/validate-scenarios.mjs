@@ -2,7 +2,7 @@
 /**
  * Deterministic CLI Validator for OrthoSim 3D Scenarios (`npm run validate:scenarios`).
  *
- * Scans every `.js` module in `src/scenarios/`, verifies schema structure, tooth IDs
+ * Scans every `.ts` / `.js` module in `src/scenarios/`, verifies schema structure, tooth IDs
  * (FDI / Clinical / #Universal), wire definitions, auxiliary types, named TAD/hook/button
  * anchor dependencies, and biomechanical plausibility.
  */
@@ -10,8 +10,8 @@
 import { readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { resolveToothId } from '../src/ortho/core/toothIds.js';
-import { AUXILIARY_TYPE_SET } from '../src/ortho/auxiliaries/index.js';
+import { resolveToothId } from '../src/ortho/core/toothIds.ts';
+import { AUXILIARY_TYPE_SET } from '../src/ortho/auxiliaries/index.ts';
 
 const SCENARIOS_DIR = resolve(process.cwd(), 'src/scenarios');
 
@@ -199,7 +199,9 @@ function validateToothMap(toothMap, ctxLabel, errors, warnings) {
 }
 
 async function main() {
-  const files = (await readdir(SCENARIOS_DIR)).filter((f) => f.endsWith('.js')).sort();
+  const files = (await readdir(SCENARIOS_DIR))
+    .filter((f) => f.endsWith('.ts') || f.endsWith('.js'))
+    .sort();
   if (files.length === 0) {
     console.error('No scenario files found in src/scenarios/');
     process.exit(1);

@@ -7,7 +7,75 @@
  *  - rotation (+): mesial-out (mesiobuccal) rotation around long axis
  */
 
-export const ARCH_PARAMS = {
+export type ToothClassType =
+  | 'incisor_central'
+  | 'incisor_lateral'
+  | 'incisor_lower'
+  | 'canine'
+  | 'premolar_first'
+  | 'premolar_second'
+  | 'premolar_lower'
+  | 'molar_first'
+  | 'molar_second'
+  | 'molar_third'
+  | 'molar_lower_first'
+  | 'molar_lower_second'
+  | 'molar_lower_third';
+
+export type BracketType = 'twin' | 'molar_tube' | 'none';
+
+/** Anatomical template for one tooth position (1 = central incisor ... 8 = third molar). */
+export interface ToothTemplate {
+  type: ToothClassType;
+  name: string;
+  /** Mesiodistal crown width (mm). */
+  mesiodistal: number;
+  /** Labiolingual crown thickness (mm). */
+  labiolingual: number;
+  /** Crown height from CEJ to incisal/occlusal edge (mm). */
+  crownHeight: number;
+  rootLength: number;
+  roots: number;
+  bracketed: boolean;
+  bracketType: BracketType;
+  /** FA point position as a fraction of crown height from the CEJ. */
+  faRatio: number;
+  defaultTip: number;
+  defaultTorque: number;
+  defaultRotation: number;
+  verticalOffset: number;
+  inOutOffset: number;
+  hasIntegralHook: boolean;
+}
+
+/** One entry of `ALL_TEETH`: anatomical template plus its arch/quadrant identity. */
+export interface ToothSpec extends ToothTemplate {
+  /** Canonical FDI id, e.g. `'16'`. */
+  fdi: string;
+  /** Universal number 1–32. */
+  universal: number;
+  /** Clinical shorthand, e.g. `'UR6'`. */
+  clinical: string;
+  arch: 'upper' | 'lower';
+  side: 'right' | 'left';
+  quadrant: 1 | 2 | 3 | 4;
+  /** 1 = central incisor ... 8 = third molar. */
+  position: number;
+  fullName: string;
+}
+
+export interface ArchParams {
+  zApex: number;
+  halfWidthPosterior: number;
+  anteriorCurvature: number;
+  archLength: number;
+  occlusalPlaneY: number;
+  /** +1 when roots point +Y, -1 when they point -Y. */
+  ySign: 1 | -1;
+  speeDepth: number;
+}
+
+export const ARCH_PARAMS: Record<'upper' | 'lower', ArchParams> = {
   upper: {
     // Parametric dental arch (ovoid/catenary-blended curve in XZ plane)
     // Anterior apex at Z = +zApex, posterior molars flare gently to width halfWidth
@@ -35,7 +103,7 @@ export const ARCH_PARAMS = {
  * Per-tooth-position anatomical templates (1 = central incisor ... 8 = third molar).
  * Dimensions calibrated to average adult Caucasian/universal clinical orthodontic tables (Wheeler / Moyers / MBT).
  */
-export const UPPER_TOOTH_TEMPLATES = {
+export const UPPER_TOOTH_TEMPLATES: Record<number, ToothTemplate> = {
   1: {
     type: 'incisor_central',
     name: 'Central Incisor',
@@ -182,7 +250,7 @@ export const UPPER_TOOTH_TEMPLATES = {
   }
 };
 
-export const LOWER_TOOTH_TEMPLATES = {
+export const LOWER_TOOTH_TEMPLATES: Record<number, ToothTemplate> = {
   1: {
     type: 'incisor_lower',
     name: 'Central Incisor',
@@ -333,8 +401,8 @@ export const LOWER_TOOTH_TEMPLATES = {
  * Generates the complete catalog of all 32 permanent teeth ordered canonically:
  * Upper Right (18..11), Upper Left (21..28), Lower Left (38..31), Lower Right (41..48).
  */
-export function buildAllTeethCatalog() {
-  const catalog = [];
+export function buildAllTeethCatalog(): ToothSpec[] {
+  const catalog: ToothSpec[] = [];
 
   // Quadrant 1: Upper Right (FDI 18..11 -> Universal 1..8)
   for (let pos = 8; pos >= 1; pos--) {

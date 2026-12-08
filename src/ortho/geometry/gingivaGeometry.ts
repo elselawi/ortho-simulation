@@ -9,15 +9,18 @@
  *   - Realistic coral-pink attached gingiva -> rose alveolar mucosa vertex color gradient
  */
 
+import type { ArchName } from '../core/scenarioTypes.ts';
+import type { ToothEntry } from '../core/dentalModel.ts';
+import type { ToothSpec } from '../constants/dentalData.ts';
 import * as THREE from 'three';
-import { ARCH_PARAMS, UPPER_ARCH_ORDER, LOWER_ARCH_ORDER } from '../constants/dentalData.js';
-import { evaluateArchCurve } from '../core/archMath.js';
+import { ARCH_PARAMS, UPPER_ARCH_ORDER, LOWER_ARCH_ORDER } from '../constants/dentalData.ts';
+import { evaluateArchCurve } from '../core/archMath.ts';
 
-function clamp(v, lo, hi) {
+function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
-function smoothstep(a, b, x) {
+function smoothstep(a: number, b: number, x: number): number {
   const t = clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 }
@@ -29,7 +32,33 @@ function smoothstep(a, b, x) {
  * @param {THREE.Material} gingivaMaterial
  * @param {Object} options - { includeWisdom: boolean, archExpansion: number }
  */
-export function createGingivaGroup(arch, toothEntries, gingivaMaterial, options = {}) {
+/** One live tooth's cervical reference used to sweep the gingival margin. */
+interface GingivaToothInfo {
+  fdi: string;
+  spec: ToothSpec;
+  u: number;
+  cej: THREE.Vector3;
+  buccal: THREE.Vector3;
+  missing: boolean;
+}
+
+/** Sample along the palatal rim, consumed by the vault builder. */
+interface PalatalRimPoint {
+  pt: THREE.Vector3;
+  u: number;
+}
+
+export interface GingivaOptions {
+  includeWisdom?: boolean;
+  archExpansion?: number;
+}
+
+export function createGingivaGroup(
+  arch: ArchName,
+  toothEntries: Map<string, ToothEntry>,
+  gingivaMaterial: THREE.Material,
+  options: GingivaOptions = {}
+) {
   const group = new THREE.Group();
   group.name = `gingiva_${arch}`;
 
@@ -39,7 +68,7 @@ export function createGingivaGroup(arch, toothEntries, gingivaMaterial, options 
   const archExpansion = options.archExpansion || 0;
 
   // Gather active (non-missing) tooth cervical centers & dimensions along arch
-  const toothInfos = [];
+  const toothInfos: GingivaToothInfo[] = [];
   for (const fdi of order) {
     const entry = toothEntries.get(fdi);
     if (!entry) continue;
@@ -60,9 +89,9 @@ export function createGingivaGroup(arch, toothEntries, gingivaMaterial, options 
   const uSamples = 148;
   const profSamples = 26; // cross-section around buccal -> crest -> lingual -> base
 
-  const positions = [];
-  const colors = [];
-  const indices = [];
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
 
   const colMargin = new THREE.Color(0xeb9da4);
   const colAttached = new THREE.Color(0xdf7e87);
@@ -71,7 +100,7 @@ export function createGingivaGroup(arch, toothEntries, gingivaMaterial, options 
   const tmpColor = new THREE.Color();
 
   // Store palatal/lingual rim stations to construct the maxillary palatal vault cleanly
-  const palatalRimPts = [];
+  const palatalRimPts: PalatalRimPoint[] = [];
 
   for (let iu = 0; iu <= uSamples; iu++) {
     const tArch = iu / uSamples; // 0 (right end) -> 1 (left end)
@@ -279,12 +308,12 @@ export function createGingivaGroup(arch, toothEntries, gingivaMaterial, options 
  * Build an anatomical domed palatal vault spanning the inner maxillary alveolar ridge,
  * featuring subtle transverse palatal rugae behind the upper incisors.
  */
-function buildPalatalVaultGeometry(rimPts) {
+function buildPalatalVaultGeometry(rimPts: PalatalRimPoint[]): THREE.BufferGeometry {
   const rings = 10;
   const n = rimPts.length;
-  const positions = [];
-  const colors = [];
-  const indices = [];
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
 
   // Vault apex centroid
   let sumZ = 0;

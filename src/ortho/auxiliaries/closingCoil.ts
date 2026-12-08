@@ -8,8 +8,10 @@
  */
 
 import * as THREE from 'three';
+import type { AuxContext } from './index.ts';
+import type { ClosingCoilSpec } from '../core/scenarioTypes.ts';
 
-export function createClosingCoilAuxiliary(spec, context) {
+export function createClosingCoilAuxiliary(spec: ClosingCoilSpec, context: AuxContext) {
   const group = new THREE.Group();
   group.name = `aux_closingCoil_${spec.id || 'anon'}`;
 
@@ -72,7 +74,7 @@ export function createClosingCoilAuxiliary(spec, context) {
     const bow = Math.min(1.1, dist * 0.035);
     const samplesPerTurn = 9;
     const totalSteps = turns * samplesPerTurn;
-    const pts = [];
+    const pts: THREE.Vector3[] = [];
 
     // Lead-in straight neck
     pts.push(pA.clone().addScaledVector(dir, 0.45));

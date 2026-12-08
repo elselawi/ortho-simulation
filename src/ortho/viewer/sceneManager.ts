@@ -11,10 +11,49 @@
  */
 
 import * as THREE from 'three';
+import type { CameraPresetId, LightingThemeId } from '../core/scenarioTypes.ts';
+import type { DentalModel, ToothEntry } from '../core/dentalModel.ts';
+import type { ScenarioEngine } from '../core/scenarioEngine.ts';
+
+/** Hooks the app shell can subscribe to. */
+/** In-flight camera transition between presets. */
+interface CameraAnimation {
+  elapsed: number;
+  duration: number;
+  fromPos: THREE.Vector3;
+  toPos: THREE.Vector3;
+  fromTarget: THREE.Vector3;
+  toTarget: THREE.Vector3;
+}
+
+/** Tooth-label numbering schemes surfaced in the sidebar. */
+export type LabelMode = 'off' | 'fdi' | 'universal' | 'clinical';
+
+export interface SceneManagerCallbacks {
+  onToothSelect?: (entry: ToothEntry | null) => void;
+  onCameraPresetChange?: (presetId: CameraPresetId) => void;
+}
+
+/** One named camera framing. */
+export interface CameraPreset {
+  label: string;
+  position: [number, number, number];
+  target: [number, number, number];
+  archVisibility?: { upper: boolean; lower: boolean };
+}
+
+export interface LightingTheme {
+  label: string;
+  bgClass: string;
+  envIntensity: number;
+  keyIntensity: number;
+  fillIntensity: number;
+  rimIntensity: number;
+}
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
-export const CAMERA_PRESETS = {
+export const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
   frontal: {
     label: 'Frontal',
     position: [0, 3, 142],
@@ -71,7 +110,7 @@ export const CAMERA_PRESETS = {
   }
 };
 
-export const LIGHTING_THEMES = {
+export const LIGHTING_THEMES: Record<LightingThemeId, LightingTheme> = {
   studio: {
     label: 'Clinical Studio',
     bgClass: 'theme-studio',
@@ -99,7 +138,36 @@ export const LIGHTING_THEMES = {
 };
 
 export class SceneManager {
-  constructor(canvasContainer, dentalModel, scenarioEngine, callbacks = {}) {
+  dentalModel: DentalModel;
+  scenarioEngine: ScenarioEngine;
+  callbacks: SceneManagerCallbacks;
+  container: HTMLElement;
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  renderer: THREE.WebGLRenderer;
+  envRenderTarget: THREE.WebGLRenderTarget;
+  occlusalGrid: THREE.Group;
+  controls: OrbitControls;
+  camAnim: CameraAnimation | null;
+  labelMode: string;
+  labelOverlay: HTMLDivElement;
+  labelEls: Map<string, HTMLElement>;
+  raycaster: THREE.Raycaster;
+  pointerDownPos: THREE.Vector2;
+  clock: THREE.Clock;
+  _rafId: number | null;
+  hemiLight!: THREE.HemisphereLight;
+  keyLight!: THREE.DirectionalLight;
+  rimLight!: THREE.DirectionalLight;
+  bounceLight!: THREE.DirectionalLight;
+  _onResize!: () => void;
+  currentTheme!: LightingThemeId;
+  constructor(
+    canvasContainer: HTMLElement,
+    dentalModel: DentalModel,
+    scenarioEngine: ScenarioEngine,
+    callbacks: SceneManagerCallbacks = {}
+  ) {
     this.container = canvasContainer;
     this.dentalModel = dentalModel;
     this.scenarioEngine = scenarioEngine;
@@ -264,7 +332,7 @@ export class SceneManager {
       );
       this.raycaster.setFromCamera(ndc, this.camera);
 
-      const meshes = [];
+      const meshes: THREE.Mesh[] = [];
       for (const entry of this.dentalModel.teeth.values()) {
         if (entry.group.visible) {
           meshes.push(entry.crownMesh);
@@ -282,8 +350,8 @@ export class SceneManager {
     });
   }
 
-  setCameraPreset(presetId, instant = false) {
-    const preset = CAMERA_PRESETS[presetId];
+  setCameraPreset(presetId: CameraPresetId, instant = false) {
+    const preset = (CAMERA_PRESETS as Record<string, CameraPreset>)[presetId];
     if (!preset) return;
 
     // Automatically isolate the target arch on Upper/Lower Occlusal clinical views (like iTero/ClinCheck!)
@@ -318,8 +386,8 @@ export class SceneManager {
     };
   }
 
-  setTheme(themeId) {
-    const theme = LIGHTING_THEMES[themeId] || LIGHTING_THEMES.studio;
+  setTheme(themeId: LightingThemeId) {
+    const theme = (LIGHTING_THEMES as Record<string, LightingTheme>)[themeId] || LIGHTING_THEMES.studio;
     this.currentTheme = themeId;
     document.body.classList.remove('theme-studio', 'theme-light', 'theme-xray');
     document.body.classList.add(theme.bgClass);
@@ -330,14 +398,14 @@ export class SceneManager {
     this.rimLight.intensity = theme.rimIntensity;
   }
 
-  setLabelMode(mode) {
+  setLabelMode(mode: LabelMode) {
     this.labelMode = mode;
     if (mode === 'off') {
       for (const el of this.labelEls.values()) el.style.display = 'none';
     }
   }
 
-  setOcclusalGrid(visible) {
+  setOcclusalGrid(visible: boolean) {
     this.occlusalGrid.visible = Boolean(visible);
   }
 
@@ -349,6 +417,7 @@ export class SceneManager {
 
     for (const [fdi, entry] of this.dentalModel.teeth.entries()) {
       const el = this.labelEls.get(fdi);
+      if (!el) continue;
       const archVisible =
         entry.spec.arch === 'upper'
           ? this.dentalModel.state.showUpper
@@ -413,7 +482,7 @@ export class SceneManager {
   }
 
   dispose() {
-    cancelAnimationFrame(this._rafId);
+    if (this._rafId !== null) cancelAnimationFrame(this._rafId);
     window.removeEventListener('resize', this._onResize);
     this.controls.dispose();
     this.renderer.dispose();

@@ -6,10 +6,26 @@
  * jaw openings, and automatically swaps stage-specific wires & auxiliaries!
  */
 
-import { ALL_TEETH } from '../constants/dentalData.js';
-import { normalizeToothMap } from './toothIds.js';
+import { ALL_TEETH } from '../constants/dentalData.ts';
+import { normalizeToothMap } from './toothIds.ts';
+import type { DentalModel } from './dentalModel.ts';
+import type {
+  ArchShift,
+  ArchShifts,
+  ToothBracketOption,
+  ArchShiftsPatch,
+  AuxSpec,
+  EasingName,
+  Scenario,
+  StageSpec,
+  ToothDelta,
+  ToothPose,
+  ToothPosePatch,
+  WiresSpec
+} from './scenarioTypes.ts';
 
-const EASINGS = {
+/** Easing functions available to stages via `spec.easing`. */
+const EASINGS: Record<EasingName, (t: number) => number> = {
   linear: (t) => t,
   easeInOutCubic: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
   easeOutCubic: (t) => 1 - Math.pow(1 - t, 3),
@@ -17,6 +33,7 @@ const EASINGS = {
   easeOutQuint: (t) => 1 - Math.pow(1 - t, 5)
 };
 
+/** Every numeric axis of `ToothPose`, interpolated per frame. */
 const POSE_KEYS = [
   'mesial',
   'distal',
@@ -29,9 +46,9 @@ const POSE_KEYS = [
   'tip',
   'torque',
   'rotation'
-];
+] as const;
 
-function emptyPose() {
+function emptyPose(): ToothPose {
   return {
     mesial: 0,
     distal: 0,
@@ -48,7 +65,7 @@ function emptyPose() {
   };
 }
 
-function mergePose(prev, patch) {
+function mergePose(prev: ToothPose, patch?: ToothPosePatch | null): ToothPose {
   const out = { ...prev };
   if (!patch) return out;
   for (const k of POSE_KEYS) {
@@ -60,8 +77,8 @@ function mergePose(prev, patch) {
   return out;
 }
 
-function lerpPose(a, b, t) {
-  const out = {};
+function lerpPose(a: ToothPose, b: ToothPose, t: number): ToothPose {
+  const out = {} as ToothPose;
   for (const k of POSE_KEYS) {
     out[k] = a[k] + (b[k] - a[k]) * t;
   }
@@ -69,7 +86,7 @@ function lerpPose(a, b, t) {
   return out;
 }
 
-function mergeArchShifts(prev, patch) {
+function mergeArchShifts(prev: ArchShifts, patch?: ArchShiftsPatch | null): ArchShifts {
   return {
     upper: {
       sagittal: prev.upper.sagittal,
@@ -86,8 +103,11 @@ function mergeArchShifts(prev, patch) {
   };
 }
 
-function lerpArchShifts(a, b, t) {
-  const lerpObj = (oA, oB) => ({
+/** Numeric axis bag for arch shifts (sagittal/vertical/transverse). */
+type ShapeAxis = ArchShift;
+
+function lerpArchShifts(a: ArchShifts, b: ArchShifts, t: number): ArchShifts {
+  const lerpObj = (oA: ShapeAxis, oB: ShapeAxis) => ({
     sagittal: oA.sagittal + (oB.sagittal - oA.sagittal) * t,
     vertical: oA.vertical + (oB.vertical - oA.vertical) * t,
     transverse: oA.transverse + (oB.transverse - oA.transverse) * t
@@ -98,8 +118,43 @@ function lerpArchShifts(a, b, t) {
   };
 }
 
+/** A stage compiled into absolute times plus interpolatable keyframes. */
+export interface CompiledStage {
+  index: number;
+  id: string;
+  name: string;
+  timeframe: string;
+  description: string;
+  mechanicsNote: string;
+  startTime: number;
+  endTime: number;
+  duration: number;
+  easing: (t: number) => number;
+  startPoses: Record<string, ToothPose>;
+  endPoses: Record<string, ToothPose>;
+  startArchShifts: ArchShifts;
+  endArchShifts: ArchShifts;
+  wires: WiresSpec;
+  auxiliaries: AuxSpec[];
+  toothMetaOptions: Record<string, { missing?: boolean; bracket?: ToothBracketOption }>;
+  cameraHint: string | null;
+}
+
+export type ScenarioStatusCallback = (status: ReturnType<ScenarioEngine['getStatus']>) => void;
+
 export class ScenarioEngine {
-  constructor(dentalModel, onUpdate = null) {
+  onUpdate: ScenarioStatusCallback | null;
+  model: DentalModel;
+  scenario: Scenario | null;
+  compiledStages: CompiledStage[];
+  totalDuration: number;
+  currentTime: number;
+  activeStageIndex: number;
+  isPlaying: boolean;
+  speed: number;
+  loop: boolean;
+  _lastGingivaRebuildTime: number;
+  constructor(dentalModel: DentalModel, onUpdate: ScenarioStatusCallback | null = null) {
     this.model = dentalModel;
     this.onUpdate = onUpdate;
 
@@ -119,7 +174,7 @@ export class ScenarioEngine {
   /**
    * Load & compile a declarative scenario module.
    */
-  loadScenario(scenario) {
+  loadScenario(scenario: Scenario) {
     this.scenario = scenario;
     this.isPlaying = false;
     this.currentTime = 0;
@@ -131,11 +186,11 @@ export class ScenarioEngine {
     if (setup.brackets && typeof setup.brackets === 'object') {
       this.model.setBracketConfig(setup.brackets);
     }
-    const setupTeeth = normalizeToothMap(setup.teeth || {});
-    const toothMetaOptions = {};
+    const setupTeeth = normalizeToothMap<ToothDelta>(setup.teeth);
+    const toothMetaOptions: Record<string, { missing?: boolean; bracket?: ToothBracketOption }> = {};
 
     // Build initial baseline pose map for all 32 teeth
-    const initPoses = {};
+    const initPoses: Record<string, ToothPose> = {};
     for (const spec of ALL_TEETH) {
       const patch = setupTeeth[spec.fdi];
       initPoses[spec.fdi] = mergePose(emptyPose(), patch);
@@ -162,7 +217,7 @@ export class ScenarioEngine {
     const defaultAux = Array.isArray(setup.auxiliaries) ? setup.auxiliaries : [];
 
     // Compile stage timeline
-    const rawStages = Array.isArray(scenario.stages) ? scenario.stages : [];
+    const rawStages: StageSpec[] = Array.isArray(scenario.stages) ? scenario.stages : [];
     this.compiledStages = [];
 
     if (rawStages.length === 0) {
@@ -198,10 +253,10 @@ export class ScenarioEngine {
       for (let i = 0; i < rawStages.length; i++) {
         const st = rawStages[i];
         const dur = st.duration !== undefined ? Math.max(0.1, st.duration) : 4.0;
-        const normalizedPatch = normalizeToothMap(st.teeth || {});
+        const normalizedPatch = normalizeToothMap<ToothDelta>(st.teeth);
 
         // Build target poses for this stage
-        const nextPoses = {};
+        const nextPoses: Record<string, ToothPose> = {};
         for (const spec of ALL_TEETH) {
           const baseForStage = st.resetToIdeal ? emptyPose() : prevPoses[spec.fdi];
           nextPoses[spec.fdi] = mergePose(baseForStage, normalizedPatch[spec.fdi]);
@@ -223,7 +278,7 @@ export class ScenarioEngine {
         const combinedAux = [
           ...(Array.isArray(stageAux) ? stageAux : []),
           ...(Array.isArray(st.forceVectors)
-            ? st.forceVectors.map((fv) => ({ ...fv, type: 'forceVector' }))
+            ? st.forceVectors.map((fv) => ({ ...fv, type: 'forceVector' as const }))
             : [])
         ];
 
@@ -248,7 +303,7 @@ export class ScenarioEngine {
           startTime: cursor,
           endTime: cursor + dur,
           duration: dur,
-          easing: EASINGS[st.easing] || EASINGS.easeInOutCubic,
+          easing: EASINGS[st.easing as EasingName] || EASINGS.easeInOutCubic,
           startPoses: prevPoses,
           endPoses: nextPoses,
           startArchShifts: prevArchShifts,
@@ -297,22 +352,22 @@ export class ScenarioEngine {
     else this.play();
   }
 
-  setSpeed(mult) {
+  setSpeed(mult: number) {
     this.speed = Math.max(0.25, Math.min(4.0, mult));
     this._emitUpdate();
   }
 
-  setLoop(loop) {
+  setLoop(loop: boolean) {
     this.loop = Boolean(loop);
     this._emitUpdate();
   }
 
-  seekNormalized(normT) {
+  seekNormalized(normT: number) {
     const t = Math.max(0, Math.min(1, normT)) * this.totalDuration;
     this.seekTime(t, false);
   }
 
-  seekStage(stageIndex, localT = 0) {
+  seekStage(stageIndex: number, localT = 0) {
     if (!this.compiledStages.length) return;
     const idx = Math.max(0, Math.min(this.compiledStages.length - 1, stageIndex));
     const st = this.compiledStages[idx];
@@ -320,7 +375,7 @@ export class ScenarioEngine {
     this.seekTime(t, true);
   }
 
-  stepStage(delta) {
+  stepStage(delta: number) {
     const cur = Math.max(0, this.activeStageIndex);
     const next = Math.max(0, Math.min(this.compiledStages.length - 1, cur + delta));
     this.seekStage(next, 0);
@@ -329,7 +384,7 @@ export class ScenarioEngine {
   /**
    * Advance simulation clock on animation frame.
    */
-  tick(dtSeconds) {
+  tick(dtSeconds: number) {
     if (!this.isPlaying || !this.hasTimeline()) return;
     let nextTime = this.currentTime + dtSeconds * this.speed;
     if (nextTime >= this.totalDuration) {
@@ -343,7 +398,7 @@ export class ScenarioEngine {
     this.seekTime(nextTime, false);
   }
 
-  seekTime(timeSec, forceStageSwap = false) {
+  seekTime(timeSec: number, forceStageSwap = false) {
     if (!this.compiledStages.length) return;
     this.currentTime = Math.max(0, Math.min(this.totalDuration, timeSec));
 

@@ -10,15 +10,18 @@
  */
 
 import * as THREE from 'three';
+import type { AuxContext } from './index.ts';
+import type { HookSpec } from '../core/scenarioTypes.ts';
 
-export function createHookAuxiliary(spec, context) {
+export function createHookAuxiliary(spec: HookSpec, context: AuxContext) {
   const group = new THREE.Group();
   group.name = `aux_hook_${spec.id || 'anon'}`;
 
   const style = spec.style || 'crimpable'; // 'crimpable' | 'powerArm' | 'kobayashi'
   const length = spec.length !== undefined ? spec.length : style === 'powerArm' ? 6.4 : 3.2;
   const direction = spec.direction || 'gingival'; // 'gingival' | 'occlusal'
-  const bendDir = spec.bend || 'distal'; // 'distal' | 'mesial' | 'straight'
+  const bendDir: 'distal' | 'mesial' | 'straight' =
+    (spec.direction as 'distal' | 'mesial' | 'straight' | undefined) || 'distal';
   const buccalClearance = spec.buccalClearance !== undefined ? spec.buccalClearance : 1.05;
   const steel = context.materials.stainlessSteel;
 
@@ -44,8 +47,8 @@ export function createHookAuxiliary(spec, context) {
   const tipMarker = new THREE.Object3D();
   pivot.add(tipMarker);
 
-  let builtBendSign = null;
-  function rebuildStemGeometry(sign) {
+  let builtBendSign: number | null = null;
+  function rebuildStemGeometry(sign: number) {
     if (builtBendSign === sign) return;
     builtBendSign = sign;
     const curvePts = [
@@ -124,7 +127,7 @@ export function createHookAuxiliary(spec, context) {
     dispose() {
       if (spec.id) context.anchorResolver.unregisterNamedAnchor(spec.id);
       group.traverse((obj) => {
-        if (obj.isMesh && obj.geometry) obj.geometry.dispose();
+        if (obj instanceof THREE.Mesh) obj.geometry.dispose();
       });
     }
   };

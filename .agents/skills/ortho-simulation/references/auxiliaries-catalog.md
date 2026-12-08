@@ -2,6 +2,11 @@
 
 Every auxiliary listed here is implemented in `src/ortho/auxiliaries/` and updates dynamically every animation frame as teeth move and jaws open.
 
+> **Authoritative contract:** the field names, enums, and required shapes below are typed in
+> `src/ortho/core/scenarioTypes.ts` (the `AuxSpec` discriminated union plus `AnchorRef`, `AnchorSite`,
+> `WireSpec`, and `ToothPose`). That file is compiler-checked — if this document and the types ever
+> disagree, the types win. Run `npm run typecheck` to catch drift before rendering.
+
 ---
 
 ## 1. Anchor Reference Formats (Used by `anchor`, `from`, `to`, `anchors`, `origin`, `target`)

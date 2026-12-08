@@ -1,0 +1,7 @@
+# pnpm 11 reads project settings from this file (not .npmrc / package.json).
+# Repo-local store avoids shared-store conflicts; esbuild may run its postinstall
+# because Vite's build depends on the native binary.
+storeDir: .pnpm-store
+confirmModulesPurge: false
+allowBuilds:
+  esbuild: true
