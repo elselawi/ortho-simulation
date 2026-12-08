@@ -221,3 +221,109 @@ wires: {
   color: '#22d3ee'
 }
 ```
+
+### L. Stainless Steel Ligature Wire — Short, Long Figure-8, Laceback & Kobayashi (`type: 'ligatureWire'`)
+```js
+// Short single-tooth stainless steel ligature tie with twisted tucked pigtail
+{
+  type: 'ligatureWire',
+  tooth: '11',
+  style: 'short',                  // 'short' | 'shortFigure8' | 'kobayashi'
+  pigtailCorner: 'distogingival',  // 'distogingival' | 'mesiogingival' | 'distoocclusal' | 'mesioocclusal'
+  replaceElastomeric: true         // hides default O-ring while active (auto-restored on stage swap)
+}
+
+// Long continuous multi-tooth Figure-8 consolidation ligature across anterior or posterior segment
+{
+  type: 'ligatureWire',
+  style: 'figure8',
+  teeth: ['13', '12', '11', '21', '22', '23'],
+  placement: 'over'                // 'over' (labial to archwire) | 'under' (under-tie consolidation)
+}
+
+// MBT passive canine laceback (double-helical SS tie from molar hook to canine bracket)
+{
+  type: 'ligatureWire',
+  style: 'laceback',
+  anchors: [{ tooth: '16', site: 'bracketHook' }, '13']
+}
+
+// Kobayashi ligature hook (registers named anchor for elastics/coils!)
+{
+  type: 'ligatureWire',
+  id: 'kobi-43',
+  style: 'kobayashi',
+  tooth: '43'
+}
+```
+
+### M. Elastomeric Rotation Wedge (`type: 'rotationWedge'`)
+```js
+{
+  type: 'rotationWedge',
+  tooth: '12',
+  side: 'mesial',                  // 'mesial' | 'distal' tie-wing cushion
+  thickness: 0.95,                 // labial cushion protrusion (mm)
+  color: '#5da7d1'
+}
+```
+
+### N. Archwire Stops, Gurin Locks & Protective Bumper Sleeves (`type: 'wireStop'`)
+```js
+// Midline crimpable archwire stop
+{ type: 'wireStop', style: 'crimpable', wireBetween: ['11', '21'], t: 0.5 }
+
+// Adjustable Gurin screw-lock with gingival elastic post (registers named anchor!)
+{ type: 'wireStop', id: 'gurin-r', style: 'gurin', wireBetween: ['13', '14'], t: 0.5, hook: true }
+
+// Translucent silicone protective bumper sleeve across an extraction or open span
+{ type: 'wireStop', style: 'sleeve', between: ['13', '15'] }
+```
+
+### O. Individual-Tooth Torquing & Uprighting Springs (`type: 'torquingSpring'`)
+```js
+// Warren Torquing Spring (twin coils + gingival/incisal U-paddle)
+{ type: 'torquingSpring', tooth: '11', style: 'warren', direction: 'palatalRoot' } // or 'labialRoot'
+
+// Single-coil Root Uprighting Spring
+{ type: 'torquingSpring', tooth: '23', style: 'uprighting', direction: 'distalRoot' } // or 'mesialRoot'
+```
+
+### P. Surgical Gold / SS Traction Chain (`type: 'tractionChain'`)
+```js
+{
+  type: 'tractionChain',
+  from: { aux: 'eyelet-13' },      // bonded surgical eyelet on impacted tooth
+  to: { wireBetween: ['12', '14'], t: 0.5 },
+  alloy: 'gold',                   // 'gold' (18k surgical gold) | 'ss'
+  linkLength: 1.65
+}
+```
+
+### Q. Fixed Palatal Expanders — Hyrax RPE, MARPE & Quad-Helix (`type: 'expander'`)
+```js
+{ type: 'expander', style: 'hyrax', teeth: ['14', '16', '24', '26'], activationMm: 3.4 }
+{ type: 'expander', style: 'marpe', teeth: ['16', '26'], activationMm: 4.0 }
+{ type: 'expander', style: 'quadHelix', teeth: ['16', '26'] }
+```
+
+### R. Fixed Class II Correctors — Forsus FRD & Herbst (`type: 'classIICorrector'`)
+```js
+// Bilateral Forsus Fatigue Resistant Device (telescopic push-rod + coaxial open-coil spring)
+{ type: 'classIICorrector', side: 'right', style: 'forsus' }
+{ type: 'classIICorrector', side: 'left', style: 'forsus' }
+
+// Rigid Herbst telescopic rod with custom anchors
+{ type: 'classIICorrector', style: 'herbst', from: { tooth: '16', site: 'auxTube' }, to: { wireBetween: ['43', '44'], t: 0.5 } }
+```
+
+### S. Bonded Fixed Lingual / Palatal Retainer (`type: 'fixedRetainer'`)
+```js
+{
+  type: 'fixedRetainer',
+  arch: 'lower',
+  teeth: ['43', '42', '41', '31', '32', '33'],
+  style: 'braided',                // 'braided' (coaxial Twistflex) | 'solid' | 'chain'
+  vRatio: 0.56
+}
+```

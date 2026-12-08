@@ -17,20 +17,36 @@ import { createOpeningCoilAuxiliary } from './openingCoil.ts';
 import { createPalatalArchAuxiliary } from './palatalArch.ts';
 import { createCantileverAuxiliary } from './cantilever.ts';
 import { createForceVectorAuxiliary } from './forceVector.ts';
+import { createLigatureWireAuxiliary } from './ligatureWire.ts';
+import { createRotationWedgeAuxiliary } from './rotationWedge.ts';
+import { createWireStopAuxiliary } from './wireStop.ts';
+import { createTorquingSpringAuxiliary } from './torquingSpring.ts';
+import { createTractionChainAuxiliary } from './tractionChain.ts';
+import { createExpanderAuxiliary } from './expander.ts';
+import { createClassIICorrectorAuxiliary } from './classIICorrector.ts';
+import { createFixedRetainerAuxiliary } from './fixedRetainer.ts';
 import { DynamicArchwire } from './archwire.ts';
 import type {
   AuxSpec,
   AuxiliaryType,
   ButtonSpec,
   CantileverSpec,
+  ClassIICorrectorSpec,
   ClosingCoilSpec,
   ElasticSpec,
+  ExpanderSpec,
+  FixedRetainerSpec,
   ForceVectorSpec,
   HookSpec,
+  LigatureWireSpec,
   OpeningCoilSpec,
   PalatalArchSpec,
   PowerChainSpec,
-  TadSpec
+  RotationWedgeSpec,
+  TadSpec,
+  TorquingSpringSpec,
+  TractionChainSpec,
+  WireStopSpec
 } from '../core/scenarioTypes.ts';
 import type { DentalModel } from '../core/dentalModel.ts';
 import type { AnchorResolver } from '../core/anchorResolver.ts';
@@ -66,6 +82,14 @@ export interface AuxSpecByType {
   palatalArch: PalatalArchSpec;
   cantilever: CantileverSpec;
   forceVector: ForceVectorSpec;
+  ligatureWire: LigatureWireSpec;
+  rotationWedge: RotationWedgeSpec;
+  wireStop: WireStopSpec;
+  torquingSpring: TorquingSpringSpec;
+  tractionChain: TractionChainSpec;
+  expander: ExpanderSpec;
+  classIICorrector: ClassIICorrectorSpec;
+  fixedRetainer: FixedRetainerSpec;
 }
 
 export type AuxiliaryFactoryMap = {
@@ -83,7 +107,15 @@ export const AUXILIARY_FACTORIES: AuxiliaryFactoryMap = {
   openingCoil: createOpeningCoilAuxiliary,
   palatalArch: createPalatalArchAuxiliary,
   cantilever: createCantileverAuxiliary,
-  forceVector: createForceVectorAuxiliary
+  forceVector: createForceVectorAuxiliary,
+  ligatureWire: createLigatureWireAuxiliary,
+  rotationWedge: createRotationWedgeAuxiliary,
+  wireStop: createWireStopAuxiliary,
+  torquingSpring: createTorquingSpringAuxiliary,
+  tractionChain: createTractionChainAuxiliary,
+  expander: createExpanderAuxiliary,
+  classIICorrector: createClassIICorrectorAuxiliary,
+  fixedRetainer: createFixedRetainerAuxiliary
 };
 
 /**
@@ -179,6 +211,70 @@ export const AUXILIARY_CATALOG = [
     example: `{ type: 'cantilever', from: { tooth: '16', site: 'auxTube' }, to: { aux: 'btn-13' } }`
   },
   {
+    type: 'ligatureWire',
+    name: 'Steel Ligature Wires (Short & Figure-8)',
+    category: 'Ligation & Consolidation',
+    description: 'Dead-soft .010" SS single-tooth short ties (with twisted tucked pigtail), continuous multi-tooth Figure-8 consolidation ties, passive canine lacebacks, and Kobayashi hook ties.',
+    requiredFields: ['tooth|teeth|anchors'],
+    example: `{ type: 'ligatureWire', style: 'figure8', teeth: ['13','12','11','21','22','23'] }`
+  },
+  {
+    type: 'rotationWedge',
+    name: 'Elastomeric Rotation Wedges',
+    category: 'Rotational Control',
+    description: 'Molded polyurethane derotation cushion seated on the mesial or distal tie-wing behind the archwire to create an active rotational couple.',
+    requiredFields: ['tooth'],
+    example: `{ type: 'rotationWedge', tooth: '12', side: 'mesial', color: '#5da7d1' }`
+  },
+  {
+    type: 'wireStop',
+    name: 'Archwire Stops, Gurin Locks & Sleeves',
+    category: 'Wire Attachments',
+    description: 'Crimpable archwire stops, adjustable screw-lock Gurin locks (with optional elastic post), and frosted protective silicone bumper sleeves.',
+    requiredFields: ['wireBetween|between|anchor'],
+    example: `{ type: 'wireStop', style: 'gurin', id: 'gurin-r', wireBetween: ['13','14'], t: 0.5 }`
+  },
+  {
+    type: 'torquingSpring',
+    name: 'Warren Torquing & Uprighting Springs',
+    category: 'Root Torque & Tip Control',
+    description: 'Individual-tooth twin-coil Warren torquing springs (palatal/labial root torque) and single-coil mesiodistal root uprighting springs.',
+    requiredFields: ['tooth'],
+    example: `{ type: 'torquingSpring', tooth: '11', style: 'warren', direction: 'palatalRoot' }`
+  },
+  {
+    type: 'tractionChain',
+    name: 'Surgical Gold Traction Chains',
+    category: 'Impacted Tooth Eruption',
+    description: 'Interlocking 18k surgical gold or stainless steel eruption chains connecting bonded surgical eyelets on impacted teeth to the archwire or cantilever.',
+    requiredFields: ['from', 'to'],
+    example: `{ type: 'tractionChain', from: { aux: 'eyelet-13' }, to: { wireBetween: ['12','14'], t: 0.5 }, alloy: 'gold' }`
+  },
+  {
+    type: 'expander',
+    name: 'Palatal Expanders (Hyrax / MARPE / Quad-Helix)',
+    category: 'Transverse Expansion',
+    description: 'Fixed maxillary expansion appliances: tooth-borne Hyrax RPE jackscrew, 4-TAD skeletal MARPE, and 4-coil stainless steel Quad-Helix.',
+    requiredFields: [],
+    example: `{ type: 'expander', style: 'hyrax', teeth: ['14','16','24','26'] }`
+  },
+  {
+    type: 'classIICorrector',
+    name: 'Class II Correctors (Forsus / Herbst)',
+    category: 'Fixed Functional Mechanics',
+    description: 'Non-compliance telescopic Class II push-rod assemblies (Forsus FRD with coaxial compression spring, or rigid Herbst telescopic rod) dynamically flexing with jaw movement.',
+    requiredFields: [],
+    example: `{ type: 'classIICorrector', side: 'right', style: 'forsus' }`
+  },
+  {
+    type: 'fixedRetainer',
+    name: 'Bonded Fixed Lingual Retainers',
+    category: 'Retention & Finishing',
+    description: 'Multi-strand braided Twistflex stainless steel lingual/palatal retainer wire with sculpted translucent composite resin bonding pads across 3-to-3 or 2-to-2.',
+    requiredFields: [],
+    example: `{ type: 'fixedRetainer', arch: 'lower', teeth: ['43','42','41','31','32','33'], style: 'braided' }`
+  },
+  {
     type: 'forceVector',
     name: '3D Force Vectors & CR Markers',
     category: 'Biomechanics Visualization',
@@ -212,9 +308,28 @@ export function createAuxiliary(spec: AuxSpec, context: AuxContext): AuxiliaryIn
  * BEFORE force-delivering auxiliaries (elastics, coils, power chains, cantilevers, force vectors)!
  */
 export function auxiliaryUpdatePriority(type: string): number {
-  if (type === 'tad' || type === 'button' || type === 'biteTurbo' || type === 'hook') return 0;
-  if (type === 'palatalArch') return 1;
-  if (type === 'closingCoil' || type === 'openingCoil' || type === 'cantilever' || type === 'powerChain' || type === 'elastic') return 2;
+  if (type === 'tad' || type === 'button' || type === 'biteTurbo' || type === 'hook' || type === 'wireStop') return 0;
+  if (
+    type === 'palatalArch' ||
+    type === 'expander' ||
+    type === 'fixedRetainer' ||
+    type === 'rotationWedge' ||
+    type === 'torquingSpring' ||
+    type === 'ligatureWire'
+  ) {
+    return 1;
+  }
+  if (
+    type === 'closingCoil' ||
+    type === 'openingCoil' ||
+    type === 'cantilever' ||
+    type === 'powerChain' ||
+    type === 'elastic' ||
+    type === 'tractionChain' ||
+    type === 'classIICorrector'
+  ) {
+    return 2;
+  }
   return 3; // forceVector
 }
 

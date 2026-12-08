@@ -1,0 +1,221 @@
+/**
+ * Reusable Elastomeric Rotation Wedge Module (Steiner / Directional Derotation Cushion).
+ *
+ * Mounted on the mesial or distal tie-wing pair of a rotated twin bracket:
+ *  - Molded translucent elastomeric engagement sleeve gripping the bracket tie-wings
+ *  - Sculpted triangular/trapezoidal resilient rubber wedge cushion protruding beneath/against
+ *    the archwire on the specified side (`side: 'mesial' | 'distal'`) with a concave archwire
+ *    seating channel — visually illustrating the active derotation couple generated against the wire!
+ *
+ * Replaces the default elastomeric O-ring on the target bracket while active and restores it on dispose.
+ */
+
+import * as THREE from 'three';
+import type { AuxContext } from './index.ts';
+import type { RotationWedgeSpec } from '../core/scenarioTypes.ts';
+import { resolveToothId } from '../core/toothIds.ts';
+
+function createWedgeCushionGeometry(
+  sideSign: number,
+  wingOffsetX: number,
+  wingW: number,
+  wingSpanY: number,
+  protrusion: number
+): THREE.BufferGeometry {
+  // 2D cross-section in the (X = mesial/distal, Z = buccal/lingual) plane, extruded along Y (occlusal-gingival)
+  const xInner = sideSign * (wingOffsetX * 0.22);
+  const xMid = sideSign * (wingOffsetX + wingW * 0.42);
+  const xOuter = sideSign * (wingOffsetX + wingW * 0.52 + 1.08);
+
+  const zBack = -0.32;
+  const zInnerFront = 0.08;
+  const zPeak = Math.max(0.42, protrusion);
+  const zOuterBack = -0.18;
+
+  const shape = new THREE.Shape();
+  if (sideSign > 0) {
+    shape.moveTo(xInner, zBack);
+    shape.lineTo(xOuter, zOuterBack);
+    shape.quadraticCurveTo(xOuter + 0.14, zPeak * 0.55, xOuter - 0.14, zPeak);
+    shape.quadraticCurveTo(xMid, zPeak * 0.96, xInner, zInnerFront);
+    shape.closePath();
+  } else {
+    shape.moveTo(xInner, zBack);
+    shape.lineTo(xInner, zInnerFront);
+    shape.quadraticCurveTo(xMid, zPeak * 0.96, xOuter + 0.14, zPeak);
+    shape.quadraticCurveTo(xOuter - 0.14, zPeak * 0.55, xOuter, zOuterBack);
+    shape.closePath();
+  }
+
+  const height = wingSpanY * 1.92;
+  const geom = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: true,
+    bevelThickness: 0.16,
+    bevelSize: 0.12,
+    bevelSegments: 3
+  });
+  // ExtrudeGeometry extrudes along +Z; rotate so extrusion axis becomes Y (occlusal-gingival)
+  // and shape's 2D Y becomes 3D Z (buccal)!
+  geom.translate(0, 0, -height * 0.5);
+  geom.rotateX(Math.PI / 2);
+
+  // Subtle concave horizontal wire seating groove across labial face near y = 0
+  const pos = geom.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    if (z > 0.15 && Math.abs(y) < 0.52) {
+      const groove = Math.cos((y / 0.52) * Math.PI * 0.5) * 0.16;
+      pos.setZ(i, z - groove);
+    }
+  }
+  pos.needsUpdate = true;
+  geom.computeVertexNormals();
+  return geom;
+}
+
+function createBracketCollarGeometry(rx: number, ry: number): THREE.BufferGeometry {
+  const segs = 28;
+  const pts: THREE.Vector3[] = [];
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const x = Math.sign(ca) * Math.pow(Math.abs(ca), 0.52) * rx;
+    const y = Math.sign(sa) * Math.pow(Math.abs(sa), 0.52) * ry;
+    const z = -0.18 + 0.56 * Math.pow(Math.abs(ca), 2.1);
+    pts.push(new THREE.Vector3(x, y, z));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts, true);
+  return new THREE.TubeGeometry(curve, 36, 0.21, 8, true);
+}
+
+export function createRotationWedgeAuxiliary(spec: RotationWedgeSpec, context: AuxContext) {
+  const group = new THREE.Group();
+  group.name = `aux_rotationWedge_${spec.id || spec.tooth || 'anon'}`;
+
+  const fdi = resolveToothId(spec.tooth);
+  const side = spec.side === 'distal' ? 'distal' : 'mesial';
+  const sideSign = side === 'mesial' ? 1 : -1;
+  const thickness = spec.thickness ?? 0.92;
+  const replaceElastomeric = spec.replaceElastomeric !== false;
+
+  const mat = context.materials.getElastomericMaterial(spec.color || '#5da7d1', spec.opacity ?? 0.92);
+
+  const pivot = new THREE.Group();
+  group.add(pivot);
+
+  const entry = fdi ? context.dentalModel.teeth.get(fdi) : null;
+  const isLowerIncisor = entry?.spec.type === 'incisor_lower';
+  const isLateral = entry?.spec.type === 'incisor_lateral';
+
+  const padW = isLowerIncisor ? 2.65 : isLateral ? 2.95 : 3.40;
+  const padH = isLowerIncisor ? 2.85 : 3.20;
+  const wingW = padW * 0.32;
+  const wingOffsetX = padW * 0.25;
+  const wingSpanY = padH * 0.38;
+
+  // 1) Molded tie-wing engagement collar (seats around all 4 wings cleanly)
+  const collarGeom = createBracketCollarGeometry(wingOffsetX + wingW * 0.50, wingSpanY + 0.08);
+  const collarMesh = new THREE.Mesh(collarGeom, mat);
+  collarMesh.castShadow = true;
+  pivot.add(collarMesh);
+
+  // 2) Sculpted resilient elastomeric rotation wedge cushion on mesial or distal wing
+  // Rebuilt cleanly for the exact right-handed quadrant sign so normals NEVER flip!
+  const wedgeMesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+  wedgeMesh.castShadow = true;
+  pivot.add(wedgeMesh);
+
+  // 3) Small elastomeric retaining nubs hugging the labial edge of the wedged wing
+  const nubGeom = new THREE.SphereGeometry(0.24, 10, 8);
+  const nubTop = new THREE.Mesh(nubGeom, mat);
+  const nubBot = new THREE.Mesh(nubGeom, mat);
+  nubTop.scale.set(1.25, 0.85, 0.72);
+  nubBot.scale.set(1.25, 0.85, 0.72);
+  pivot.add(nubTop, nubBot);
+
+  let builtSign: number | null = null;
+  function ensureWedgeSign(effectiveSign: number) {
+    if (builtSign === effectiveSign) return;
+    builtSign = effectiveSign;
+    wedgeMesh.geometry.dispose();
+    wedgeMesh.geometry = createWedgeCushionGeometry(
+      effectiveSign,
+      wingOffsetX,
+      wingW,
+      wingSpanY,
+      thickness * 0.72
+    );
+    const nubX = effectiveSign * (wingOffsetX + wingW * 0.42);
+    nubTop.position.set(nubX, wingSpanY * 0.72, 0.36);
+    nubBot.position.set(nubX, -wingSpanY * 0.72, 0.36);
+  }
+  ensureWedgeSign(sideSign);
+
+  let hiddenLigature: THREE.Mesh | null = null;
+
+  function update() {
+    if (!fdi) {
+      group.visible = false;
+      return;
+    }
+    const toothEntry = context.dentalModel.teeth.get(fdi);
+    if (!toothEntry || toothEntry.missing || !toothEntry.hasBracket || !toothEntry.group.visible) {
+      group.visible = false;
+      return;
+    }
+    const archVisible =
+      toothEntry.spec.arch === 'upper'
+        ? context.dentalModel.state.showUpper
+        : context.dentalModel.state.showLower;
+    if (!archVisible || !context.dentalModel.state.showBrackets) {
+      group.visible = false;
+      return;
+    }
+
+    const r = context.anchorResolver.resolveToothSite(fdi, 'slot');
+    if (!r) {
+      group.visible = false;
+      return;
+    }
+    group.visible = true;
+
+    if (replaceElastomeric && toothEntry.ligatureMesh && toothEntry.ligatureMesh.visible) {
+      toothEntry.ligatureMesh.visible = false;
+      hiddenLigature = toothEntry.ligatureMesh;
+    }
+
+    // Strict right-handed orthonormal frame: +Y = occlusal, +Z = buccal, +X = yAxis × zAxis
+    const zAxis = r.normal.clone().normalize();
+    const yAxis = r.up.clone().normalize();
+    const xAxis = new THREE.Vector3().crossVectors(yAxis, zAxis).normalize();
+    const yOrtho = new THREE.Vector3().crossVectors(zAxis, xAxis).normalize();
+
+    // Align target mesial/distal side with local +X or -X
+    const mesialSignInFrame = r.tangent.dot(xAxis) >= 0 ? 1 : -1;
+    ensureWedgeSign(sideSign * mesialSignInFrame);
+
+    const mat4 = new THREE.Matrix4().makeBasis(xAxis, yOrtho, zAxis);
+    pivot.position.copy(r.position);
+    pivot.quaternion.setFromRotationMatrix(mat4);
+    pivot.updateMatrixWorld(true);
+  }
+
+  return {
+    id: spec.id,
+    type: 'rotationWedge',
+    group,
+    update,
+    dispose() {
+      if (hiddenLigature) {
+        hiddenLigature.visible = true;
+        hiddenLigature = null;
+      }
+      collarGeom.dispose();
+      wedgeMesh.geometry.dispose();
+      nubGeom.dispose();
+    }
+  };
+}

@@ -21,7 +21,11 @@ export function createHookAuxiliary(spec: HookSpec, context: AuxContext) {
   const length = spec.length !== undefined ? spec.length : style === 'powerArm' ? 6.4 : 3.2;
   const direction = spec.direction || 'gingival'; // 'gingival' | 'occlusal'
   const bendDir: 'distal' | 'mesial' | 'straight' =
-    (spec.direction as 'distal' | 'mesial' | 'straight' | undefined) || 'distal';
+    spec.bend === 'mesial' || spec.bend === 'straight' || spec.bend === 'distal'
+      ? spec.bend
+      : spec.direction === 'mesial' || spec.direction === 'straight'
+        ? spec.direction
+        : 'distal';
   const buccalClearance = spec.buccalClearance !== undefined ? spec.buccalClearance : 1.05;
   const steel = context.materials.stainlessSteel;
 

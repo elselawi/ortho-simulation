@@ -257,7 +257,15 @@ export type AuxiliaryType =
   | 'openingCoil'
   | 'palatalArch'
   | 'cantilever'
-  | 'forceVector';
+  | 'forceVector'
+  | 'ligatureWire'
+  | 'rotationWedge'
+  | 'wireStop'
+  | 'torquingSpring'
+  | 'tractionChain'
+  | 'expander'
+  | 'classIICorrector'
+  | 'fixedRetainer';
 
 interface AuxBase {
   type: AuxiliaryType;
@@ -280,7 +288,7 @@ export interface HookSpec extends AuxBase {
   height?: number;
   direction?: 'gingival' | 'occlusal' | 'mesial' | 'distal' | 'straight' | number;
   arch?: ArchName;
-  bend?: number;
+  bend?: 'distal' | 'mesial' | 'straight' | number;
   buccalClearance?: number;
 }
 
@@ -433,6 +441,143 @@ export interface ForceVectorSpec extends AuxBase {
   showCR?: boolean;
 }
 
+export interface LigatureWireSpec extends AuxBase {
+  type: 'ligatureWire';
+  /** Single tooth shorthand for a short steel ligature tie (e.g. '11', 'UR3'). */
+  tooth?: string;
+  /** Ordered teeth for multi-tooth continuous figure-8 or laceback ligature ties. */
+  teeth?: string[];
+  /** Explicit anchor list (supports tooth IDs or `{ tooth, site: 'bracketHook' }`). */
+  anchors?: AnchorRef[];
+  /**
+   * 'short'        — single-tooth steel ligature loop around all 4 tie-wings + twisted tucked pigtail
+   * 'shortFigure8' — single-tooth diagonal X-cross steel tie over the bracket slot + twisted pigtail
+   * 'figure8'      — continuous multi-tooth figure-8 ligature crossing in X-twists between brackets
+   * 'laceback'     — passive double-helical steel laceback (e.g. molar hook -> canine bracket)
+   * 'kobayashi'    — single-tooth steel ligature terminating in a gingival elastic hook (registers named anchor!)
+   */
+  style?: 'short' | 'shortFigure8' | 'figure8' | 'laceback' | 'kobayashi';
+  /** Tie over the archwire ('over', default) or underneath the archwire ('under', consolidation under-tie). */
+  placement?: 'over' | 'under';
+  /** Hide default elastomeric O-ring on ligated teeth while active (auto-restored on dispose). */
+  replaceElastomeric?: boolean;
+  /** Bracket corner where the twisted pigtail exits and tucks behind the wire. */
+  pigtailCorner?: 'distogingival' | 'mesiogingival' | 'distoocclusal' | 'mesioocclusal';
+  /** Visual wire radius in mm (default 0.135 for .010" SS). */
+  wireRadius?: number;
+  /** Number of helical twists in the pigtail (default 4). */
+  twists?: number;
+  alloy?: WireAlloy | string;
+}
+
+export interface RotationWedgeSpec extends AuxBase {
+  type: 'rotationWedge';
+  /** Target rotated tooth (e.g. '12', '22', '35'). */
+  tooth: string;
+  /** Tie-wing side carrying the thick elastomeric derotation cushion ('mesial' | 'distal'). */
+  side?: 'mesial' | 'distal';
+  /** Cushion labial protrusion thickness in mm (default 0.95). */
+  thickness?: number;
+  /** Hide default elastomeric O-ring on this bracket while the wedge is seated (default true). */
+  replaceElastomeric?: boolean;
+}
+
+export interface WireStopSpec extends AuxBase {
+  type: 'wireStop';
+  /** Point on active archwire for 'crimpable' stop or 'gurin' lock. */
+  wireBetween?: [string, string];
+  /** Position along the wire between the two teeth (0..1, default 0.5). */
+  t?: number;
+  /** Tooth span for 'sleeve' protective silicone bumper tubing over an extraction/open span. */
+  between?: [string, string];
+  anchor?: AnchorRef;
+  arch?: ArchName;
+  /**
+   * 'crimpable' — compact stainless steel split crimp stop on the archwire
+   * 'gurin'     — adjustable screw-lock Gurin lock with hex nut + optional elastic post (registers named anchor!)
+   * 'sleeve'    — translucent protective silicone/Teflon bumper tubing over a long archwire span
+   */
+  style?: 'crimpable' | 'gurin' | 'sleeve';
+  /** Stop cylinder length in mm. */
+  length?: number;
+  /** Include gingival elastic hook post on a Gurin lock (default true). */
+  hook?: boolean;
+}
+
+export interface TorquingSpringSpec extends AuxBase {
+  type: 'torquingSpring';
+  /** Target tooth receiving individual root torque or uprighting. */
+  tooth: string;
+  /**
+   * 'warren'     — twin-helix Warren torquing spring with labial U-paddle pressing cervical/incisal crown
+   * 'uprighting' — single-coil root uprighting spring hooked to the archwire mesially or distally
+   */
+  style?: 'warren' | 'uprighting';
+  /**
+   * For 'warren': 'palatalRoot' (gingival paddle -> root palatal/lingual, default) or 'labialRoot' (incisal paddle).
+   * For 'uprighting': 'mesialRoot' or 'distalRoot'.
+   */
+  direction?: 'palatalRoot' | 'labialRoot' | 'mesialRoot' | 'distalRoot';
+  alloy?: WireAlloy | string;
+  wireRadius?: number;
+}
+
+export interface TractionChainSpec extends AuxBase {
+  type: 'tractionChain';
+  /** Origin anchor (typically a surgical eyelet on an impacted tooth). */
+  from: AnchorRef;
+  /** Destination anchor (archwire point, cantilever, TAD, or adjacent bracket). */
+  to: AnchorRef;
+  /** 'gold' (18k surgical gold chain, default) or 'ss' (stainless steel). */
+  alloy?: 'gold' | 'ss' | WireAlloy | string;
+  /** Link pitch in mm (default 1.65). */
+  linkLength?: number;
+}
+
+export interface ExpanderSpec extends AuxBase {
+  type: 'expander';
+  /**
+   * 'hyrax'     — tooth-borne Rapid Palatal Expander with central machined jackscrew & 4 arms
+   * 'marpe'     — Miniscrew-Assisted RPE with central jackscrew + 4 palatal titanium mini-implants
+   * 'quadHelix' — classic 4-helix stainless steel palatal expansion spring
+   */
+  style?: 'hyrax' | 'marpe' | 'quadHelix';
+  /** Anchor teeth (defaults to ['14','16','24','26'] for hyrax, ['16','26'] for marpe/quadHelix). */
+  teeth?: string[];
+  /** Vertical palatal vault clearance lift in mm. */
+  vaultLift?: number;
+  /** Optional explicit jackscrew opening width in mm (defaults to live inter-molar adaptation). */
+  activationMm?: number;
+  alloy?: WireAlloy | string;
+}
+
+export interface ClassIICorrectorSpec extends AuxBase {
+  type: 'classIICorrector';
+  /** Upper molar anchor (defaults to `{ tooth: '16'|'26', site: 'auxTube' }` based on `side`). */
+  from?: AnchorRef;
+  /** Lower archwire/bracket anchor (defaults to `{ wireBetween: ['43','44'] | ['33','34'], t: 0.5 }`). */
+  to?: AnchorRef;
+  /** Side shorthand ('right' | 'left') when `from`/`to` are omitted. */
+  side?: 'right' | 'left';
+  /** 'forsus' (telescopic push-rod + coaxial open-coil spring, default) | 'herbst' (rigid telescopic tube/plunger). */
+  style?: 'forsus' | 'herbst';
+  /** Number of coaxial compression spring coils for 'forsus' (default 14). */
+  turns?: number;
+}
+
+export interface FixedRetainerSpec extends AuxBase {
+  type: 'fixedRetainer';
+  /** Ordered anterior teeth bonded lingually/palatally (defaults to lower 43–33 or upper 12–22). */
+  teeth?: string[];
+  arch?: ArchName;
+  /** 'braided' (coaxial twisted multi-strand SS, default) | 'solid' (round SS) | 'chain' (flat ribbon). */
+  style?: 'braided' | 'solid' | 'chain';
+  /** Lingual crown vertical height ratio (0=CEJ, 1=incisal; default 0.56). */
+  vRatio?: number;
+  /** Composite resin bonding pad color (default natural enamel composite '#eef2f5'). */
+  padColor?: string;
+}
+
 /** Every auxiliary a scenario may declare. Discriminated on `type`. */
 export type AuxSpec =
   | HookSpec
@@ -444,7 +589,15 @@ export type AuxSpec =
   | OpeningCoilSpec
   | PalatalArchSpec
   | CantileverSpec
-  | ForceVectorSpec;
+  | ForceVectorSpec
+  | LigatureWireSpec
+  | RotationWedgeSpec
+  | WireStopSpec
+  | TorquingSpringSpec
+  | TractionChainSpec
+  | ExpanderSpec
+  | ClassIICorrectorSpec
+  | FixedRetainerSpec;
 
 /* ------------------------------------------------------------------ */
 /* Stages & scenario                                                   */

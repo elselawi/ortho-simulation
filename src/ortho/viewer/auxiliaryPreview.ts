@@ -98,6 +98,78 @@ export const AUXILIARY_PREVIEW_PRESETS: Record<string, AuxiliaryPreviewPreset> =
       { type: 'cantilever', id: 'prev-cant', from: { tooth: '16', site: 'auxTube' }, to: { tooth: '13', site: 'slot' } }
     ]
   },
+  ligatureWire: {
+    label: 'Steel Ligature Wires — Long Figure-8 (U3–U3), Short Ties (L1s) & Kobayashi (L3)',
+    camera: 'frontal',
+    auxiliaries: [
+      { type: 'ligatureWire', id: 'prev-lig-fig8', style: 'figure8', teeth: ['13', '12', '11', '21', '22', '23'] },
+      { type: 'ligatureWire', id: 'prev-lig-s1', style: 'short', tooth: '41', pigtailCorner: 'distogingival' },
+      { type: 'ligatureWire', id: 'prev-lig-s2', style: 'short', tooth: '31', pigtailCorner: 'distogingival' },
+      { type: 'ligatureWire', id: 'prev-lig-kobi', style: 'kobayashi', tooth: '43' }
+    ]
+  },
+  rotationWedge: {
+    label: 'Elastomeric Rotation Wedges (Mesial on U2R / L2R · Distal on U2L)',
+    camera: 'frontal',
+    auxiliaries: [
+      { type: 'rotationWedge', id: 'prev-rw-12', tooth: '12', side: 'mesial', color: '#4da3d6' },
+      { type: 'rotationWedge', id: 'prev-rw-22', tooth: '22', side: 'distal', color: '#47b8a6' },
+      { type: 'rotationWedge', id: 'prev-rw-42', tooth: '42', side: 'mesial', color: '#4da3d6' }
+    ]
+  },
+  wireStop: {
+    label: 'Crimpable Midline Stop (U1s), Gurin Lock (U3–U4) & Bumper Sleeve (U3L–U4L)',
+    camera: 'frontal',
+    auxiliaries: [
+      { type: 'wireStop', id: 'prev-ws-mid', style: 'crimpable', wireBetween: ['11', '21'], t: 0.5 },
+      { type: 'wireStop', id: 'prev-ws-gurin', style: 'gurin', wireBetween: ['13', '14'], t: 0.5, hook: true },
+      { type: 'wireStop', id: 'prev-ws-sleeve', style: 'sleeve', between: ['23', '24'] }
+    ]
+  },
+  torquingSpring: {
+    label: 'Warren Torquing Spring (U1R) & Root Uprighting Spring (U3L)',
+    camera: 'frontal',
+    auxiliaries: [
+      { type: 'torquingSpring', id: 'prev-ts-11', tooth: '11', style: 'warren', direction: 'palatalRoot' },
+      { type: 'torquingSpring', id: 'prev-ts-23', tooth: '23', style: 'uprighting', direction: 'distalRoot' }
+    ]
+  },
+  tractionChain: {
+    label: '18k Surgical Gold Traction Chain (U3 Palatal Eyelet → Archwire)',
+    camera: 'threeQuarterRight',
+    auxiliaries: [
+      { type: 'button', id: 'prev-tc-eye', tooth: '13', surface: 'buccal', style: 'eyelet', vRatio: 0.25 },
+      {
+        type: 'tractionChain',
+        id: 'prev-tc-chain',
+        from: { aux: 'prev-tc-eye' },
+        to: { wireBetween: ['12', '14'], t: 0.5 },
+        alloy: 'gold'
+      }
+    ]
+  },
+  expander: {
+    label: 'Hyrax Rapid Palatal Expander (RPE Jackscrew · U4/U6)',
+    camera: 'upperOcclusal',
+    auxiliaries: [
+      { type: 'expander', id: 'prev-exp-hyrax', style: 'hyrax', teeth: ['14', '16', '24', '26'], activationMm: 3.4 }
+    ]
+  },
+  classIICorrector: {
+    label: 'Bilateral Forsus FRD Telescopic Class II Push-Rods',
+    camera: 'threeQuarterRight',
+    auxiliaries: [
+      { type: 'classIICorrector', id: 'prev-c2-r', side: 'right', style: 'forsus' },
+      { type: 'classIICorrector', id: 'prev-c2-l', side: 'left', style: 'forsus' }
+    ]
+  },
+  fixedRetainer: {
+    label: 'Bonded Multi-Strand Lower Lingual Retainer (L3–L3)',
+    camera: 'lowerOcclusal',
+    auxiliaries: [
+      { type: 'fixedRetainer', id: 'prev-ret-lower', arch: 'lower', teeth: ['43', '42', '41', '31', '32', '33'], style: 'braided' }
+    ]
+  },
   forceVector: {
     label: 'Biomechanical Force Vectors & CR Markers',
     camera: 'threeQuarterRight',

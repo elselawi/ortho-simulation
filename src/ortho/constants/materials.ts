@@ -560,6 +560,36 @@ export function createMaterials() {
     roughness: 0.22
   });
 
+  // 18k Surgical Gold (impacted canine traction chains)
+  const surgicalGold = new THREE.MeshPhysicalMaterial({
+    color: 0xe6bc5c,
+    metalness: 0.94,
+    roughness: 0.19,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.12
+  });
+
+  // Tooth-colored translucent bonding composite resin (fixed lingual retainers)
+  const compositeResin = new THREE.MeshPhysicalMaterial({
+    color: 0xf0eee8,
+    roughness: 0.24,
+    metalness: 0.0,
+    clearcoat: 0.82,
+    clearcoatRoughness: 0.16,
+    transparent: true,
+    opacity: 0.88
+  });
+
+  // Frosted translucent silicone/Teflon protective bumper sleeve on archwires
+  const siliconeSleeve = new THREE.MeshPhysicalMaterial({
+    color: 0xdce6f0,
+    roughness: 0.38,
+    metalness: 0.0,
+    clearcoat: 0.35,
+    transparent: true,
+    opacity: 0.72
+  });
+
   // Composite resin (for bite turbos — translucent blue clinical bite-block resin)
   const biteTurboBlue = new THREE.MeshPhysicalMaterial({
     color: 0x3b8eea,
@@ -630,6 +660,9 @@ export function createMaterials() {
     tma,
     titaniumTad,
     tadAnodized,
+    surgicalGold,
+    compositeResin,
+    siliconeSleeve,
     biteTurboBlue,
     ligatureDefault,
     elasticAmber,

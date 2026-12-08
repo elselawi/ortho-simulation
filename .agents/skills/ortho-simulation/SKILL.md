@@ -11,7 +11,7 @@ Create multi-stage 3D orthodontic treatment simulations in this workspace **with
 Every simulation is a **single declarative module** dropped into `src/scenarios/<slug>.ts`. Vite automatically discovers both `.ts` and `.js` files in `src/scenarios/` and populates the viewer's Scenario Selector dropdown.
 
 The workspace is **strict TypeScript**. The scenario DSL is fully typed in `src/ortho/core/scenarioTypes.ts`
-(`Scenario`, `StageSpec`, `ToothPose`, `WireSpec`, and a discriminated union `AuxSpec` covering all 11
+(`Scenario`, `StageSpec`, `ToothPose`, `WireSpec`, and a discriminated union `AuxSpec` covering all 19
 auxiliary types). Annotate your export with `satisfies Scenario` and `npm run typecheck` will reject
 mistyped pose axes, unknown auxiliary `type` values, and wrong field types **before** you ever open the viewer.
 
@@ -79,6 +79,14 @@ All translations and rotations in `teeth[id]` are **deltas from ideal Angle Clas
 | `openingCoil` | NiTi open-coil spring threaded over archwire | `between: ['11','13']`, `turns` |
 | `palatalArch` | TPA (omega loop), Nance button, or Lingual Arch | `style: 'tpa'\|'nance'\|'lingualArch'`, `teeth: ['16','26']` |
 | `cantilever` | Auxiliary TMA cantilever / intrusion spring | `from`, `to`, `alloy: 'tma'`, `bow` |
+| `ligatureWire` | Short single-tooth SS tie, long multi-tooth Figure-8, laceback, or Kobayashi hook tie | `style: 'short'\|'shortFigure8'\|'figure8'\|'laceback'\|'kobayashi'`, `tooth` or `teeth` / `anchors`, `placement: 'over'\|'under'` |
+| `rotationWedge` | Elastomeric derotation wedge cushion on mesial/distal wing | `tooth`, `side: 'mesial'\|'distal'`, `color`, `thickness` |
+| `wireStop` | Crimpable archwire stop, Gurin screw-lock (anchorable), or protective silicone sleeve | `style: 'crimpable'\|'gurin'\|'sleeve'`, `wireBetween` / `between`, `t`, `hook` |
+| `torquingSpring` | Individual-tooth Warren torquing spring or root uprighting spring | `tooth`, `style: 'warren'\|'uprighting'`, `direction: 'palatalRoot'\|'labialRoot'\|'mesialRoot'\|'distalRoot'` |
+| `tractionChain` | Interlocking 18k surgical gold or SS impacted-tooth eruption chain | `from`, `to`, `alloy: 'gold'\|'ss'`, `linkLength` |
+| `expander` | Fixed Hyrax RPE jackscrew, 4-TAD skeletal MARPE, or 4-coil Quad-Helix | `style: 'hyrax'\|'marpe'\|'quadHelix'`, `teeth`, `activationMm` |
+| `classIICorrector` | Telescopic Forsus FRD (coaxial compression spring) or rigid Herbst push-rod | `side: 'right'\|'left'`, `style: 'forsus'\|'herbst'`, `from`, `to` |
+| `fixedRetainer` | Bonded lingual/palatal braided Twistflex retainer wire with composite pads | `arch`, `teeth`, `style: 'braided'\|'solid'\|'chain'`, `vRatio` |
 | `forceVector` | 3D glowing force arrow ($\vec{F}$) & CR marker | `origin`, `direction` or `to`, `grams`, `showCR`, `color` |
 
 ---
