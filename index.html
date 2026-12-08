@@ -26,6 +26,9 @@
 
       <div class="top-right">
         <div id="wire-badge" class="wire-badge">U: 0.019x0.025" SS | L: 0.019x0.025" SS</div>
+        <button id="btn-cinema" class="icon-btn" title="Hide every panel for screen recording (H)">
+          <span class="cinema-glyph">⛶</span> Cinema
+        </button>
         <button id="btn-toggle-sidebar" class="icon-btn">Hide Panel</button>
       </div>
     </header>
@@ -187,6 +190,11 @@
         <button id="btn-speed" class="pb-btn" title="Playback Speed">1×</button>
       </div>
     </div>
+
+    <!-- Cinema-mode escape hatch: appears only while all HUD panels are hidden -->
+    <button id="btn-cinema-exit" class="cinema-exit hidden" title="Bring the controls back (H or Esc)">
+      Show UI <kbd>H</kbd>
+    </button>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

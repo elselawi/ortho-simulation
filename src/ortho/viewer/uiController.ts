@@ -2,7 +2,7 @@
  * Clinical HUD & Interactive Controls Controller for OrthoSim 3D.
  */
 
-import { CAMERA_PRESETS } from './sceneManager.ts';
+import { CAMERA_PRESET_ORDER, CAMERA_PRESETS } from './sceneManager.ts';
 import { AUXILIARY_CATALOG } from '../auxiliaries/index.ts';
 import { AUXILIARY_PREVIEW_PRESETS, type AuxiliaryPreviewPreset } from './auxiliaryPreview.ts';
 import type { LabelMode, SceneManager } from './sceneManager.ts';
@@ -22,6 +22,8 @@ export interface UIRefs {
   wireBadge: HTMLElement;
   sidebar: HTMLElement;
   toggleSidebarBtn: HTMLButtonElement;
+  cinemaBtn: HTMLButtonElement;
+  cinemaExitBtn: HTMLButtonElement;
   tabBtns: NodeListOf<HTMLButtonElement>;
   tabControls: HTMLElement;
   tabAux: HTMLElement;
@@ -83,6 +85,22 @@ function byId<T extends HTMLElement>(id: string): T {
   return node as T;
 }
 
+/** Playback speeds cycled by the speed button and the +/- shortcuts. */
+const PLAYBACK_SPEEDS: readonly number[] = [0.5, 1.0, 1.5, 2.0];
+
+/** Gingiva opacity ladder (descending) for the root X-ray shortcut. */
+const GINGIVA_OPACITY_STEPS = [1, 0.6, 0.3, 0] as const;
+
+/** Face/lip opacity ladder (descending). */
+const FACE_OPACITY_STEPS = [1, 0.6, 0.3] as const;
+
+const LIPS_MODES: readonly LipsMode[] = ['retracted', 'natural', 'hidden'];
+const LABEL_MODES: readonly LabelMode[] = ['off', 'fdi', 'universal', 'clinical'];
+const THEME_IDS: readonly LightingThemeId[] = ['studio', 'light', 'xray'];
+const BRACKET_PLACEMENTS = ['apical', 'mid', 'coronal'] as const;
+const JAW_OPENING_STEPS = [0, 10, 20, 35] as const;
+const ARCH_SEPARATION_STEPS = [0, 4, 8, 16] as const;
+
 export interface UIControllerOptions {
   dentalModel: DentalModel;
   scenarioEngine: ScenarioEngine;
@@ -99,6 +117,9 @@ export class UIController {
   onSelectScenario: UIControllerOptions['onSelectScenario'];
   activePreviewKey: string | null;
   savedGingivaOpacity: number | null;
+  cinemaMode: boolean;
+  activeCameraPreset: CameraPresetId;
+  cinemaExitTimer: number | null;
   el!: UIRefs;
   constructor({ dentalModel, scenarioEngine, sceneManager, scenarios, onSelectScenario }: UIControllerOptions) {
     this.model = dentalModel;
@@ -109,12 +130,16 @@ export class UIController {
 
     this.activePreviewKey = null;
     this.savedGingivaOpacity = null;
+    this.cinemaMode = false;
+    this.activeCameraPreset = 'frontal';
+    this.cinemaExitTimer = null;
 
     this._cacheElements();
     this._populateScenarios();
     this._populateCameraBar();
     this._populateAuxiliariesList();
     this._bindControls();
+    this._bindKeyboardShortcuts();
   }
 
   _cacheElements() {
@@ -123,6 +148,8 @@ export class UIController {
       wireBadge: byId<HTMLElement>('wire-badge'),
       sidebar: byId<HTMLElement>('sidebar'),
       toggleSidebarBtn: byId<HTMLButtonElement>('btn-toggle-sidebar'),
+      cinemaBtn: byId<HTMLButtonElement>('btn-cinema'),
+      cinemaExitBtn: byId<HTMLButtonElement>('btn-cinema-exit'),
       tabBtns: document.querySelectorAll<HTMLButtonElement>('.tab-btn'),
       tabControls: byId<HTMLElement>('tab-controls'),
       tabAux: byId<HTMLElement>('tab-auxiliaries'),
@@ -202,11 +229,7 @@ export class UIController {
       btn.className = 'cam-btn';
       (btn as HTMLElement).dataset.preset = id;
       btn.textContent = preset.label;
-      btn.addEventListener('click', () => {
-        this.scene.setCameraPreset(id as CameraPresetId);
-        this.el.cameraBar.querySelectorAll('.cam-btn').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-      });
+      btn.addEventListener('click', () => this.setCameraPreset(id as CameraPresetId));
       this.el.cameraBar.appendChild(btn);
     }
     const first = this.el.cameraBar.querySelector('[data-preset="frontal"]');
@@ -383,44 +406,22 @@ export class UIController {
     });
 
     // Segmented button groups
-    this._bindSegmented(this.el.slotGroup, (val) => {
-      this.model.setBracketConfig({ slotSize: val });
-    });
-    this._bindSegmented(this.el.placementGroup, (val) => {
-      this.model.setBracketConfig({ placement: val as BracketPlacement });
-    });
-    this._bindSegmented(this.el.lipsGroup, (val) => {
-      this.model.setDisplayOptions({ lipsMode: val as LipsMode });
-    });
-    this._bindSegmented(this.el.labelsGroup, (val) => {
-      this.scene.setLabelMode(val as LabelMode);
-    });
-    this._bindSegmented(this.el.themeGroup, (val) => {
-      this.scene.setTheme(val as LightingThemeId);
-      if (val === 'xray') {
-        this.el.rngGingivaOpacity.value = '28';
-        this.el.valGingivaOpacity.textContent = '28%';
-        this.model.setDisplayOptions({ gingivaOpacity: 0.28, lipsMode: 'hidden' });
-        this._setSegmentedActive(this.el.lipsGroup, 'hidden');
-      } else if (this.model.state.gingivaOpacity < 0.35) {
-        this.el.rngGingivaOpacity.value = '100';
-        this.el.valGingivaOpacity.textContent = '100%';
-        this.model.setDisplayOptions({ gingivaOpacity: 1.0 });
-      }
-    });
+    this._bindSegmented(this.el.slotGroup, (val) => this.setSlotSize(val));
+    this._bindSegmented(this.el.placementGroup, (val) => this.setBracketPlacement(val as BracketPlacement));
+    this._bindSegmented(this.el.lipsGroup, (val) => this.setLipsMode(val as LipsMode));
+    this._bindSegmented(this.el.labelsGroup, (val) => this.setLabelMode(val as LabelMode));
+    this._bindSegmented(this.el.themeGroup, (val) => this.setTheme(val as LightingThemeId));
+
+    // Cinema (screen-recording) mode
+    this.el.cinemaBtn.addEventListener('click', () => this.toggleCinemaMode());
+    this.el.cinemaExitBtn.addEventListener('click', () => this.setCinemaMode(false));
 
     // Timeline playback controls
     this.el.btnPlay.addEventListener('click', () => this.engine.togglePlay());
     this.el.btnPrevStage.addEventListener('click', () => this.engine.stepStage(-1));
     this.el.btnNextStage.addEventListener('click', () => this.engine.stepStage(1));
 
-    const speeds = [0.5, 1.0, 1.5, 2.0];
-    this.el.btnSpeed.addEventListener('click', () => {
-      const curIdx = speeds.indexOf(this.engine.speed);
-      const next = speeds[(curIdx + 1) % speeds.length];
-      this.engine.setSpeed(next);
-      this.el.btnSpeed.textContent = `${next}×`;
-    });
+    this.el.btnSpeed.addEventListener('click', () => this.cycleSpeed());
 
     this.el.scrubber.addEventListener('input', (e) => {
       this.engine.pause();
@@ -431,6 +432,471 @@ export class UIController {
       this.model.selectTooth(null);
       this.showToothInspector(null);
     });
+  }
+
+  /* ─────────────────────────── Cinema (recording) mode ─────────────────────────── */
+
+  /** Hide every HUD surface (top bar, sidebar, camera bar, timeline, inspectors) so only the 3D model remains. */
+  setCinemaMode(enabled: boolean) {
+    this.cinemaMode = enabled;
+    document.body.classList.toggle('ui-hidden', enabled);
+    this.el.cinemaBtn.classList.toggle('active', enabled);
+    this.el.cinemaExitBtn.classList.toggle('hidden', !enabled);
+    this.el.cinemaExitBtn.classList.remove('faded');
+    if (this.cinemaExitTimer !== null) {
+      window.clearTimeout(this.cinemaExitTimer);
+      this.cinemaExitTimer = null;
+    }
+    if (enabled) this._scheduleCinemaExitFade();
+  }
+
+  toggleCinemaMode() {
+    this.setCinemaMode(!this.cinemaMode);
+  }
+
+  /** The exit pill fades out again shortly after the pointer stops moving, keeping the frame clean. */
+  _scheduleCinemaExitFade() {
+    if (this.cinemaExitTimer !== null) window.clearTimeout(this.cinemaExitTimer);
+    this.cinemaExitTimer = window.setTimeout(() => {
+      this.cinemaExitTimer = null;
+      if (this.cinemaMode) this.el.cinemaExitBtn.classList.add('faded');
+    }, 1800);
+  }
+
+  /* ─────────────────────────── Camera & stage navigation ─────────────────────────── */
+
+  setCameraPreset(presetId: CameraPresetId) {
+    this.activeCameraPreset = presetId;
+    this.scene.setCameraPreset(presetId);
+    this._syncCameraBar();
+  }
+
+  _syncCameraBar() {
+    this.el.cameraBar.querySelectorAll('.cam-btn').forEach((b) => {
+      b.classList.toggle('active', (b as HTMLElement).dataset.preset === this.activeCameraPreset);
+    });
+  }
+
+  cycleCameraPreset(delta: number) {
+    const cur = CAMERA_PRESET_ORDER.indexOf(this.activeCameraPreset);
+    const next = CAMERA_PRESET_ORDER[(cur + delta + CAMERA_PRESET_ORDER.length) % CAMERA_PRESET_ORDER.length];
+    if (next) this.setCameraPreset(next);
+  }
+
+  toggleAutoRotate() {
+    this.scene.setAutoRotate(!this.scene.autoRotate);
+  }
+
+  nextStage() {
+    this.engine.stepStage(1);
+  }
+
+  prevStage() {
+    this.engine.stepStage(-1);
+  }
+
+  goToStage(index: number) {
+    const stages = this.engine.compiledStages;
+    if (!stages.length) return;
+    const idx = Math.max(0, Math.min(stages.length - 1, index));
+    this.engine.seekStage(idx, 0);
+    const hint = stages[idx].cameraHint;
+    if (hint) this.setCameraPreset(hint as CameraPresetId);
+  }
+
+  nudgeTimeline(normalizedDelta: number) {
+    if (!this.engine.hasTimeline()) return;
+    this.engine.pause();
+    this.engine.seekNormalized(this.engine.getStatus().progress + normalizedDelta);
+  }
+
+  stepSpeed(delta: number) {
+    const cur = PLAYBACK_SPEEDS.indexOf(this.engine.speed);
+    const idx = Math.max(0, Math.min(PLAYBACK_SPEEDS.length - 1, (cur < 0 ? 1 : cur) + delta));
+    this._applySpeed(PLAYBACK_SPEEDS[idx]);
+  }
+
+  /** Speed pill cycles forward and wraps back to the slowest step (original button behaviour). */
+  cycleSpeed() {
+    const cur = PLAYBACK_SPEEDS.indexOf(this.engine.speed);
+    this._applySpeed(PLAYBACK_SPEEDS[(cur + 1) % PLAYBACK_SPEEDS.length]);
+  }
+
+  private _applySpeed(speed: number) {
+    this.engine.setSpeed(speed);
+    this.el.btnSpeed.textContent = `${speed}×`;
+  }
+
+  cycleScenario(delta: number) {
+    const ids = this.scenarios.map((s) => s.meta.id);
+    if (!ids.length) return;
+    const cur = ids.indexOf(this.el.scenarioSelect.value);
+    const next = ids[(cur + delta + ids.length) % ids.length];
+    if (!next) return;
+    this.clearAuxiliaryPreview(false);
+    this.onSelectScenario(next);
+  }
+
+  /* ─────────────────────────── Anatomy & studio toggles ─────────────────────────── */
+
+  private _toggleCheckbox(el: HTMLInputElement, apply: (checked: boolean) => void) {
+    el.checked = !el.checked;
+    apply(el.checked);
+  }
+
+  private _cycle<T>(values: readonly T[], current: T): T {
+    const i = values.indexOf(current);
+    return values[(i + 1) % values.length];
+  }
+
+  /** Next rung of an ascending ladder, wrapping at the top. */
+  private _nextHigherStep(steps: readonly number[], current: number): number {
+    return steps.find((v) => v > current + 1e-6) ?? steps[0];
+  }
+
+  /** Next rung of a descending ladder, wrapping at the bottom. */
+  private _nextLowerStep(steps: readonly number[], current: number): number {
+    return steps.find((v) => v < current - 1e-6) ?? steps[0];
+  }
+
+  toggleUpperArch() {
+    this._toggleCheckbox(this.el.chkUpper, (v) => this.model.setDisplayOptions({ showUpper: v }));
+  }
+
+  toggleLowerArch() {
+    this._toggleCheckbox(this.el.chkLower, (v) => this.model.setDisplayOptions({ showLower: v }));
+  }
+
+  toggleGingiva() {
+    this._toggleCheckbox(this.el.chkGingiva, (v) => this.model.setDisplayOptions({ showGingiva: v }));
+  }
+
+  toggleRoots() {
+    this._toggleCheckbox(this.el.chkRoots, (v) => this.model.setDisplayOptions({ showRoots: v }));
+  }
+
+  toggleWisdom() {
+    this._toggleCheckbox(this.el.chkWisdom, (v) => this.model.setDisplayOptions({ showWisdom: v }));
+  }
+
+  toggleBrackets() {
+    this._toggleCheckbox(this.el.chkBrackets, (v) => this.model.setDisplayOptions({ showBrackets: v }));
+  }
+
+  toggleWires() {
+    this._toggleCheckbox(this.el.chkWires, (v) => this.model.setDisplayOptions({ showWires: v }));
+  }
+
+  toggleForceVectors() {
+    this._toggleCheckbox(this.el.chkVectors, (v) => this.model.setDisplayOptions({ showForceVectors: v }));
+  }
+
+  toggleOcclusalGrid() {
+    this._toggleCheckbox(this.el.chkGrid, (v) => this.scene.setOcclusalGrid(v));
+  }
+
+  setGingivaOpacity(opacity: number) {
+    const pct = Math.round(opacity * 100);
+    this.el.rngGingivaOpacity.value = String(pct);
+    this.el.valGingivaOpacity.textContent = `${pct}%`;
+    this.model.setDisplayOptions({ gingivaOpacity: opacity });
+  }
+
+  cycleGingivaOpacity() {
+    this.setGingivaOpacity(this._nextLowerStep(GINGIVA_OPACITY_STEPS, this.model.state.gingivaOpacity));
+  }
+
+  setFaceOpacity(opacity: number) {
+    const pct = Math.round(opacity * 100);
+    this.el.rngFaceOpacity.value = String(pct);
+    this.el.valFaceOpacity.textContent = `${pct}%`;
+    this.model.setDisplayOptions({ faceOpacity: opacity });
+  }
+
+  cycleFaceOpacity() {
+    this.setFaceOpacity(this._nextLowerStep(FACE_OPACITY_STEPS, this.model.state.faceOpacity));
+  }
+
+  setJawOpening(degrees: number) {
+    this.el.rngJawOpen.value = String(degrees);
+    this.el.valJawOpen.textContent = `${degrees}°`;
+    this.model.setJawOpening(degrees);
+    this.model.updateAll();
+  }
+
+  cycleJawOpening() {
+    this.setJawOpening(this._nextHigherStep(JAW_OPENING_STEPS, this.model.state.jawOpeningDeg));
+  }
+
+  setArchSeparation(mm: number) {
+    this.el.rngArchSep.value = String(mm);
+    this.el.valArchSep.textContent = `${mm} mm`;
+    this.model.setArchSeparation(mm);
+    this.model.updateAll();
+  }
+
+  cycleArchSeparation() {
+    this.setArchSeparation(this._nextHigherStep(ARCH_SEPARATION_STEPS, this.model.state.archSeparation));
+  }
+
+  setSlotSize(size: string) {
+    this._setSegmentedActive(this.el.slotGroup, size);
+    this.model.setBracketConfig({ slotSize: size });
+  }
+
+  toggleSlotSize() {
+    this.setSlotSize(this.model.state.bracketSlotSize === '0.018' ? '0.022' : '0.018');
+  }
+
+  setBracketPlacement(placement: BracketPlacement) {
+    this._setSegmentedActive(this.el.placementGroup, typeof placement === 'string' ? placement : 'mid');
+    this.model.setBracketConfig({ placement });
+  }
+
+  cycleBracketPlacement() {
+    const cur = typeof this.model.state.bracketPlacement === 'string' ? this.model.state.bracketPlacement : 'mid';
+    this.setBracketPlacement(this._cycle(BRACKET_PLACEMENTS, cur));
+  }
+
+  setLipsMode(mode: LipsMode) {
+    this._setSegmentedActive(this.el.lipsGroup, mode);
+    this.model.setDisplayOptions({ lipsMode: mode });
+  }
+
+  cycleLipsMode() {
+    this.setLipsMode(this._cycle(LIPS_MODES, this.model.state.lipsMode));
+  }
+
+  setLabelMode(mode: LabelMode) {
+    this._setSegmentedActive(this.el.labelsGroup, mode);
+    this.scene.setLabelMode(mode);
+  }
+
+  cycleLabelMode() {
+    this.setLabelMode(this._cycle(LABEL_MODES, this.scene.labelMode as LabelMode));
+  }
+
+  setTheme(theme: LightingThemeId) {
+    this._setSegmentedActive(this.el.themeGroup, theme);
+    this.scene.setTheme(theme);
+    if (theme === 'xray') {
+      this.setGingivaOpacity(0.28);
+      this.setLipsMode('hidden');
+    } else if (this.model.state.gingivaOpacity < 0.35) {
+      this.setGingivaOpacity(1.0);
+    }
+  }
+
+  cycleTheme() {
+    this.setTheme(this._cycle(THEME_IDS, this.scene.currentTheme));
+  }
+
+  toggleXray() {
+    this.setTheme(this.scene.currentTheme === 'xray' ? 'studio' : 'xray');
+  }
+
+  /* ─────────────────────────── Keyboard control layer ─────────────────────────── */
+
+  _bindKeyboardShortcuts() {
+    // Capture phase: claimed keys never reach a focused button's Space/Enter activation.
+    window.addEventListener('keydown', (e) => this._onKeydown(e), { capture: true });
+    window.addEventListener('mousemove', () => {
+      if (!this.cinemaMode) return;
+      this.el.cinemaExitBtn.classList.remove('faded');
+      this._scheduleCinemaExitFade();
+    });
+  }
+
+  _onKeydown(e: KeyboardEvent) {
+    const target = e.target as HTMLElement | null;
+    const isFormField =
+      !!target && (target.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName));
+
+    if (e.key === 'Escape') {
+      if (this.cinemaMode) {
+        e.preventDefault();
+        this.setCinemaMode(false);
+      }
+      return;
+    }
+    // Leave native typing/slider/select keys alone
+    if (isFormField) return;
+    // Never steal OS/browser chords (Cmd+R, Ctrl+Tab, …)
+    if (e.metaKey || e.ctrlKey) return;
+
+    const repeatable =
+      e.code === 'ArrowRight' ||
+      e.code === 'ArrowLeft' ||
+      e.code === 'Comma' ||
+      e.code === 'Period' ||
+      e.code === 'Equal' ||
+      e.code === 'Minus' ||
+      e.code === 'NumpadAdd' ||
+      e.code === 'NumpadSubtract';
+    if (e.repeat && !repeatable) return;
+
+    if (this._dispatchShortcut(e)) {
+      e.preventDefault();
+      const focused = document.activeElement as HTMLElement | null;
+      if (focused && focused.tagName === 'BUTTON') focused.blur();
+    }
+  }
+
+  /** Runs the shortcut bound to a key event. Returns `true` when the key was consumed. */
+  _dispatchShortcut(e: KeyboardEvent): boolean {
+    const { code, altKey, shiftKey } = e;
+
+    if (altKey) {
+      if (/^Digit[1-9]$/.test(code)) {
+        this.goToStage(Number(code.slice(5)) - 1);
+        return true;
+      }
+      if (code === 'KeyN') {
+        this.cycleScenario(1);
+        return true;
+      }
+      if (code === 'KeyP') {
+        this.cycleScenario(-1);
+        return true;
+      }
+      if (code === 'KeyB') {
+        this.cycleBracketPlacement();
+        return true;
+      }
+      return false;
+    }
+
+    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code);
+    if (digit) {
+      if (shiftKey) return false;
+      const preset = CAMERA_PRESET_ORDER[Number(digit[1]) - 1];
+      if (!preset) return false;
+      this.setCameraPreset(preset);
+      return true;
+    }
+
+    switch (code) {
+      case 'Space':
+        this.engine.togglePlay();
+        return true;
+
+      case 'ArrowRight':
+      case 'KeyN':
+        if (shiftKey) return false;
+        this.nextStage();
+        return true;
+
+      case 'ArrowLeft':
+      case 'KeyP':
+        if (shiftKey) return false;
+        this.prevStage();
+        return true;
+
+      case 'Comma':
+        this.nudgeTimeline(-0.01);
+        return true;
+
+      case 'Period':
+        this.nudgeTimeline(0.01);
+        return true;
+
+      case 'Equal':
+      case 'NumpadAdd':
+        this.stepSpeed(1);
+        return true;
+
+      case 'Minus':
+      case 'NumpadSubtract':
+        this.stepSpeed(-1);
+        return true;
+
+      case 'KeyC':
+        this.cycleCameraPreset(shiftKey ? -1 : 1);
+        return true;
+
+      case 'KeyA':
+        if (shiftKey) return false;
+        this.toggleAutoRotate();
+        return true;
+
+      case 'KeyH':
+        if (shiftKey) return false;
+        this.toggleCinemaMode();
+        return true;
+
+      case 'KeyU':
+        if (shiftKey) return false;
+        this.toggleUpperArch();
+        return true;
+
+      case 'KeyD':
+        if (shiftKey) return false;
+        this.toggleLowerArch();
+        return true;
+
+      case 'KeyG':
+        if (shiftKey) this.cycleGingivaOpacity();
+        else this.toggleGingiva();
+        return true;
+
+      case 'KeyR':
+        if (shiftKey) return false;
+        this.toggleRoots();
+        return true;
+
+      case 'KeyK':
+        if (shiftKey) return false;
+        this.toggleWisdom();
+        return true;
+
+      case 'KeyB':
+        if (shiftKey) this.toggleSlotSize();
+        else this.toggleBrackets();
+        return true;
+
+      case 'KeyW':
+        if (shiftKey) return false;
+        this.toggleWires();
+        return true;
+
+      case 'KeyF':
+        if (shiftKey) return false;
+        this.toggleForceVectors();
+        return true;
+
+      case 'KeyV':
+        if (shiftKey) this.cycleFaceOpacity();
+        else this.cycleLipsMode();
+        return true;
+
+      case 'KeyJ':
+        if (shiftKey) this.cycleArchSeparation();
+        else this.cycleJawOpening();
+        return true;
+
+      case 'KeyL':
+        if (shiftKey) return false;
+        this.cycleLabelMode();
+        return true;
+
+      case 'KeyT':
+        if (shiftKey) return false;
+        this.cycleTheme();
+        return true;
+
+      case 'KeyX':
+        if (shiftKey) return false;
+        this.toggleXray();
+        return true;
+
+      case 'KeyI':
+        if (shiftKey) return false;
+        this.toggleOcclusalGrid();
+        return true;
+
+      default:
+        return false;
+    }
   }
 
   _bindSegmented(container: HTMLElement, onChange: (value: string) => void) {
@@ -487,6 +953,7 @@ export class UIController {
     this._setSegmentedActive(this.el.lipsGroup, st.lipsMode);
 
     if (activeCameraPreset) {
+      this.activeCameraPreset = activeCameraPreset;
       this.el.cameraBar.querySelectorAll('.cam-btn').forEach((b) => {
         b.classList.toggle('active', (b as HTMLElement).dataset.preset === activeCameraPreset);
       });
@@ -530,10 +997,7 @@ export class UIController {
         chip.className = 'stage-chip';
         (chip as HTMLElement).dataset.idx = String(st.index);
         chip.textContent = `${st.index + 1}. ${st.name}`;
-        chip.addEventListener('click', () => {
-          this.engine.seekStage(st.index, 0);
-          if (st.cameraHint) this.scene.setCameraPreset(st.cameraHint as CameraPresetId);
-        });
+        chip.addEventListener('click', () => this.goToStage(st.index));
         this.el.stageChips.appendChild(chip);
       }
     }

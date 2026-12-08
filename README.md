@@ -81,6 +81,11 @@ http://localhost:5173/?scenario=class-i-baseline&view=threeQuarterRight&gingiva=
 http://localhost:5173/?scenario=<your-scenario-id>&stage=2&autoplay=1
 ```
 
+### Keyboard-Driven Presentation & Screen Recording
+Every control has a keyboard shortcut, and <kbd>H</kbd> hides the entire UI (top bar, sidebar,
+camera bar, stage dock, inspectors) so only the 3D model is left on screen for recording.
+See **[KEYBOARD_SHORTCUTS.md](./KEYBOARD_SHORTCUTS.md)** for the full reference.
+
 ---
 
 ## Example Prompts to Give Other AI Models Using This Workspace

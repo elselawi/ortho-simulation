@@ -372,13 +372,27 @@ export class ScenarioEngine {
     const idx = Math.max(0, Math.min(this.compiledStages.length - 1, stageIndex));
     const st = this.compiledStages[idx];
     const t = st.startTime + Math.max(0, Math.min(1, localT)) * st.duration;
-    this.seekTime(t, true);
+    this.seekTime(t, true, idx);
   }
 
   stepStage(delta: number) {
+    if (!this.compiledStages.length) return;
     const cur = Math.max(0, this.activeStageIndex);
     const next = Math.max(0, Math.min(this.compiledStages.length - 1, cur + delta));
     this.seekStage(next, 0);
+  }
+
+  /**
+   * Index of the stage owning `time`. Stages are half-open `[start, end)` so a playhead
+   * resting exactly on a boundary belongs to the *incoming* stage — without this the
+   * first stage always wins the boundary tie and Next/Prev appear dead.
+   */
+  private _stageIndexAt(time: number): number {
+    const last = this.compiledStages.length - 1;
+    for (let i = 0; i < last; i++) {
+      if (time < this.compiledStages[i].endTime - 1e-6) return i;
+    }
+    return last;
   }
 
   /**
@@ -398,18 +412,16 @@ export class ScenarioEngine {
     this.seekTime(nextTime, false);
   }
 
-  seekTime(timeSec: number, forceStageSwap = false) {
+  seekTime(timeSec: number, forceStageSwap = false, stageIndexHint: number | null = null) {
     if (!this.compiledStages.length) return;
     this.currentTime = Math.max(0, Math.min(this.totalDuration, timeSec));
 
-    // Locate stage covering currentTime
-    let stage = this.compiledStages[this.compiledStages.length - 1];
-    for (const st of this.compiledStages) {
-      if (this.currentTime <= st.endTime + 1e-6) {
-        stage = st;
-        break;
-      }
-    }
+    // Locate stage covering currentTime (an explicit hint always wins, e.g. direct stage seeks)
+    const stage = this.compiledStages[
+      stageIndexHint !== null
+        ? Math.max(0, Math.min(this.compiledStages.length - 1, stageIndexHint))
+        : this._stageIndexAt(this.currentTime)
+    ];
 
     const stageChanged = forceStageSwap || stage.index !== this.activeStageIndex;
     this.activeStageIndex = stage.index;

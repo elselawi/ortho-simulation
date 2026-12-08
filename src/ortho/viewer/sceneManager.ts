@@ -112,6 +112,9 @@ export const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
   }
 };
 
+/** Preset ids in camera-bar order, used for keyboard cycling (C / Shift+C). */
+export const CAMERA_PRESET_ORDER = Object.keys(CAMERA_PRESETS) as CameraPresetId[];
+
 export const LIGHTING_THEMES: Record<LightingThemeId, LightingTheme> = {
   studio: {
     label: 'Clinical Studio',
@@ -453,6 +456,9 @@ export class SceneManager {
     const preset = (CAMERA_PRESETS as Record<string, CameraPreset>)[presetId];
     if (!preset) return;
 
+    // Picking a fixed framing ends any running turntable orbit
+    this.setAutoRotate(false);
+
     // Automatically isolate the target arch on Upper/Lower Occlusal clinical views (like iTero/ClinCheck!)
     if (preset.archVisibility) {
       this.dentalModel.setDisplayOptions({
@@ -505,6 +511,16 @@ export class SceneManager {
     if (mode === 'off') {
       for (const el of this.labelEls.values()) el.style.display = 'none';
     }
+  }
+
+  /** Slow cinematic turntable orbit around the current controls target. */
+  setAutoRotate(enabled: boolean) {
+    this.controls.autoRotate = Boolean(enabled);
+    this.controls.autoRotateSpeed = 0.55;
+  }
+
+  get autoRotate() {
+    return this.controls.autoRotate;
   }
 
   setOcclusalGrid(visible: boolean) {
