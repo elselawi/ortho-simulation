@@ -1,0 +1,292 @@
+/**
+ * Photorealistic Stretched Elastomeric Power Chain (C-Chain) Module.
+ *
+ * Authentic clinical orthodontic geometry:
+ *  1. Stretched rounded-rectangular elastomeric engagement collars seated snugly
+ *     around the 4 tie-wings of every bracket/anchor in the chain!
+ *  2. Continuous repeating stretched oval polyurethane chain eyelets (with true open
+ *     central oval holes and seamless inter-link webs!) spanning every interbracket gap
+ *     and hugging smoothly along the labial arch contour!
+ *  3. Physically authentic Poisson thinning & link elongation as spans stretch wider!
+ *
+ * Options:
+ *  - anchors: ordered list of tooth IDs or anchor descriptors (e.g. ['13','12','11','21','22','23'])
+ *  - color: hex or CSS color (default '#79a8c9' clinical pearl-blue / silver-clear)
+ *  - spacing: 'closed' | 'short' | 'long' (unstretched link pitch)
+ */
+
+import * as THREE from 'three';
+
+const PITCH_BY_SPACING = {
+  closed: 2.35,
+  short: 2.95,
+  long: 3.55
+};
+
+/**
+ * Append a flat-profile stretched oval elastomeric chain ring (stadium / oval torus with true open hole!)
+ * oriented in world space at `center` with local axes `(axisTangent, axisUp, axisNormal)`.
+ */
+function appendStretchedOvalLink(
+  positions,
+  indices,
+  center,
+  axisTangent,
+  axisUp,
+  axisNormal,
+  halfLen,
+  halfWidth,
+  tubeRadiusT,
+  tubeRadiusN
+) {
+  const ringSegs = 20;
+  const tubeSegs = 7;
+  const baseIdx = positions.length / 3;
+
+  const pCenter = new THREE.Vector3();
+  const rOut = new THREE.Vector3();
+
+  for (let i = 0; i <= ringSegs; i++) {
+    const theta = (i / ringSegs) * Math.PI * 2;
+    const ct = Math.cos(theta);
+    const st = Math.sin(theta);
+
+    // Super-elliptical elongated oval ring (authentic molded C-chain link silhouette!)
+    const sx = Math.sign(ct) * Math.pow(Math.abs(ct), 0.72) * halfLen;
+    const sy = Math.sign(st) * Math.pow(Math.abs(st), 0.82) * halfWidth;
+
+    pCenter
+      .copy(center)
+      .addScaledVector(axisTangent, sx)
+      .addScaledVector(axisUp, sy);
+
+    // Outward radial direction in the (tangent, up) plane of the chain ribbon
+    rOut
+      .set(0, 0, 0)
+      .addScaledVector(axisTangent, ct / Math.max(0.2, halfLen))
+      .addScaledVector(axisUp, st / Math.max(0.2, halfWidth))
+      .normalize();
+
+    for (let j = 0; j <= tubeSegs; j++) {
+      const phi = (j / tubeSegs) * Math.PI * 2;
+      const cp = Math.cos(phi);
+      const sp = Math.sin(phi);
+
+      // Flattened molded polyurethane ribbon profile (wider in plane, flatter labiolingually!)
+      const vx = pCenter.x + rOut.x * (cp * tubeRadiusT) + axisNormal.x * (sp * tubeRadiusN);
+      const vy = pCenter.y + rOut.y * (cp * tubeRadiusT) + axisNormal.y * (sp * tubeRadiusN);
+      const vz = pCenter.z + rOut.z * (cp * tubeRadiusT) + axisNormal.z * (sp * tubeRadiusN);
+      positions.push(vx, vy, vz);
+    }
+  }
+
+  const stride = tubeSegs + 1;
+  for (let i = 0; i < ringSegs; i++) {
+    for (let j = 0; j < tubeSegs; j++) {
+      const a = baseIdx + i * stride + j;
+      const b = a + 1;
+      const c = baseIdx + (i + 1) * stride + j;
+      const d = c + 1;
+      indices.push(a, c, b);
+      indices.push(b, c, d);
+    }
+  }
+}
+
+/**
+ * Append a taut rounded-square elastomeric collar hugging all 4 bracket tie-wings.
+ */
+function appendBracketCollar(positions, indices, anchor, halfW = 1.48, halfH = 1.24) {
+  const zAxis = anchor.normal.clone().normalize();
+  const yAxis = anchor.up.clone().normalize();
+  const xAxis = new THREE.Vector3().crossVectors(yAxis, zAxis).normalize();
+  const yOrtho = new THREE.Vector3().crossVectors(zAxis, xAxis).normalize();
+
+  const center = anchor.position.clone().addScaledVector(zAxis, 0.36);
+
+  const ringSegs = 24;
+  const tubeSegs = 7;
+  const baseIdx = positions.length / 3;
+  const tubeR = 0.24;
+  const tubeN = 0.19;
+
+  const pCenter = new THREE.Vector3();
+  const rOut = new THREE.Vector3();
+
+  for (let i = 0; i <= ringSegs; i++) {
+    const theta = (i / ringSegs) * Math.PI * 2;
+    const ct = Math.cos(theta);
+    const st = Math.sin(theta);
+
+    // Squircle wrapping tightly around all 4 tie-wings
+    const sx = Math.sign(ct) * Math.pow(Math.abs(ct), 0.52) * halfW;
+    const sy = Math.sign(st) * Math.pow(Math.abs(st), 0.52) * halfH;
+    // Slight labial arch over wire at left/right sides, seated snugly behind wing tips at top/bottom
+    const sz = -0.18 + 0.32 * Math.pow(Math.abs(ct), 1.8);
+
+    pCenter
+      .copy(center)
+      .addScaledVector(xAxis, sx)
+      .addScaledVector(yOrtho, sy)
+      .addScaledVector(zAxis, sz);
+
+    rOut
+      .set(0, 0, 0)
+      .addScaledVector(xAxis, ct)
+      .addScaledVector(yOrtho, st)
+      .normalize();
+
+    for (let j = 0; j <= tubeSegs; j++) {
+      const phi = (j / tubeSegs) * Math.PI * 2;
+      const cp = Math.cos(phi);
+      const sp = Math.sin(phi);
+
+      positions.push(
+        pCenter.x + rOut.x * (cp * tubeR) + zAxis.x * (sp * tubeN),
+        pCenter.y + rOut.y * (cp * tubeR) + zAxis.y * (sp * tubeN),
+        pCenter.z + rOut.z * (cp * tubeR) + zAxis.z * (sp * tubeN)
+      );
+    }
+  }
+
+  const stride = tubeSegs + 1;
+  for (let i = 0; i < ringSegs; i++) {
+    for (let j = 0; j < tubeSegs; j++) {
+      const a = baseIdx + i * stride + j;
+      const b = a + 1;
+      const c = baseIdx + (i + 1) * stride + j;
+      const d = c + 1;
+      indices.push(a, c, b);
+      indices.push(b, c, d);
+    }
+  }
+}
+
+export function createPowerChainAuxiliary(spec, context) {
+  const group = new THREE.Group();
+  group.name = `aux_powerChain_${spec.id || 'anon'}`;
+
+  const mat = context.materials.getElastomericMaterial(spec.color || 0x7ca7c9, spec.opacity ?? 0.92);
+  const anchorRefs = Array.isArray(spec.anchors) ? spec.anchors : [];
+  const nominalPitch = PITCH_BY_SPACING[spec.spacing] || PITCH_BY_SPACING.closed;
+
+  const chainMesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+  chainMesh.castShadow = true;
+  group.add(chainMesh);
+
+  function update() {
+    if (anchorRefs.length < 2) {
+      group.visible = false;
+      return;
+    }
+
+    const resolved = anchorRefs.map((r) => context.anchorResolver.resolve(r)).filter(Boolean);
+    if (resolved.length < 2) {
+      group.visible = false;
+      return;
+    }
+    group.visible = true;
+
+    const positions = [];
+    const indices = [];
+
+    // 1) Add stretched tie-wing engagement collars on every anchor in the chain
+    for (const r of resolved) {
+      const isToothBracket = Boolean(r.toothFdi);
+      appendBracketCollar(
+        positions,
+        indices,
+        r,
+        isToothBracket ? 1.48 : 0.95,
+        isToothBracket ? 1.24 : 0.95
+      );
+    }
+
+    // 2) Add repeating stretched oval C-chain links spanning every consecutive anchor pair!
+    for (let i = 0; i < resolved.length - 1; i++) {
+      const rA = resolved[i];
+      const rB = resolved[i + 1];
+
+      const pA = rA.position.clone().addScaledVector(rA.normal, 0.44);
+      const pB = rB.position.clone().addScaledVector(rB.normal, 0.44);
+      const chordDist = pA.distanceTo(pB);
+      if (chordDist < 1.6) continue;
+
+      const avgNormal = rA.normal.clone().add(rB.normal).normalize();
+      const avgUp = rA.up.clone().add(rB.up).normalize();
+
+      // Gentle labial arch following the dental archwire curvature
+      const midLift = Math.min(1.4, 0.25 + chordDist * 0.045);
+      const midCtrl = pA.clone().lerp(pB, 0.5).addScaledVector(avgNormal, midLift);
+      const spanCurve = new THREE.QuadraticBezierCurve3(pA, midCtrl, pB);
+      const totalSpan = spanCurve.getLength();
+
+      // Trim cleanly to the outer edges of both bracket engagement collars!
+      const trimA = rA.toothFdi ? 1.38 : 0.85;
+      const trimB = rB.toothFdi ? 1.38 : 0.85;
+      const activeSpan = Math.max(1.2, totalSpan - trimA - trimB);
+
+      const tStart = Math.min(0.42, trimA / totalSpan);
+      const tEnd = Math.max(0.58, 1.0 - trimB / totalSpan);
+
+      // Compute realistic number of stretched C-chain links (at least 2 across an interbracket gap,
+      // 3-5 across a diastema or extraction space!)
+      const linkCount = Math.max(2, Math.min(8, Math.round(activeSpan / nominalPitch)));
+      const actualLinkLen = activeSpan / linkCount;
+      const stretchRatio = Math.max(0.95, Math.min(2.1, actualLinkLen / nominalPitch));
+
+      // Poisson effect: stretched links get slightly narrower vertically and thinner in cross-section,
+      // revealing crisp open oval eyelets along the tension line!
+      const halfLen = actualLinkLen * 0.56; // subtle 12% overlap fuses adjacent links into continuous chain!
+      const halfWidth = Math.max(0.42, 0.72 / Math.pow(stretchRatio, 0.42));
+      const tubeT = Math.max(0.17, 0.24 / Math.pow(stretchRatio, 0.28));
+      const tubeN = Math.max(0.13, 0.18 / Math.pow(stretchRatio, 0.25));
+
+      for (let k = 0; k < linkCount; k++) {
+        const frac = (k + 0.5) / linkCount;
+        const t = tStart + frac * (tEnd - tStart);
+
+        const linkCenter = spanCurve.getPoint(t);
+        const tangent = spanCurve.getTangent(t).normalize();
+        const localNormal = rA.normal.clone().lerp(rB.normal, t).normalize();
+
+        // Orthogonalize up vector in the chain plane
+        const localUp = new THREE.Vector3().crossVectors(localNormal, tangent).normalize();
+        if (localUp.dot(avgUp) < 0) localUp.negate();
+        const orthoNormal = new THREE.Vector3().crossVectors(tangent, localUp).normalize();
+        if (orthoNormal.dot(localNormal) < 0) orthoNormal.negate();
+
+        appendStretchedOvalLink(
+          positions,
+          indices,
+          linkCenter,
+          tangent,
+          localUp,
+          orthoNormal,
+          halfLen,
+          halfWidth,
+          tubeT,
+          tubeN
+        );
+      }
+    }
+
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+
+    chainMesh.geometry.dispose();
+    chainMesh.geometry = geom;
+  }
+
+  return {
+    id: spec.id,
+    type: 'powerChain',
+    group,
+    update,
+    dispose() {
+      chainMesh.geometry.dispose();
+    }
+  };
+}

@@ -1,0 +1,71 @@
+# OrthoSim 3D — Modular Orthodontic Biomechanics Engine & AI Skill Platform
+
+A procedural, anatomically sculpted **3D orthodontic simulation studio** built in Three.js, architected specifically so **AI models can generate clinically authentic, multi-stage orthodontic biomechanics simulations** via a built-in reusable auxiliary library and agent skill.
+
+---
+
+## What's Included Out of the Box
+
+### 1. Default Baseline: Angle Class I Permanent Dentition (`src/scenarios/class-i-baseline.js`)
+- **All 32 Permanent Teeth** (`18–28` upper, `38–48` lower; FDI, Universal `#1–#32`, and Clinical `UR1–LR8` natively supported):
+  - Sculpted tooth-class morphologies: shovel-shaped incisors with lingual fossa & cingulum, pointed canines with labial ridge, two-cusp premolars with central groove, 4-cusp upper molars with oblique ridge, and 5-cusp lower first molars.
+  - **Multi-root anatomy**: single tapering roots, bifurcated upper 1st premolar (buccal/palatal) & lower molars (mesial/distal), and trifurcated upper molars (MB/DB/palatal) with natural distal apical curvature.
+- **Scalloped Gingiva & Palatal Vault**: interdental papillae, alveolar root eminences, palatal rugae, automatic edentulous ridge healing when teeth are extracted (`missing: true`), and a **0–100% Gingiva Opacity (Root X-Ray)** slider.
+- **Anatomical Lips**: sculpted upper lip (Cupid's bow) & lower lip with `Retracted` / `Natural` / `Hidden` framing modes.
+- **7-to-7 Fixed Appliances**: contoured Twin Edgewise/MBT brackets (`5-to-5`, with elastomeric O-rings & integral canine/premolar gingival hooks) + Bondable Molar Buccal Tubes (`6s & 7s`, with auxiliary gingival tubes on 1st molars & mesiogingival hooks) + dynamic continuous archwires.
+- **Zero Auxiliaries Active in Baseline**: the default scene stays pure Angle Class I with regular brackets and continuous wires.
+
+### 2. Modular Reusable Auxiliary Library (`src/ortho/auxiliaries/`)
+Ready for any simulation (and individually inspectable in 3D via the sidebar's **Auxiliaries Library → Preview** toggle):
+- **Archwires (`archwire.js`)**: Round/Rectangular NiTi, Stainless Steel, TMA; segmented wires; T-loops & teardrop closing loops; Reverse Curve of Spee.
+- **Hooks & Power Arms (`hook.js`)**: Crimpable wire hooks, extended CR power arms, Kobayashi hooks.
+- **Buttons & Eyelets (`button.js`)**: Bondable lingual/palatal/buccal buttons and surgical traction eyelets.
+- **Bite Turbos (`button.js`)**: Anterior palatal composite bite ramps & posterior occlusal bite blocks.
+- **Mini-Implants / TADs (`tad.js`)**: Threaded Grade-5 titanium mini-screws for interradicular, IZC, buccal shelf, or palatal anchorage.
+- **Elastics (`elastic.js`)**: Dynamic 2-point (Class II, Class III, crossbite, midline) and multi-point (triangle, box) stretching bands.
+- **Power Chains (`powerChain.js`)**: Continuous elastomeric O-ring chains across any anchor sequence.
+- **NiTi Closed-Coil Springs (`closingCoil.js`)**: Dynamic helical retraction springs with dual end eyelets.
+- **NiTi Open-Coil Springs (`openingCoil.js`)**: Helical space-opening springs threaded directly over the live archwire spline.
+- **TPA / Nance / Lingual Arch (`palatalArch.js`)**: Heavy `.036"` anchorage arches with midline omega loop or Nance button.
+- **TMA Cantilevers (`cantilever.js`)**: Auxiliary intrusion / canine-traction springs with activation helix.
+- **3D Force Vectors & CR Markers (`forceVector.js`)**: Toggleable biomechanical force arrows ($\vec{F}$) and Center of Resistance (CR) indicators.
+
+### 3. AI Skill Package (`.agents/skills/ortho-simulation/`)
+Auto-discovered by DSH and cross-agent tools (`.agents/skills/` standard):
+- `SKILL.md` — Concise authoring workflow & rules
+- `references/coordinate-system-and-teeth.md` — 32-tooth lookup & anatomical axis conventions
+- `references/auxiliaries-catalog.md` — Complete auxiliary & anchor API reference
+- `references/biomechanics-recipes.md` — 8 clinical orthodontic blueprints
+- `references/scenario-template.js` — Copy-ready declarative scenario template
+
+---
+
+## Quick Start
+
+```bash
+pnpm install
+pnpm run dev
+```
+
+Open `http://localhost:5173`.
+
+### Validate All Scenarios (CLI)
+```bash
+pnpm run validate:scenarios
+```
+
+### URL Deep-Linking
+Load any scenario, stage, camera angle, or visual state directly:
+```
+http://localhost:5173/?scenario=class-i-baseline&view=threeQuarterRight&gingiva=45
+http://localhost:5173/?scenario=<your-scenario-id>&stage=2&autoplay=1
+```
+
+---
+
+## Example Prompts to Give Other AI Models Using This Workspace
+
+- *"Use the ortho-simulation skill to simulate an Angle Class II Division 1 case with a 2.6 mm maxillary central diastema, treated with NiTi alignment, an anterior power chain, and bilateral Class II elastics."*
+- *"Use the ortho-simulation skill to simulate upper first premolar (14, 24) extraction retraction using interradicular TADs, crimpable power arms, and NiTi closing coils with force vectors."*
+- *"Use the ortho-simulation skill to simulate a palatally blocked-out upper right lateral incisor (12) opened with a NiTi open-coil spring between 11 and 13, then aligned into the arch."*
+- *"Use the ortho-simulation skill to simulate an impacted palatal upper canine (13) erupted with a surgical eyelet and TMA cantilever from the upper first molar auxiliary tube."*

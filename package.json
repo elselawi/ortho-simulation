@@ -1,0 +1,19 @@
+{
+  "name": "ortho-simulation",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Modular 3D Orthodontic Biomechanics Simulation Engine & AI Skill Platform in Three.js",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "validate:scenarios": "node scripts/validate-scenarios.mjs"
+  },
+  "dependencies": {
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
+}

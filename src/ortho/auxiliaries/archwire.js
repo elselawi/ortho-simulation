@@ -1,0 +1,376 @@
+/**
+ * Dynamic Parametric Orthodontic Archwire Module.
+ *
+ * Threads smoothly through live world-space bracket slots of all active teeth
+ * in an arch (or a custom subset for segmented mechanics).
+ *
+ * Supports:
+ *  - Alloys: 'ss' (Stainless Steel), 'niti' (Nickel-Titanium), 'tma' (Beta-Titanium)
+ *  - Cross-sections: 'round' or 'rectangular' (true swept Frenet-stabilized rectangular profile!)
+ *  - Clinical gauges: '0.014"', '0.016"', '0.016x0.022"', '0.017x0.025"', '0.019x0.025"', etc.
+ *  - Closing loops: 't-loop' or 'teardrop' between specified teeth
+ *  - Reverse Curve of Spee (visual vertical deflection)
+ *  - Live spline queries (`sampleBetween`, `sampleSubCurve`) for crimpable hooks & open coils!
+ */
+
+import * as THREE from 'three';
+import { UPPER_BRACKETED_ORDER, LOWER_BRACKETED_ORDER } from '../constants/dentalData.js';
+import { resolveToothId } from '../core/toothIds.js';
+
+/**
+ * Parse wire gauge string like '0.019x0.025"' or '0.014"' into visual millimeter dimensions.
+ * Scaled slightly (~1.35x) so fine .014" wires remain crisply visible in 3D view while
+ * maintaining accurate relative thickness differences between round NiTi and heavy SS!
+ */
+export function parseWireDimensions(sizeStr = '0.019x0.025"', profile = 'rectangular') {
+  const clean = String(sizeStr).replace(/["'\s]/g, '').toLowerCase();
+  const scale = 25.4 * 1.32; // inches -> mm * visual clarity factor
+  const rectMatch = clean.match(/^(\d*\.?\d+)x(\d*\.?\d+)$/);
+  if (rectMatch) {
+    return {
+      profile: 'rectangular',
+      height: Math.max(0.28, parseFloat(rectMatch[1]) * scale),
+      depth: Math.max(0.32, parseFloat(rectMatch[2]) * scale)
+    };
+  }
+  const num = parseFloat(clean);
+  if (!Number.isNaN(num) && num > 0) {
+    const d = Math.max(0.28, num * scale);
+    return {
+      profile: profile || 'round',
+      height: d,
+      depth: profile === 'rectangular' ? d * 1.25 : d
+    };
+  }
+  return { profile: 'rectangular', height: 0.52, depth: 0.68 };
+}
+
+/**
+ * Sweep a clean round or beveled-rectangular cross-section along a 3D curve
+ * using parallel transport / arch-up stabilized frames (zero Frenet twists!).
+ */
+function buildSweptWireGeometry(points, dims, archUpVec) {
+  if (points.length < 2) return new THREE.BufferGeometry();
+
+  const isRect = dims.profile === 'rectangular';
+  const hh = dims.height * 0.5;
+  const hd = dims.depth * 0.5;
+
+  // Cross-section ring coordinates in (normal = buccal, binormal = occlusal/up)
+  const ring = [];
+  if (isRect) {
+    // Chamfered 8-vertex rectangle for crisp specular metallic edges
+    const ch = Math.min(hh, hd) * 0.25;
+    ring.push(
+      [hd - ch, hh],
+      [hd, hh - ch],
+      [hd, -hh + ch],
+      [hd - ch, -hh],
+      [-hd + ch, -hh],
+      [-hd, -hh + ch],
+      [-hd, hh - ch],
+      [-hd + ch, hh]
+    );
+  } else {
+    const segs = 10;
+    const r = hh;
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      ring.push([Math.cos(a) * r, Math.sin(a) * r]);
+    }
+  }
+
+  const ringCount = ring.length;
+  const positions = [];
+  const indices = [];
+
+  const tangent = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const binormal = new THREE.Vector3();
+
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    if (i === 0) {
+      tangent.subVectors(points[1], points[0]).normalize();
+    } else if (i === points.length - 1) {
+      tangent.subVectors(points[i], points[i - 1]).normalize();
+    } else {
+      tangent.subVectors(points[i + 1], points[i - 1]).normalize();
+    }
+
+    // Stabilized frame using archUpVec (world +Y or -Y) so rectangular wire stays flat in slots!
+    normal.crossVectors(tangent, archUpVec);
+    if (normal.lengthSq() < 1e-5) {
+      normal.set(0, 0, 1);
+    } else {
+      normal.normalize();
+    }
+    binormal.crossVectors(normal, tangent).normalize();
+
+    for (let j = 0; j < ringCount; j++) {
+      const [rx, ry] = ring[j];
+      const vx = p.x + normal.x * rx + binormal.x * ry;
+      const vy = p.y + normal.y * rx + binormal.y * ry;
+      const vz = p.z + normal.z * rx + binormal.z * ry;
+      positions.push(vx, vy, vz);
+    }
+  }
+
+  for (let i = 0; i < points.length - 1; i++) {
+    for (let j = 0; j < ringCount; j++) {
+      const jNext = (j + 1) % ringCount;
+      const a = i * ringCount + j;
+      const b = i * ringCount + jNext;
+      const c = (i + 1) * ringCount + j;
+      const d = (i + 1) * ringCount + jNext;
+      indices.push(a, c, b);
+      indices.push(b, c, d);
+    }
+  }
+
+  // End caps
+  const startCenterIdx = positions.length / 3;
+  positions.push(points[0].x, points[0].y, points[0].z);
+  for (let j = 0; j < ringCount; j++) {
+    indices.push(startCenterIdx, j, (j + 1) % ringCount);
+  }
+
+  const endCenterIdx = positions.length / 3;
+  const lastBase = (points.length - 1) * ringCount;
+  const pEnd = points[points.length - 1];
+  positions.push(pEnd.x, pEnd.y, pEnd.z);
+  for (let j = 0; j < ringCount; j++) {
+    indices.push(endCenterIdx, lastBase + ((j + 1) % ringCount), lastBase + j);
+  }
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geom.setIndex(indices);
+  geom.computeVertexNormals();
+  return geom;
+}
+
+/**
+ * Insert gingival T-loop or teardrop closing loop control points between slot A and slot B.
+ */
+function buildLoopPoints(pA, pB, arch, loopSpec) {
+  const mid = pA.clone().add(pB).multiplyScalar(0.5);
+  const dir = pB.clone().sub(pA);
+  const span = dir.length();
+  dir.normalize();
+
+  // Gingival direction: +Y for upper, -Y for lower
+  const gingDir = new THREE.Vector3(0, arch === 'upper' ? 1 : -1, 0);
+  // Subtle outward buccal offset so loop clears gingival mucosa cleanly
+  const outward = new THREE.Vector3(mid.x, 0, mid.z).normalize();
+  const h = loopSpec.height || 6.2;
+  const w = Math.min(span * 0.34, loopSpec.width || 2.8);
+
+  if (loopSpec.style === 'teardrop' || loopSpec.style === 'bull') {
+    return [
+      mid.clone().addScaledVector(dir, -w * 0.45),
+      mid.clone().addScaledVector(dir, -w * 0.6).addScaledVector(gingDir, h * 0.65).addScaledVector(outward, 0.7),
+      mid.clone().addScaledVector(gingDir, h).addScaledVector(outward, 0.9),
+      mid.clone().addScaledVector(dir, w * 0.6).addScaledVector(gingDir, h * 0.65).addScaledVector(outward, 0.7),
+      mid.clone().addScaledVector(dir, w * 0.45)
+    ];
+  }
+
+  // Classic Burstone T-loop
+  return [
+    mid.clone().addScaledVector(dir, -0.55),
+    mid.clone().addScaledVector(dir, -0.55).addScaledVector(gingDir, h * 0.78).addScaledVector(outward, 0.8),
+    mid.clone().addScaledVector(dir, -w * 1.15).addScaledVector(gingDir, h * 0.85).addScaledVector(outward, 0.9),
+    mid.clone().addScaledVector(dir, -w * 1.0).addScaledVector(gingDir, h).addScaledVector(outward, 0.9),
+    mid.clone().addScaledVector(dir, w * 1.0).addScaledVector(gingDir, h).addScaledVector(outward, 0.9),
+    mid.clone().addScaledVector(dir, w * 1.15).addScaledVector(gingDir, h * 0.85).addScaledVector(outward, 0.9),
+    mid.clone().addScaledVector(dir, 0.55).addScaledVector(gingDir, h * 0.78).addScaledVector(outward, 0.8),
+    mid.clone().addScaledVector(dir, 0.55)
+  ];
+}
+
+export class DynamicArchwire {
+  constructor(spec, context) {
+    this.spec = {
+      arch: 'upper',
+      alloy: 'ss',
+      size: '0.019x0.025"',
+      profile: undefined,
+      visible: true,
+      teeth: null,
+      loops: [],
+      reverseCurveOfSpee: 0,
+      distalOverhang: 1.4,
+      ...spec
+    };
+    this.context = context;
+    this.group = new THREE.Group();
+    this.group.name = `archwire_${this.spec.arch}_${this.spec.id || 'main'}`;
+
+    const mat = context.materials.getWireMaterial(this.spec.alloy);
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+    this.mesh.castShadow = true;
+    this.group.add(this.mesh);
+
+    this.slotMap = new Map(); // fdi -> { pos, curveT, index }
+    this.curve = null;
+    this.sampledPoints = [];
+  }
+
+  update() {
+    if (this.spec.visible === false) {
+      this.group.visible = false;
+      return;
+    }
+    this.group.visible = true;
+
+    const { dentalModel, anchorResolver } = this.context;
+    const arch = this.spec.arch;
+    const defaultOrder = arch === 'upper' ? UPPER_BRACKETED_ORDER : LOWER_BRACKETED_ORDER;
+    const requestedOrder = Array.isArray(this.spec.teeth)
+      ? this.spec.teeth.map(resolveToothId).filter(Boolean)
+      : defaultOrder;
+
+    // Collect live slot positions for every active bracketed tooth in arch order
+    const slotNodes = [];
+    for (const fdi of requestedOrder) {
+      const entry = dentalModel.teeth.get(fdi);
+      if (!entry || entry.missing || !entry.hasBracket || !entry.group.visible) continue;
+      const anchor = anchorResolver.resolveToothSite(fdi, 'slot');
+      if (anchor) {
+        slotNodes.push({ fdi, pos: anchor.position.clone(), normal: anchor.normal.clone(), up: anchor.up.clone() });
+      }
+    }
+
+    if (slotNodes.length < 2) {
+      this.mesh.visible = false;
+      this.curve = null;
+      return;
+    }
+    this.mesh.visible = true;
+
+    // Build control points including smooth distal overhang tails past terminal molar tubes
+    const controlPts = [];
+    const firstDir = slotNodes[0].pos.clone().sub(slotNodes[1].pos).normalize();
+    const lastDir = slotNodes[slotNodes.length - 1].pos
+      .clone()
+      .sub(slotNodes[slotNodes.length - 2].pos)
+      .normalize();
+
+    const overhang = this.spec.distalOverhang ?? 1.4;
+    controlPts.push(slotNodes[0].pos.clone().addScaledVector(firstDir, overhang));
+
+    const loopDefs = Array.isArray(this.spec.loops) ? this.spec.loops : [];
+
+    this.slotMap.clear();
+    for (let i = 0; i < slotNodes.length; i++) {
+      const node = slotNodes[i];
+      const pt = node.pos.clone();
+
+      // Subtle Reverse Curve of Spee offset if requested
+      if (this.spec.reverseCurveOfSpee) {
+        const normPos = i / Math.max(1, slotNodes.length - 1);
+        const wave = Math.sin(normPos * Math.PI);
+        const sign = arch === 'upper' ? 1 : -1;
+        pt.y += sign * wave * this.spec.reverseCurveOfSpee * 0.4;
+      }
+
+      controlPts.push(pt);
+      this.slotMap.set(node.fdi, { pos: pt, controlIndex: controlPts.length - 1, node });
+
+      // Check if a closing loop sits between slotNodes[i] and slotNodes[i+1]
+      if (i < slotNodes.length - 1) {
+        const nextNode = slotNodes[i + 1];
+        const matchingLoop = loopDefs.find((lp) => {
+          if (!Array.isArray(lp.between) || lp.between.length !== 2) return false;
+          const a = resolveToothId(lp.between[0]);
+          const b = resolveToothId(lp.between[1]);
+          return (a === node.fdi && b === nextNode.fdi) || (a === nextNode.fdi && b === node.fdi);
+        });
+        if (matchingLoop) {
+          const loopPts = buildLoopPoints(pt, nextNode.pos, arch, matchingLoop);
+          controlPts.push(...loopPts);
+        }
+      }
+    }
+
+    controlPts.push(slotNodes[slotNodes.length - 1].pos.clone().addScaledVector(lastDir, overhang));
+
+    // Smooth centripetal Catmull-Rom spline (prevents overshoots at crowded teeth or closing loops!)
+    this.curve = new THREE.CatmullRomCurve3(controlPts, false, 'centripetal', 0.5);
+    const totalSamples = Math.max(96, controlPts.length * 14);
+    this.sampledPoints = this.curve.getPoints(totalSamples);
+
+    const dims = parseWireDimensions(this.spec.size, this.spec.profile);
+    const archUp = new THREE.Vector3(0, arch === 'upper' ? -1 : 1, 0);
+    const newGeom = buildSweptWireGeometry(this.sampledPoints, dims, archUp);
+
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = newGeom;
+    this.mesh.material = this.context.materials.getWireMaterial(this.spec.alloy);
+  }
+
+  /**
+   * Sample an exact point, tangent, buccal normal, and up vector along the archwire
+   * between two teeth (for crimpable hooks, sliding jigs, or open coils!).
+   */
+  sampleBetween(fdiA, fdiB, t = 0.5) {
+    const a = this.slotMap.get(fdiA);
+    const b = this.slotMap.get(fdiB);
+    if (!a || !b || !this.curve) return null;
+
+    const subPts = this.getSubPointsBetween(fdiA, fdiB, 20);
+    if (!subPts || subPts.length < 2) return null;
+
+    const subCurve = new THREE.CatmullRomCurve3(subPts, false, 'centripetal');
+    const clampedT = Math.max(0.02, Math.min(0.98, t));
+    const position = subCurve.getPoint(clampedT);
+    const tangent = subCurve.getTangent(clampedT).normalize();
+    const normal = a.node.normal.clone().lerp(b.node.normal, clampedT).normalize();
+    const up = a.node.up.clone().lerp(b.node.up, clampedT).normalize();
+
+    return { position, tangent, normal, up };
+  }
+
+  /**
+   * Extract ordered 3D points strictly along the archwire segment between two teeth.
+   */
+  getSubPointsBetween(fdiA, fdiB, segments = 24) {
+    const a = this.slotMap.get(fdiA);
+    const b = this.slotMap.get(fdiB);
+    if (!a || !b || !this.sampledPoints.length) return null;
+
+    // Find closest sampled indices to slot A and slot B
+    let idxA = 0;
+    let bestA = Infinity;
+    let idxB = 0;
+    let bestB = Infinity;
+    for (let i = 0; i < this.sampledPoints.length; i++) {
+      const dA = this.sampledPoints[i].distanceToSquared(a.pos);
+      if (dA < bestA) {
+        bestA = dA;
+        idxA = i;
+      }
+      const dB = this.sampledPoints[i].distanceToSquared(b.pos);
+      if (dB < bestB) {
+        bestB = dB;
+        idxB = i;
+      }
+    }
+
+    const lo = Math.min(idxA, idxB);
+    const hi = Math.max(idxA, idxB);
+    if (hi - lo < 2) {
+      return [a.pos.clone(), b.pos.clone()];
+    }
+
+    const slice = this.sampledPoints.slice(lo, hi + 1);
+    if (idxA > idxB) slice.reverse();
+    const subCurve = new THREE.CatmullRomCurve3(slice, false, 'centripetal');
+    return subCurve.getPoints(segments);
+  }
+
+  dispose() {
+    this.mesh.geometry.dispose();
+  }
+}

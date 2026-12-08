@@ -1,0 +1,635 @@
+/**
+ * Complete 32-Tooth Modular Dental Arch Assembly.
+ *
+ * Manages:
+ *  - All 32 permanent teeth (crowns + multi-roots + 7-to-7 twin brackets/molar tubes)
+ *  - Upper & Lower scalloped gingiva + palatal vault/rugae (rebuilds cleanly on extraction/state shifts)
+ *  - Sculpted upper & lower anatomical lips ('retracted' | 'natural' | 'hidden')
+ *  - Anatomical mandibular condylar hinge rotation (jaw opening) + vertical arch separation
+ *  - Live dynamic archwires (upper, lower, optional segmented overlays)
+ *  - Modular auxiliaries lifecycle & per-frame biomechanical updates
+ */
+
+import * as THREE from 'three';
+import { ALL_TEETH } from '../constants/dentalData.js';
+import { createMaterials } from '../constants/materials.js';
+import { buildBaselineFrames, computeToothWorldTransform } from './archMath.js';
+import { createCrownGeometry, createRootGeometry, getToothSurfacePoint } from '../geometry/toothGeometry.js';
+import {
+  createTwinBracket,
+  createMolarTube,
+  resolveBracketVRatio
+} from '../geometry/bracketGeometry.js';
+import { createGingivaGroup } from '../geometry/gingivaGeometry.js';
+import { createLipsGroup } from '../geometry/lipsGeometry.js';
+import { AnchorResolver } from './anchorResolver.js';
+import {
+  DynamicArchwire,
+  createAuxiliary,
+  auxiliaryUpdatePriority
+} from '../auxiliaries/index.js';
+
+export class DentalModel {
+  constructor() {
+    this.root = new THREE.Group();
+    this.root.name = 'ortho_dental_model';
+
+    this.materials = createMaterials();
+    this.baselineFrames = buildBaselineFrames();
+
+    // Arch hierarchy:
+    //  root
+    //   ├── upperArchGroup (maxilla teeth + gingiva)
+    //   ├── lowerHingePivot (TMJ condylar hinge at (0, 12, -52))
+    //   │    └── lowerArchGroup (mandible teeth + gingiva, offset back from hinge)
+    //   ├── lipsRoot
+    //   ├── wiresRoot (world-space dynamic archwires)
+    //   └── auxiliariesRoot (world-space dynamic auxiliaries)
+    this.upperArchGroup = new THREE.Group();
+    this.upperArchGroup.name = 'upper_arch';
+    this.root.add(this.upperArchGroup);
+
+    this.hingeOffset = new THREE.Vector3(0, 14.0, -52.0);
+    this.lowerHingePivot = new THREE.Group();
+    this.lowerHingePivot.name = 'mandible_tmj_hinge';
+    this.lowerHingePivot.position.copy(this.hingeOffset);
+    this.root.add(this.lowerHingePivot);
+
+    this.lowerArchGroup = new THREE.Group();
+    this.lowerArchGroup.name = 'lower_arch';
+    this.lowerArchGroup.position.copy(this.hingeOffset).negate();
+    this.lowerHingePivot.add(this.lowerArchGroup);
+
+    this.lipsRoot = new THREE.Group();
+    this.lipsRoot.name = 'lips_root';
+    this.root.add(this.lipsRoot);
+
+    this.wiresRoot = new THREE.Group();
+    this.wiresRoot.name = 'wires_root';
+    this.root.add(this.wiresRoot);
+
+    this.auxiliariesRoot = new THREE.Group();
+    this.auxiliariesRoot.name = 'auxiliaries_root';
+    this.root.add(this.auxiliariesRoot);
+
+    // State & display toggles
+    this.teeth = new Map(); // fdi -> entry
+    this.wires = { upper: null, lower: null, extra: [] };
+    this.auxiliaries = [];
+    this.selectedToothFdi = null;
+
+    this.state = {
+      showUpper: true,
+      showLower: true,
+      showGingiva: true,
+      gingivaOpacity: 1.0,
+      showRoots: true,
+      showWisdom: true,
+      showBrackets: true,
+      showWires: true,
+      showForceVectors: true,
+      bracketSlotSize: '0.022', // '0.018' | '0.022'
+      bracketPlacement: 'mid',  // 'apical' | 'mid' | 'coronal'
+      lipsMode: 'retracted',    // 'retracted' | 'natural' | 'hidden'
+      faceOpacity: 1.0,
+      jawOpeningDeg: 0,
+      archSeparation: 0,
+      archShifts: {
+        upper: { sagittal: 0, vertical: 0, transverse: 0 },
+        lower: { sagittal: 0, vertical: 0, transverse: 0 }
+      }
+    };
+
+    this.anchorResolver = new AnchorResolver(this);
+    this.gingivaGroups = { upper: null, lower: null };
+    this.lipsGroup = null;
+
+    this._buildAllTeeth();
+    this.rebuildGingiva();
+    this.setLipsMode(this.state.lipsMode);
+
+    // Default regular continuous archwires (7-to-7, upper & lower)
+    this.setWires({
+      upper: { alloy: 'ss', size: '0.019x0.025"', profile: 'rectangular', visible: true },
+      lower: { alloy: 'ss', size: '0.019x0.025"', profile: 'rectangular', visible: true }
+    });
+
+    this.updateAll();
+  }
+
+  _buildAllTeeth() {
+    for (const spec of ALL_TEETH) {
+      const baseline = this.baselineFrames[spec.fdi];
+      const toothGroup = new THREE.Group();
+      toothGroup.name = `tooth_${spec.fdi}_${spec.clinical}`;
+
+      // 1) Crown mesh
+      const crownGeom = createCrownGeometry(spec, baseline.mesialSign);
+      const crownMesh = new THREE.Mesh(crownGeom, this.materials.enamel);
+      crownMesh.castShadow = true;
+      crownMesh.receiveShadow = true;
+      crownMesh.userData.toothFdi = spec.fdi;
+      toothGroup.add(crownMesh);
+
+      // 2) Root mesh
+      const rootGeom = createRootGeometry(spec, baseline.mesialSign);
+      const rootMesh = new THREE.Mesh(rootGeom, this.materials.root);
+      rootMesh.castShadow = true;
+      rootMesh.receiveShadow = true;
+      rootMesh.userData.toothFdi = spec.fdi;
+      toothGroup.add(rootMesh);
+
+      // 3) Orthodontic Bracket (5-to-5 twin bracket) or Molar Buccal Tube (6s & 7s)
+      const entry = {
+        fdi: spec.fdi,
+        spec,
+        baseline,
+        group: toothGroup,
+        crownMesh,
+        rootMesh,
+        bracketGroup: null,
+        bracketAnchors: null,
+        ligatureMesh: null,
+        bracketSlotSize: this.state.bracketSlotSize,
+        bracketPlacement: 'mid',
+        bracketHookOpt: undefined,
+        hasBracket: spec.bracketed,
+        missing: false,
+        currentDelta: {},
+        currentCejPos: baseline.cejPos.clone(),
+        getWorldPoint(localVec) {
+          toothGroup.updateWorldMatrix(true, false);
+          return localVec.clone().applyMatrix4(toothGroup.matrixWorld);
+        },
+        getWorldDirection(localDir) {
+          toothGroup.updateWorldMatrix(true, false);
+          return localDir.clone().transformDirection(toothGroup.matrixWorld).normalize();
+        }
+      };
+
+      if (spec.bracketed) {
+        this._mountBracket(entry, {
+          slotSize: this.state.bracketSlotSize,
+          placement: this.state.bracketPlacement
+        });
+      }
+
+      const parentArch = spec.arch === 'upper' ? this.upperArchGroup : this.lowerArchGroup;
+      parentArch.add(toothGroup);
+
+      this.teeth.set(spec.fdi, entry);
+      this.applyToothPose(spec.fdi, {});
+    }
+  }
+
+  /**
+   * Build/rebuild and seat a bracket or molar tube flush on the tooth's curved labial enamel
+   * at the requested vertical placement ('apical' | 'mid' | 'coronal' | numeric vRatio)
+   * and slot size ('0.018' | '0.022').
+   */
+  _mountBracket(entry, opts = {}) {
+    const { spec, baseline, group } = entry;
+    if (!spec.bracketed) return;
+
+    const slotSize = String(opts.slotSize || entry.bracketSlotSize || this.state.bracketSlotSize).replace(/["'\s]/g, '');
+    const placement = opts.placement !== undefined ? opts.placement : entry.bracketPlacement || this.state.bracketPlacement;
+    const hookOpt = opts.hook !== undefined ? opts.hook : entry.bracketHookOpt;
+    const ligColor = opts.ligatureColor;
+
+    const needsRebuild =
+      !entry.bracketGroup ||
+      entry.bracketSlotSize !== slotSize ||
+      entry.bracketHookOpt !== hookOpt;
+
+    if (needsRebuild) {
+      if (entry.bracketGroup) {
+        group.remove(entry.bracketGroup);
+        entry.bracketGroup.traverse((obj) => {
+          if (obj.isMesh && obj.geometry) obj.geometry.dispose();
+        });
+      }
+      const bObj =
+        spec.bracketType === 'molar_tube'
+          ? createMolarTube(spec, baseline.mesialSign, this.materials, { slotSize, hook: hookOpt })
+          : createTwinBracket(spec, baseline.mesialSign, this.materials, {
+              slotSize,
+              hook: hookOpt,
+              ligatureColor: ligColor
+            });
+      entry.bracketGroup = bObj.group;
+      entry.bracketAnchors = bObj.anchors;
+      entry.ligatureMesh = bObj.ligatureMesh;
+      entry.bracketSlotSize = slotSize;
+      entry.bracketHookOpt = hookOpt;
+      group.add(entry.bracketGroup);
+    } else if (ligColor && entry.ligatureMesh) {
+      entry.ligatureMesh.material = this.materials.getElastomericMaterial(ligColor);
+    }
+
+    // Seat bracket flush onto enamel surface at exact vertical placement ratio!
+    const vRatio = resolveBracketVRatio(spec, placement);
+    entry.bracketPlacement = placement;
+
+    const surf = getToothSurfacePoint(spec, 'buccal', vRatio, baseline.mesialSign);
+    entry.bracketGroup.position.copy(surf.position);
+
+    const zAxis = surf.normal.clone().normalize();
+    const yAxis = new THREE.Vector3(0, 1, 0);
+    const xAxis = new THREE.Vector3().crossVectors(yAxis, zAxis).normalize();
+    const yOrtho = new THREE.Vector3().crossVectors(zAxis, xAxis).normalize();
+    const bMat = new THREE.Matrix4().makeBasis(xAxis, yOrtho, zAxis);
+    entry.bracketGroup.quaternion.setFromRotationMatrix(bMat);
+    entry.bracketGroup.visible = entry.hasBracket && this.state.showBrackets;
+  }
+
+  /**
+   * Configure global or arch-wide bracket slot size ('0.018' | '0.022') and vertical placement ('apical' | 'mid' | 'coronal').
+   */
+  setBracketConfig(config = {}) {
+    if (config.slotSize) {
+      this.state.bracketSlotSize = String(config.slotSize).replace(/["'\s]/g, '');
+    }
+    if (config.placement !== undefined) {
+      this.state.bracketPlacement = config.placement;
+    }
+
+    for (const entry of this.teeth.values()) {
+      if (!entry.spec.bracketed) continue;
+      const archPlacement =
+        entry.spec.arch === 'upper'
+          ? config.upperPlacement ?? config.placement ?? this.state.bracketPlacement
+          : config.lowerPlacement ?? config.placement ?? this.state.bracketPlacement;
+
+      this._mountBracket(entry, {
+        slotSize: this.state.bracketSlotSize,
+        placement: archPlacement,
+        ligatureColor: config.ligatureColor
+      });
+    }
+    this.updateAll();
+  }
+
+  getArchGroup(arch) {
+    return arch === 'upper' ? this.upperArchGroup : this.lowerArchGroup;
+  }
+
+  getActiveWire(arch) {
+    return arch === 'upper' ? this.wires.upper : this.wires.lower;
+  }
+
+  /**
+   * Apply anatomical movement/orientation delta & bracket/missing overrides to a single tooth.
+   */
+  applyToothPose(fdi, delta = {}, options = {}) {
+    const entry = this.teeth.get(fdi);
+    if (!entry) return;
+
+    entry.currentDelta = delta;
+
+    if (options.missing !== undefined) {
+      entry.missing = Boolean(options.missing);
+    }
+
+    if (options.bracket !== undefined) {
+      if (options.bracket === false) {
+        entry.hasBracket = false;
+      } else if (options.bracket === true) {
+        entry.hasBracket = Boolean(entry.bracketGroup);
+      } else if (typeof options.bracket === 'object') {
+        entry.hasBracket = options.bracket.visible !== false && Boolean(entry.bracketGroup);
+        if (
+          options.bracket.placement !== undefined ||
+          options.bracket.slotSize !== undefined ||
+          options.bracket.hook !== undefined ||
+          options.bracket.ligatureColor !== undefined
+        ) {
+          this._mountBracket(entry, options.bracket);
+        }
+      }
+    }
+
+    const isWisdomHidden = entry.spec.position === 8 && !this.state.showWisdom;
+    entry.group.visible = !entry.missing && !isWisdomHidden;
+    entry.rootMesh.visible = this.state.showRoots;
+    if (entry.bracketGroup) {
+      entry.bracketGroup.visible = entry.hasBracket && this.state.showBrackets;
+    }
+
+    const { position, quaternion } = computeToothWorldTransform(entry.spec, entry.baseline, delta);
+    entry.group.position.copy(position);
+    entry.group.quaternion.copy(quaternion);
+    entry.currentCejPos.copy(position);
+  }
+
+  /**
+   * Reset all 32 teeth back to ideal Angle Class I positions & default 7-to-7 brackets.
+   */
+  resetTeethToBaseline() {
+    this.state.bracketSlotSize = '0.022';
+    this.state.bracketPlacement = 'mid';
+    for (const [fdi, entry] of this.teeth.entries()) {
+      entry.missing = false;
+      entry.hasBracket = entry.spec.bracketed;
+      entry.bracketHookOpt = undefined;
+      if (entry.spec.bracketed) {
+        this._mountBracket(entry, { slotSize: '0.022', placement: 'mid' });
+      }
+      if (entry.ligatureMesh) {
+        entry.ligatureMesh.material = this.materials.ligatureDefault;
+      }
+      this.applyToothPose(fdi, {});
+    }
+    this.setArchShifts({
+      upper: { sagittal: 0, vertical: 0, transverse: 0 },
+      lower: { sagittal: 0, vertical: 0, transverse: 0 }
+    });
+  }
+
+  /**
+   * Apply arch-level sagittal/vertical/transverse jaw relationship shifts
+   * (e.g., `lower: { sagittal: -3.5 }` for full-cusp Class II!).
+   */
+  setArchShifts(shifts = {}) {
+    this.state.archShifts = {
+      upper: { sagittal: 0, vertical: 0, transverse: 0, ...(shifts.upper || {}) },
+      lower: { sagittal: 0, vertical: 0, transverse: 0, ...(shifts.lower || {}) }
+    };
+    this._applyArchTransforms();
+  }
+
+  setJawOpening(degrees) {
+    this.state.jawOpeningDeg = Math.max(0, Math.min(40, degrees));
+    this._applyArchTransforms();
+  }
+
+  setArchSeparation(mm) {
+    this.state.archSeparation = Math.max(0, Math.min(20, mm));
+    this._applyArchTransforms();
+  }
+
+  _applyArchTransforms() {
+    const sep = this.state.archSeparation * 0.5;
+    const uShift = this.state.archShifts.upper;
+    const lShift = this.state.archShifts.lower;
+
+    this.upperArchGroup.visible = this.state.showUpper;
+    this.upperArchGroup.position.set(
+      uShift.transverse || 0,
+      sep + (uShift.vertical || 0),
+      uShift.sagittal || 0
+    );
+
+    this.lowerHingePivot.visible = this.state.showLower;
+    // Rotate mandible downward around condylar hinge (+X rotation opens mouth downward/posteriorly!)
+    this.lowerHingePivot.rotation.x = (this.state.jawOpeningDeg * Math.PI) / 180;
+
+    this.lowerArchGroup.position.set(
+      -this.hingeOffset.x + (lShift.transverse || 0),
+      -this.hingeOffset.y - sep + (lShift.vertical || 0),
+      -this.hingeOffset.z + (lShift.sagittal || 0)
+    );
+  }
+
+  /**
+   * Rebuild upper & lower scalloped gingiva meshes matching live tooth positions & extractions.
+   */
+  rebuildGingiva() {
+    for (const arch of ['upper', 'lower']) {
+      const parent = arch === 'upper' ? this.upperArchGroup : this.lowerArchGroup;
+      if (this.gingivaGroups[arch]) {
+        parent.remove(this.gingivaGroups[arch]);
+        this.gingivaGroups[arch].traverse((obj) => {
+          if (obj.isMesh && obj.geometry) obj.geometry.dispose();
+        });
+      }
+      const g = createGingivaGroup(arch, this.teeth, this.materials.gingiva, {
+        includeWisdom: this.state.showWisdom
+      });
+      g.visible = this.state.showGingiva;
+      parent.add(g);
+      this.gingivaGroups[arch] = g;
+    }
+    this.setGingivaOpacity(this.state.gingivaOpacity);
+  }
+
+  setGingivaOpacity(opacity) {
+    const op = Math.max(0, Math.min(1, opacity));
+    this.state.gingivaOpacity = op;
+    const mat = this.materials.gingiva;
+    mat.opacity = op;
+    mat.transparent = op < 0.99;
+    mat.depthWrite = op >= 0.85;
+    mat.needsUpdate = true;
+
+    const show = this.state.showGingiva && op > 0.01;
+    if (this.gingivaGroups.upper) this.gingivaGroups.upper.visible = show;
+    if (this.gingivaGroups.lower) this.gingivaGroups.lower.visible = show;
+  }
+
+  setLipsMode(mode) {
+    this.state.lipsMode = mode;
+    if (this.lipsGroup) {
+      this.lipsRoot.remove(this.lipsGroup);
+      this.lipsGroup.traverse((obj) => {
+        if (obj.isMesh && obj.geometry) obj.geometry.dispose();
+      });
+    }
+    this.lipsGroup = createLipsGroup(mode, this.materials.lips);
+    this.lipsRoot.add(this.lipsGroup);
+    this.setFaceOpacity(this.state.faceOpacity);
+  }
+
+  setFaceOpacity(opacity) {
+    const op = Math.max(0, Math.min(1, opacity));
+    this.state.faceOpacity = op;
+    const mat = this.materials.lips;
+    mat.opacity = op;
+    mat.transparent = op < 0.99;
+    mat.depthWrite = op >= 0.88;
+    mat.needsUpdate = true;
+    if (this.lipsGroup) {
+      this.lipsGroup.visible = this.state.lipsMode !== 'hidden' && op > 0.01;
+    }
+  }
+
+  /**
+   * Configure active archwires (upper, lower, plus optional extra segmented/overlay wires).
+   */
+  setWires(wireConfig = {}) {
+    // Dispose existing wires
+    for (const w of [this.wires.upper, this.wires.lower, ...this.wires.extra]) {
+      if (w) {
+        this.wiresRoot.remove(w.group);
+        w.dispose();
+      }
+    }
+    this.wires = { upper: null, lower: null, extra: [] };
+
+    const ctx = this._getAuxContext();
+
+    if (wireConfig.upper !== false) {
+      const upperSpec = {
+        arch: 'upper',
+        alloy: 'ss',
+        size: '0.019x0.025"',
+        visible: true,
+        ...(typeof wireConfig.upper === 'object' ? wireConfig.upper : {})
+      };
+      this.wires.upper = new DynamicArchwire(upperSpec, ctx);
+      this.wiresRoot.add(this.wires.upper.group);
+    }
+
+    if (wireConfig.lower !== false) {
+      const lowerSpec = {
+        arch: 'lower',
+        alloy: 'ss',
+        size: '0.019x0.025"',
+        visible: true,
+        ...(typeof wireConfig.lower === 'object' ? wireConfig.lower : {})
+      };
+      this.wires.lower = new DynamicArchwire(lowerSpec, ctx);
+      this.wiresRoot.add(this.wires.lower.group);
+    }
+
+    if (Array.isArray(wireConfig.extra)) {
+      for (const extraSpec of wireConfig.extra) {
+        const w = new DynamicArchwire(extraSpec, ctx);
+        this.wires.extra.push(w);
+        this.wiresRoot.add(w.group);
+      }
+    }
+
+    this.updateWires();
+  }
+
+  /**
+   * Replace all active auxiliaries with a declarative array of auxiliary specs.
+   */
+  setAuxiliaries(specs = []) {
+    // Clear existing auxiliaries
+    for (const aux of this.auxiliaries) {
+      this.auxiliariesRoot.remove(aux.group);
+      aux.dispose();
+    }
+    this.auxiliaries = [];
+    this.anchorResolver.clearNamedAnchors();
+
+    if (!Array.isArray(specs) || specs.length === 0) return;
+
+    // Sort so anchor-providing auxiliaries (TADs, hooks, buttons) instantiate & update first!
+    const sorted = [...specs].sort(
+      (a, b) => auxiliaryUpdatePriority(a.type) - auxiliaryUpdatePriority(b.type)
+    );
+
+    const ctx = this._getAuxContext();
+    for (const spec of sorted) {
+      if (spec.visible === false) continue;
+      const inst = createAuxiliary(spec, ctx);
+      if (inst) {
+        this.auxiliaries.push(inst);
+        this.auxiliariesRoot.add(inst.group);
+      }
+    }
+
+    this.updateAuxiliaries();
+  }
+
+  _getAuxContext() {
+    const model = this;
+    return {
+      dentalModel: this,
+      anchorResolver: this.anchorResolver,
+      materials: this.materials,
+      get showForceVectors() {
+        return model.state.showForceVectors;
+      }
+    };
+  }
+
+  updateWires() {
+    this.root.updateMatrixWorld(true);
+    const show = this.state.showWires && this.state.showBrackets;
+    this.wiresRoot.visible = show;
+    if (!show) return;
+
+    if (this.wires.upper) {
+      this.wires.upper.group.visible = this.state.showUpper && this.wires.upper.spec.visible !== false;
+      if (this.wires.upper.group.visible) this.wires.upper.update();
+    }
+    if (this.wires.lower) {
+      this.wires.lower.group.visible = this.state.showLower && this.wires.lower.spec.visible !== false;
+      if (this.wires.lower.group.visible) this.wires.lower.update();
+    }
+    for (const w of this.wires.extra) {
+      const archShow = w.spec.arch === 'lower' ? this.state.showLower : this.state.showUpper;
+      w.group.visible = archShow && w.spec.visible !== false;
+      if (w.group.visible) w.update();
+    }
+  }
+
+  updateAuxiliaries() {
+    this.root.updateMatrixWorld(true);
+    for (const aux of this.auxiliaries) {
+      aux.update();
+    }
+  }
+
+  /**
+   * Synchronize arch transforms, wires, and all active auxiliaries in dependency order.
+   */
+  updateAll() {
+    this._applyArchTransforms();
+    this.root.updateMatrixWorld(true);
+    this.updateWires();
+    this.updateAuxiliaries();
+  }
+
+  /**
+   * Highlight a clicked tooth in the clinical inspector.
+   */
+  selectTooth(fdi) {
+    if (this.selectedToothFdi && this.teeth.has(this.selectedToothFdi)) {
+      this.teeth.get(this.selectedToothFdi).crownMesh.material = this.materials.enamel;
+    }
+    this.selectedToothFdi = fdi;
+    if (fdi && this.teeth.has(fdi)) {
+      this.teeth.get(fdi).crownMesh.material = this.materials.enamelSelected;
+      return this.teeth.get(fdi);
+    }
+    return null;
+  }
+
+  setDisplayOptions(partial) {
+    const prevWisdom = this.state.showWisdom;
+    Object.assign(this.state, partial);
+
+    for (const [fdi, entry] of this.teeth.entries()) {
+      const isWisdomHidden = entry.spec.position === 8 && !this.state.showWisdom;
+      entry.group.visible = !entry.missing && !isWisdomHidden;
+      entry.rootMesh.visible = this.state.showRoots;
+      if (entry.bracketGroup) {
+        entry.bracketGroup.visible = entry.hasBracket && this.state.showBrackets;
+      }
+    }
+
+    if (partial.showWisdom !== undefined && partial.showWisdom !== prevWisdom) {
+      this.rebuildGingiva();
+    }
+    if (partial.gingivaOpacity !== undefined || partial.showGingiva !== undefined) {
+      this.setGingivaOpacity(this.state.gingivaOpacity);
+    }
+    if (partial.lipsMode !== undefined) {
+      this.setLipsMode(partial.lipsMode);
+    }
+    if (partial.faceOpacity !== undefined) {
+      this.setFaceOpacity(partial.faceOpacity);
+    }
+    if (partial.bracketSlotSize !== undefined || partial.bracketPlacement !== undefined) {
+      this.setBracketConfig({
+        slotSize: partial.bracketSlotSize,
+        placement: partial.bracketPlacement
+      });
+    }
+    this.updateAll();
+  }
+}
