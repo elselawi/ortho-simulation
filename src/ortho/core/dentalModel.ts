@@ -56,6 +56,8 @@ export interface ToothEntry {
   rootMesh: THREE.Mesh;
   bracketGroup: THREE.Group | null;
   bracketAnchors: Record<string, THREE.Vector3> | null;
+  /** Clear mesiodistal half-width of the bracket's labial slot opening (local mm). */
+  bracketSlotHalfSpan: number;
   ligatureMesh: THREE.Mesh | null;
   bracketSlotSize: string;
   bracketPlacement: BracketPlacement;
@@ -234,6 +236,7 @@ export class DentalModel {
         rootMesh,
         bracketGroup: null,
         bracketAnchors: null,
+        bracketSlotHalfSpan: 0,
         ligatureMesh: null,
         bracketSlotSize: this.state.bracketSlotSize,
         bracketPlacement: 'mid',
@@ -303,6 +306,7 @@ export class DentalModel {
             });
       entry.bracketGroup = bObj.group;
       entry.bracketAnchors = bObj.anchors;
+      entry.bracketSlotHalfSpan = bObj.slotBounds.halfSpan;
       entry.ligatureMesh = bObj.ligatureMesh;
       entry.bracketSlotSize = slotSize;
       entry.bracketHookOpt = hookOpt;

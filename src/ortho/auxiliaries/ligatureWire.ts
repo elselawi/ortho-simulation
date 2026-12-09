@@ -117,8 +117,9 @@ function appendSweptTube(
       const b = a + 1;
       const c = baseIdx + (i + 1) * stride + j;
       const d = c + 1;
-      indices.push(a, c, b);
-      indices.push(b, c, d);
+      // (tangent, normal, binormal) here is left-handed, so wind the tube outward explicitly
+      indices.push(a, b, c);
+      indices.push(b, d, c);
     }
   }
 
@@ -126,14 +127,14 @@ function appendSweptTube(
     const startCenter = positions.length / 3;
     positions.push(pts[0].x, pts[0].y, pts[0].z);
     for (let j = 0; j < radialSegs; j++) {
-      indices.push(startCenter, baseIdx + j, baseIdx + j + 1);
+      indices.push(startCenter, baseIdx + j + 1, baseIdx + j);
     }
     const endCenter = positions.length / 3;
     const lastRing = baseIdx + (ringCount - 1) * stride;
     const pEnd = pts[count - 1];
     positions.push(pEnd.x, pEnd.y, pEnd.z);
     for (let j = 0; j < radialSegs; j++) {
-      indices.push(endCenter, lastRing + j + 1, lastRing + j);
+      indices.push(endCenter, lastRing + j, lastRing + j + 1);
     }
   }
 }

@@ -112,8 +112,9 @@ function buildBraidedWireGeometry(
       for (let j = 0; j < radialSegs; j++) {
         const a = baseIdx + i * stride + j;
         const c = baseIdx + (i + 1) * stride + j;
-        indices.push(a, c, a + 1);
-        indices.push(a + 1, c, c + 1);
+        // (tangent, normal, binormal) here is left-handed, so wind the strand outward explicitly
+        indices.push(a, a + 1, c);
+        indices.push(a + 1, c + 1, c);
       }
     }
   };

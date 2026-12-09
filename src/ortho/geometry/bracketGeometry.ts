@@ -21,6 +21,16 @@ import * as THREE from 'three';
 import type { ToothSpec } from '../constants/dentalData.ts';
 import type { BracketPlacement } from '../core/scenarioTypes.ts';
 
+/**
+ * Open labial aperture of a bracket slot, in bracket-local millimetres along the
+ * mesiodistal (+X) axis. The archwire is seated across this span so it cannot
+ * cut diagonally through the tie-wings or the slot floor.
+ */
+export interface BracketSlotBounds {
+  /** Half of the clear mesiodistal opening of the slot channel. */
+  halfSpan: number;
+}
+
 /** Options accepted when (re)building one bracket or molar tube. */
 export interface BracketBuildOptions {
   slotSize?: string;
@@ -250,6 +260,7 @@ export function createTwinBracket(
     group,
     ligatureMesh: ligMesh,
     slotSize: slotKey,
+    slotBounds: { halfSpan: padW * 0.44 },
     anchors: {
       slot: slotPos,
       bracketHook: hookTipPos,
@@ -293,7 +304,8 @@ export function createMolarTube(
   // 2) True Hollow Rectangular Buccal Tube housing (4 walls around open bore centered at y=0.14, z=1.02)
   const tubeW = padW * 0.84;
   const boreH = slotHeight + 0.08;
-  const boreD = 0.86;
+  // Bore depth clears the ~0.84 mm visual thickness of a 0.019x0.025" wire plus seating play
+  const boreD = 1.12;
   const wallT = 0.28;
   const slotY = 0.14;
   const slotZ = 1.02;
@@ -363,6 +375,7 @@ export function createMolarTube(
     group,
     ligatureMesh: null,
     slotSize: slotKey,
+    slotBounds: { halfSpan: tubeW * 0.44 },
     anchors: {
       slot: slotPos,
       bracketHook: hookTipPos,

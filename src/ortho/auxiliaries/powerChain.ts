@@ -1,12 +1,13 @@
 /**
  * Photorealistic Stretched Elastomeric Power Chain (C-Chain) Module.
  *
- * Authentic clinical orthodontic geometry:
- *  1. Stretched rounded-rectangular elastomeric engagement collars seated snugly
- *     around the 4 tie-wings of every bracket/anchor in the chain!
+ * Authored clinical orthodontic geometry:
+ *  1. Stretched rounded-rectangular elastomeric engagement collars seated in the ligature
+ *     undercut *behind* the tie-wing heads of every twin bracket (tubes/buttons carry the
+ *     collar on their buccal face instead).
  *  2. Continuous repeating stretched oval polyurethane chain eyelets (with true open
  *     central oval holes and seamless inter-link webs!) spanning every interbracket gap
- *     and hugging smoothly along the labial arch contour!
+ *     labial to the archwire, hugging smoothly along its contour!
  *  3. Physically authentic Poisson thinning & link elongation as spans stretch wider!
  *
  * Options:
@@ -98,20 +99,25 @@ function appendStretchedOvalLink(
 
 /**
  * Append a taut rounded-square elastomeric collar hugging all 4 bracket tie-wings.
+ *
+ * `depth` shifts the whole ring along the buccal normal of the anchor: a twin bracket
+ * seats the ring *behind* the tie-wing heads (in the ligature undercut), while tubes and
+ * buttons carry it on their buccal face.
  */
 function appendBracketCollar(
   positions: number[],
   indices: number[],
   anchor: AnchorFrame,
   halfW = 1.48,
-  halfH = 1.24
+  halfH = 1.24,
+  depth = 0.36
 ): void {
   const zAxis = anchor.normal.clone().normalize();
   const yAxis = anchor.up.clone().normalize();
   const xAxis = new THREE.Vector3().crossVectors(yAxis, zAxis).normalize();
   const yOrtho = new THREE.Vector3().crossVectors(zAxis, xAxis).normalize();
 
-  const center = anchor.position.clone().addScaledVector(zAxis, 0.36);
+  const center = anchor.position.clone().addScaledVector(zAxis, depth);
 
   const ringSegs = 24;
   const tubeSegs = 7;
@@ -202,15 +208,20 @@ export function createPowerChainAuxiliary(spec: PowerChainSpec, context: AuxCont
     const positions: number[] = [];
     const indices: number[] = [];
 
-    // 1) Add stretched tie-wing engagement collars on every anchor in the chain
+    // 1) Add stretched tie-wing engagement collars on every anchor in the chain.
+    //    Twin brackets seat the ring in the ligature undercut *behind* the wing heads;
+    //    molar tubes / buttons carry it on their buccal face.
     for (const r of resolved) {
+      const entry = r.toothFdi ? context.dentalModel.teeth.get(r.toothFdi) : undefined;
+      const isTwinBracket = entry !== undefined && entry.spec.bracketType !== 'molar_tube';
       const isToothBracket = Boolean(r.toothFdi);
       appendBracketCollar(
         positions,
         indices,
         r,
         isToothBracket ? 1.48 : 0.95,
-        isToothBracket ? 1.24 : 0.95
+        isToothBracket ? 1.24 : 0.95,
+        isTwinBracket ? -0.3 : 0.36
       );
     }
 
@@ -219,8 +230,9 @@ export function createPowerChainAuxiliary(spec: PowerChainSpec, context: AuxCont
       const rA = resolved[i];
       const rB = resolved[i + 1];
 
-      const pA = rA.position.clone().addScaledVector(rA.normal, 0.44);
-      const pB = rB.position.clone().addScaledVector(rB.normal, 0.44);
+      // Sit the ribbon labial to the archwire (its lingual face clears the wire's front face)
+      const pA = rA.position.clone().addScaledVector(rA.normal, 0.64);
+      const pB = rB.position.clone().addScaledVector(rB.normal, 0.64);
       const chordDist = pA.distanceTo(pB);
       if (chordDist < 1.6) continue;
 
@@ -228,7 +240,7 @@ export function createPowerChainAuxiliary(spec: PowerChainSpec, context: AuxCont
       const avgUp = rA.up.clone().add(rB.up).normalize();
 
       // Gentle labial arch following the dental archwire curvature
-      const midLift = Math.min(1.4, 0.25 + chordDist * 0.045);
+      const midLift = Math.min(0.55, 0.1 + chordDist * 0.022);
       const midCtrl = pA.clone().lerp(pB, 0.5).addScaledVector(avgNormal, midLift);
       const spanCurve = new THREE.QuadraticBezierCurve3(pA, midCtrl, pB);
       const totalSpan = spanCurve.getLength();
@@ -265,8 +277,9 @@ export function createPowerChainAuxiliary(spec: PowerChainSpec, context: AuxCont
         // Orthogonalize up vector in the chain plane
         const localUp = new THREE.Vector3().crossVectors(localNormal, tangent).normalize();
         if (localUp.dot(avgUp) < 0) localUp.negate();
+        // Right-handed (tangent, up, normal) frame, always: flipping the normal axis on
+        // top of the up flip mirrors the sweep and renders the links inside-out.
         const orthoNormal = new THREE.Vector3().crossVectors(tangent, localUp).normalize();
-        if (orthoNormal.dot(localNormal) < 0) orthoNormal.negate();
 
         appendStretchedOvalLink(
           positions,

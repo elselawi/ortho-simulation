@@ -36,6 +36,10 @@ export interface WireSlotNode {
   pos: THREE.Vector3;
   normal: THREE.Vector3;
   up: THREE.Vector3;
+  /** Bracket-local mesiodistal (+X) axis in world space. */
+  axisMesial: THREE.Vector3;
+  /** Clear mesiodistal half-width of the bracket's labial slot opening (mm). */
+  halfSpan: number;
 }
 
 /** Fully-defaulted wire spec used internally by the dynamic wire. */
@@ -109,8 +113,9 @@ function buildSweptWireGeometry(
   } else {
     const segs = 10;
     const r = hh;
+    // Clockwise, matching the rectangular ring, so both profiles share one triangle winding
     for (let i = 0; i < segs; i++) {
-      const a = (i / segs) * Math.PI * 2;
+      const a = -(i / segs) * Math.PI * 2;
       ring.push([Math.cos(a) * r, Math.sin(a) * r]);
     }
   }
@@ -151,6 +156,8 @@ function buildSweptWireGeometry(
     }
   }
 
+  // Side walls: wound so the outward face is the front face (otherwise the tube
+  // renders inside-out and the wire looks hollow from grazing angles).
   for (let i = 0; i < points.length - 1; i++) {
     for (let j = 0; j < ringCount; j++) {
       const jNext = (j + 1) % ringCount;
@@ -158,25 +165,33 @@ function buildSweptWireGeometry(
       const b = i * ringCount + jNext;
       const c = (i + 1) * ringCount + j;
       const d = (i + 1) * ringCount + jNext;
-      indices.push(a, c, b);
-      indices.push(b, c, d);
+      indices.push(a, b, c);
+      indices.push(b, d, c);
     }
   }
 
-  // End caps
-  const startCenterIdx = positions.length / 3;
-  positions.push(points[0].x, points[0].y, points[0].z);
-  for (let j = 0; j < ringCount; j++) {
-    indices.push(startCenterIdx, j, (j + 1) % ringCount);
-  }
+  // Flat end caps on their own vertices so the cut ends read as solid metal instead of
+  // sharing (and averaging) normals with the swept walls.
+  const addCap = (center: THREE.Vector3, ringBase: number, flip: boolean) => {
+    const centerIdx = positions.length / 3;
+    positions.push(center.x, center.y, center.z);
+    const capBase = positions.length / 3;
+    for (let j = 0; j < ringCount; j++) {
+      const src = (ringBase + j) * 3;
+      positions.push(positions[src], positions[src + 1], positions[src + 2]);
+    }
+    for (let j = 0; j < ringCount; j++) {
+      const jNext = (j + 1) % ringCount;
+      if (flip) {
+        indices.push(centerIdx, capBase + jNext, capBase + j);
+      } else {
+        indices.push(centerIdx, capBase + j, capBase + jNext);
+      }
+    }
+  };
 
-  const endCenterIdx = positions.length / 3;
-  const lastBase = (points.length - 1) * ringCount;
-  const pEnd = points[points.length - 1];
-  positions.push(pEnd.x, pEnd.y, pEnd.z);
-  for (let j = 0; j < ringCount; j++) {
-    indices.push(endCenterIdx, lastBase + ((j + 1) % ringCount), lastBase + j);
-  }
+  addCap(points[0], 0, true);
+  addCap(points[points.length - 1], (points.length - 1) * ringCount, false);
 
   const geom = new THREE.BufferGeometry();
   geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -284,9 +299,25 @@ export class DynamicArchwire {
       const entry = dentalModel.teeth.get(fdi);
       if (!entry || entry.missing || !entry.hasBracket || !entry.group.visible) continue;
       const anchor = anchorResolver.resolveToothSite(fdi, 'slot');
-      if (anchor) {
-        slotNodes.push({ fdi, pos: anchor.position.clone(), normal: anchor.normal.clone(), up: anchor.up.clone() });
+      if (!anchor) continue;
+
+      // Use the bracket's own mesiodistal axis when available: the wire has to run parallel
+      // to the slot so a rectangular section cannot slice diagonally through the tie-wings.
+      const axisMesial = anchor.tangent.clone();
+      const bracketGroup = entry.bracketGroup;
+      if (bracketGroup) {
+        bracketGroup.updateWorldMatrix(true, false);
+        axisMesial.setFromMatrixColumn(bracketGroup.matrixWorld, 0).normalize();
       }
+
+      slotNodes.push({
+        fdi,
+        pos: anchor.position.clone(),
+        normal: anchor.normal.clone(),
+        up: anchor.up.clone(),
+        axisMesial,
+        halfSpan: entry.bracketSlotHalfSpan
+      });
     }
 
     if (slotNodes.length < 2) {
@@ -295,6 +326,31 @@ export class DynamicArchwire {
       return;
     }
     this.mesh.visible = true;
+
+    // Orient every bracket's mesiodistal axis with the arch traversal direction so the
+    // seated control points stay monotonically ordered along the wire.
+    for (let i = 0; i < slotNodes.length; i++) {
+      const node = slotNodes[i];
+      const prev = slotNodes[i - 1];
+      const next = slotNodes[i + 1];
+      const forward = prev
+        ? node.pos.clone().sub(prev.pos)
+        : next
+          ? next.pos.clone().sub(node.pos)
+          : null;
+      if (forward && node.axisMesial.dot(forward) < 0) {
+        node.axisMesial.negate();
+      }
+    }
+
+    // Seat span per bracket, clamped so tightly crowded teeth keep their points in order.
+    const seatHalf = slotNodes.map((node, i) => {
+      let half = Math.max(0, node.halfSpan);
+      for (const neighbour of [slotNodes[i - 1], slotNodes[i + 1]]) {
+        if (neighbour) half = Math.min(half, node.pos.distanceTo(neighbour.pos) * 0.42);
+      }
+      return half;
+    });
 
     // Build control points including smooth distal overhang tails past terminal molar tubes
     const controlPts: THREE.Vector3[] = [];
@@ -305,7 +361,13 @@ export class DynamicArchwire {
       .normalize();
 
     const overhang = this.spec.distalOverhang ?? 1.4;
-    controlPts.push(slotNodes[0].pos.clone().addScaledVector(firstDir, overhang));
+    // Extend the tail from the seated slot edge (not the slot centre) so the point order
+    // stays monotonic and the tail cannot fold back through the terminal tube.
+    const firstNode = slotNodes[0];
+    const lastNode = slotNodes[slotNodes.length - 1];
+    controlPts.push(
+      firstNode.pos.clone().addScaledVector(firstNode.axisMesial, -seatHalf[0]).addScaledVector(firstDir, overhang)
+    );
 
     const loopDefs = Array.isArray(this.spec.loops) ? this.spec.loops : [];
 
@@ -323,8 +385,14 @@ export class DynamicArchwire {
         pt.y += sign * wave * speeDepth * 0.4;
       }
 
-      controlPts.push(pt);
-      this.slotMap.set(node.fdi, { pos: pt, controlIndex: controlPts.length - 1, node });
+      // Seat the wire *inside* the slot across the bracket's mesiodistal width instead of
+      // threading a single point: a lone spline node lets the thick rectangular section
+      // rotate and cut diagonally through the slot walls and tie-wings.
+      const half = seatHalf[i];
+      const seatA = pt.clone().addScaledVector(node.axisMesial, -half);
+      const seatB = pt.clone().addScaledVector(node.axisMesial, half);
+      controlPts.push(seatA, pt, seatB);
+      this.slotMap.set(node.fdi, { pos: pt.clone(), controlIndex: controlPts.length - 2, node });
 
       // Check if a closing loop sits between slotNodes[i] and slotNodes[i+1]
       if (i < slotNodes.length - 1) {
@@ -336,13 +404,16 @@ export class DynamicArchwire {
           return (a === node.fdi && b === nextNode.fdi) || (a === nextNode.fdi && b === node.fdi);
         });
         if (matchingLoop) {
-          const loopPts = buildLoopPoints(pt, nextNode.pos, arch, matchingLoop);
+          const nextSeat = nextNode.pos.clone().addScaledVector(nextNode.axisMesial, -seatHalf[i + 1]);
+          const loopPts = buildLoopPoints(seatB, nextSeat, arch, matchingLoop);
           controlPts.push(...loopPts);
         }
       }
     }
 
-    controlPts.push(slotNodes[slotNodes.length - 1].pos.clone().addScaledVector(lastDir, overhang));
+    controlPts.push(
+      lastNode.pos.clone().addScaledVector(lastNode.axisMesial, seatHalf[seatHalf.length - 1]).addScaledVector(lastDir, overhang)
+    );
 
     // Smooth centripetal Catmull-Rom spline (prevents overshoots at crowded teeth or closing loops!)
     this.curve = new THREE.CatmullRomCurve3(controlPts, false, 'centripetal', 0.5);

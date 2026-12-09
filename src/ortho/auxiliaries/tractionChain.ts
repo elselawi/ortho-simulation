@@ -142,7 +142,9 @@ export function createTractionChainAuxiliary(spec: TractionChainSpec, context: A
       // Alternate link plane 90° every link for authentic interlocking jeweler's chain!
       const isEven = i % 2 === 0;
       const axisPlane = isEven ? u : v;
-      const axisNorm = isEven ? v : u;
+      // Always right-handed (tangent, plane, normal): taking the alternate axis blindly
+      // mirrored every second link and rendered half the chain inside-out.
+      const axisNorm = new THREE.Vector3().crossVectors(tang, axisPlane).normalize();
 
       appendInterlockingOvalLink(
         positions,
