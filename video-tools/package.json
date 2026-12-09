@@ -1,0 +1,18 @@
+{
+  "name": "ortho-sim-video-tools",
+  "private": true,
+  "type": "module",
+  "description": "Local-only Playwright + ffmpeg tooling for recording vertical Reels of OrthoSim 3D scenarios.",
+  "dependencies": {
+    "ffmpeg-static": "^5.3.0",
+    "playwright": "^1.65.2"
+  },
+  "scripts": {
+    "reel": "node render-reel.mjs",
+    "check": "node render-reel.mjs --check",
+    "watermark": "python3 watermark/make-watermark.py",
+    "install:browsers": "PLAYWRIGHT_BROWSERS_PATH=./browsers playwright install chromium",
+    "narrate": "node narrate-reel.mjs",
+    "full": "node make-reel.mjs"
+  }
+}

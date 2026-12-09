@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Concat bridge",
+    "description": "Connects the Concat desktop app (local Kokoro TTS, captions, export) to the agent as MCP tools.",
+    "detail": "docs/DETAIL.md"
+  }
+}

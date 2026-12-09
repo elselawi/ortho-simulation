@@ -1,0 +1,19 @@
+# Connects the Concat app (local TTS / captions / export) as MCP tools.
+#
+# Concat's own endpoint is not MCP — it is an auth-first, newline-delimited JSON-RPC socket —
+# so `video-tools/concat-mcp.mjs` bridges it to stdio MCP. `failOnStartupError` stays false so a
+# closed Concat app never breaks the profile; tool calls report the problem instead.
+#
+# Paths are absolute so the bridge resolves without depending on the agent's cwd. Regenerate this
+# file if the repository moves.
+- insert:
+    - id: ortho-concat-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: concat
+        transport: stdio
+        command: node
+        args:
+          - /Volumes/Evo/coding/ortho-simulation/video-tools/concat-mcp.mjs
+        cwd: /Volumes/Evo/coding/ortho-simulation/video-tools
+        failOnStartupError: false

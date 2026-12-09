@@ -13,7 +13,11 @@
     "preview": "vite preview --port 4173",
     "typecheck": "tsc --noEmit",
     "validate:scenarios": "node scripts/validate-scenarios.mjs",
-    "check": "npm run typecheck && npm run validate:scenarios"
+    "check": "npm run typecheck && npm run validate:scenarios",
+    "reel": "node video-tools/render-reel.mjs",
+    "reel:check": "node video-tools/render-reel.mjs --check",
+    "reel:narrate": "node video-tools/narrate-reel.mjs",
+    "reel:full": "node video-tools/make-reel.mjs"
   },
   "dependencies": {
     "three": "^0.174.0"

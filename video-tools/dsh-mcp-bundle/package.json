@@ -1,0 +1,22 @@
+{
+  "name": "@local/concat-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Configuration-only DSH bundle that connects the Concat desktop app's automation API as MCP tools (via video-tools/concat-mcp.mjs).",
+  "files": [
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "exports": {
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  }
+}

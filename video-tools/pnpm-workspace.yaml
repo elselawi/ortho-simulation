@@ -1,0 +1,7 @@
+# Standalone workspace for local video-recording tooling only.
+# Kept separate from the app workspace so the app lockfile stays untouched.
+# Everything (store, virtual store, browsers) lives on the same volume as the repo.
+storeDir: ../.pnpm-store
+confirmModulesPurge: false
+allowBuilds:
+  ffmpeg-static: true

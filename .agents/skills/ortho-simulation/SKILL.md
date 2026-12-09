@@ -46,6 +46,11 @@ mistyped pose axes, unknown auxiliary `type` values, and wrong field types **bef
 4. **Validate:** Run `npm run typecheck` (catches DSL drift at compile time) and `npm run validate:scenarios` (catches clinical/anchor errors). Fix **all** reported errors before presenting the case.
 5. **Preview URL:** Tell the user they can open the simulation directly at:
    `http://localhost:5173/?scenario=<meta.id>&autoplay=1`
+6. **Recording it as a Reel is a separate job.** When the user asks for a vertical video of an
+   already reviewed scenario, do **not** hand-record the screen: follow
+   `references/reel-video-workflow.md`. A reel plan lives in `reels/<id>.reel.mjs`; the pipeline
+   renders 1080×1920 deterministically and emits a timed narration transcript, plus an optional
+   voice-over + burned-caption pass through Concat.
 
 ---
 
@@ -100,3 +105,4 @@ All translations and rotations in `teeth[id]` are **deltas from ideal Angle Clas
 | Authoritative, compiler-checked field names & enums for the whole DSL | `src/ortho/core/scenarioTypes.ts` |
 | Ready-to-use clinical biomechanics blueprints (Class II diastema, extraction retraction, crowding, deep/open bite, crossbite, impacted canine, Class III) | `references/biomechanics-recipes.md` |
 | Annotated, type-checked drop-in scenario template (validated against the engine) | `references/scenario-template.ts` |
+| Turning a finished scenario into a 9:16 Instagram Reel: shot grammar, framing, narration pacing, transcript + automated voice-over | `references/reel-video-workflow.md` |
