@@ -12,7 +12,6 @@ import type {
   BracketPlacement,
   CameraPresetId,
   LightingThemeId,
-  LipsMode,
   Scenario
 } from '../core/scenarioTypes.ts';
 
@@ -47,11 +46,8 @@ export interface UIRefs {
   valJawOpen: HTMLElement;
   rngArchSep: HTMLInputElement;
   valArchSep: HTMLElement;
-  rngFaceOpacity: HTMLInputElement;
-  valFaceOpacity: HTMLElement;
   slotGroup: HTMLElement;
   placementGroup: HTMLElement;
-  lipsGroup: HTMLElement;
   labelsGroup: HTMLElement;
   themeGroup: HTMLElement;
 
@@ -91,10 +87,6 @@ const PLAYBACK_SPEEDS: readonly number[] = [0.5, 1.0, 1.5, 2.0];
 /** Gingiva opacity ladder (descending) for the root X-ray shortcut. */
 const GINGIVA_OPACITY_STEPS = [1, 0.6, 0.3, 0] as const;
 
-/** Face/lip opacity ladder (descending). */
-const FACE_OPACITY_STEPS = [1, 0.6, 0.3] as const;
-
-const LIPS_MODES: readonly LipsMode[] = ['retracted', 'natural', 'hidden'];
 const LABEL_MODES: readonly LabelMode[] = ['off', 'fdi', 'universal', 'clinical'];
 const THEME_IDS: readonly LightingThemeId[] = ['studio', 'light', 'xray'];
 const BRACKET_PLACEMENTS = ['apical', 'mid', 'coronal'] as const;
@@ -174,11 +166,8 @@ export class UIController {
       valJawOpen: byId<HTMLElement>('val-jaw-open'),
       rngArchSep: byId<HTMLInputElement>('rng-arch-sep'),
       valArchSep: byId<HTMLElement>('val-arch-sep'),
-      rngFaceOpacity: byId<HTMLInputElement>('rng-face-opacity'),
-      valFaceOpacity: byId<HTMLElement>('val-face-opacity'),
       slotGroup: byId<HTMLElement>('seg-slot'),
       placementGroup: byId<HTMLElement>('seg-placement'),
-      lipsGroup: byId<HTMLElement>('seg-lips'),
       labelsGroup: byId<HTMLElement>('seg-labels'),
       themeGroup: byId<HTMLElement>('seg-theme'),
 
@@ -399,16 +388,9 @@ export class UIController {
       this.model.updateAll();
     });
 
-    this.el.rngFaceOpacity.addEventListener('input', (e) => {
-      const val = Number((e.target as HTMLInputElement).value);
-      this.el.valFaceOpacity.textContent = `${val}%`;
-      this.model.setDisplayOptions({ faceOpacity: val / 100 });
-    });
-
     // Segmented button groups
     this._bindSegmented(this.el.slotGroup, (val) => this.setSlotSize(val));
     this._bindSegmented(this.el.placementGroup, (val) => this.setBracketPlacement(val as BracketPlacement));
-    this._bindSegmented(this.el.lipsGroup, (val) => this.setLipsMode(val as LipsMode));
     this._bindSegmented(this.el.labelsGroup, (val) => this.setLabelMode(val as LabelMode));
     this._bindSegmented(this.el.themeGroup, (val) => this.setTheme(val as LightingThemeId));
 
@@ -606,17 +588,6 @@ export class UIController {
     this.setGingivaOpacity(this._nextLowerStep(GINGIVA_OPACITY_STEPS, this.model.state.gingivaOpacity));
   }
 
-  setFaceOpacity(opacity: number) {
-    const pct = Math.round(opacity * 100);
-    this.el.rngFaceOpacity.value = String(pct);
-    this.el.valFaceOpacity.textContent = `${pct}%`;
-    this.model.setDisplayOptions({ faceOpacity: opacity });
-  }
-
-  cycleFaceOpacity() {
-    this.setFaceOpacity(this._nextLowerStep(FACE_OPACITY_STEPS, this.model.state.faceOpacity));
-  }
-
   setJawOpening(degrees: number) {
     this.el.rngJawOpen.value = String(degrees);
     this.el.valJawOpen.textContent = `${degrees}°`;
@@ -658,15 +629,6 @@ export class UIController {
     this.setBracketPlacement(this._cycle(BRACKET_PLACEMENTS, cur));
   }
 
-  setLipsMode(mode: LipsMode) {
-    this._setSegmentedActive(this.el.lipsGroup, mode);
-    this.model.setDisplayOptions({ lipsMode: mode });
-  }
-
-  cycleLipsMode() {
-    this.setLipsMode(this._cycle(LIPS_MODES, this.model.state.lipsMode));
-  }
-
   setLabelMode(mode: LabelMode) {
     this._setSegmentedActive(this.el.labelsGroup, mode);
     this.scene.setLabelMode(mode);
@@ -681,7 +643,6 @@ export class UIController {
     this.scene.setTheme(theme);
     if (theme === 'xray') {
       this.setGingivaOpacity(0.28);
-      this.setLipsMode('hidden');
     } else if (this.model.state.gingivaOpacity < 0.35) {
       this.setGingivaOpacity(1.0);
     }
@@ -864,11 +825,6 @@ export class UIController {
         this.toggleForceVectors();
         return true;
 
-      case 'KeyV':
-        if (shiftKey) this.cycleFaceOpacity();
-        else this.cycleLipsMode();
-        return true;
-
       case 'KeyJ':
         if (shiftKey) this.cycleArchSeparation();
         else this.cycleJawOpening();
@@ -944,13 +900,8 @@ export class UIController {
     this.el.rngArchSep.value = String(st.archSeparation);
     this.el.valArchSep.textContent = `${st.archSeparation} mm`;
 
-    const facePct = Math.round(st.faceOpacity * 100);
-    this.el.rngFaceOpacity.value = String(facePct);
-    this.el.valFaceOpacity.textContent = `${facePct}%`;
-
     this._setSegmentedActive(this.el.slotGroup, st.bracketSlotSize);
     this._setSegmentedActive(this.el.placementGroup, typeof st.bracketPlacement === 'string' ? st.bracketPlacement : 'mid');
-    this._setSegmentedActive(this.el.lipsGroup, st.lipsMode);
 
     if (activeCameraPreset) {
       this.activeCameraPreset = activeCameraPreset;

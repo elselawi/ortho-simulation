@@ -11,7 +11,6 @@ A procedural, anatomically sculpted **3D orthodontic simulation studio** built i
   - Sculpted tooth-class morphologies: shovel-shaped incisors with lingual fossa & cingulum, pointed canines with labial ridge, two-cusp premolars with central groove, 4-cusp upper molars with oblique ridge, and 5-cusp lower first molars.
   - **Multi-root anatomy**: single tapering roots, bifurcated upper 1st premolar (buccal/palatal) & lower molars (mesial/distal), and trifurcated upper molars (MB/DB/palatal) with natural distal apical curvature.
 - **Scalloped Gingiva & Palatal Vault**: interdental papillae, alveolar root eminences, palatal rugae, automatic edentulous ridge healing when teeth are extracted (`missing: true`), and a **0–100% Gingiva Opacity (Root X-Ray)** slider.
-- **Anatomical Lips**: sculpted upper lip (Cupid's bow) & lower lip with `Retracted` / `Natural` / `Hidden` framing modes.
 - **7-to-7 Fixed Appliances**: contoured Twin Edgewise/MBT brackets (`5-to-5`, with elastomeric O-rings & integral canine/premolar gingival hooks) + Bondable Molar Buccal Tubes (`6s & 7s`, with auxiliary gingival tubes on 1st molars & mesiogingival hooks) + dynamic continuous archwires.
 - **Zero Auxiliaries Active in Baseline**: the default scene stays pure Angle Class I with regular brackets and continuous wires.
 

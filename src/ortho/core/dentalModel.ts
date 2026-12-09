@@ -4,7 +4,6 @@
  * Manages:
  *  - All 32 permanent teeth (crowns + multi-roots + 7-to-7 twin brackets/molar tubes)
  *  - Upper & Lower scalloped gingiva + palatal vault/rugae (rebuilds cleanly on extraction/state shifts)
- *  - Sculpted upper & lower anatomical lips ('retracted' | 'natural' | 'hidden')
  *  - Anatomical mandibular condylar hinge rotation (jaw opening) + vertical arch separation
  *  - Live dynamic archwires (upper, lower, optional segmented overlays)
  *  - Modular auxiliaries lifecycle & per-frame biomechanical updates
@@ -21,7 +20,6 @@ import {
   resolveBracketVRatio
 } from '../geometry/bracketGeometry.ts';
 import { createGingivaGroup } from '../geometry/gingivaGeometry.ts';
-import { createLipsGroup } from '../geometry/lipsGeometry.ts';
 import { AnchorResolver } from './anchorResolver.ts';
 import {
   DynamicArchwire,
@@ -39,7 +37,6 @@ import type {
   BracketConfig,
   BracketOption,
   BracketPlacement,
-  LipsMode,
   ToothBracketOption,
   ToothPosePatch,
   WireSpec,
@@ -83,8 +80,6 @@ export interface ModelState {
   showForceVectors: boolean;
   bracketSlotSize: string;
   bracketPlacement: BracketPlacement;
-  lipsMode: LipsMode;
-  faceOpacity: number;
   jawOpeningDeg: number;
   archSeparation: number;
   archShifts: ArchShifts;
@@ -106,7 +101,6 @@ export class DentalModel {
   hingeOffset: THREE.Vector3;
   lowerHingePivot: THREE.Group;
   lowerArchGroup: THREE.Group;
-  lipsRoot: THREE.Group;
   wiresRoot: THREE.Group;
   auxiliariesRoot: THREE.Group;
   teeth: Map<string, ToothEntry>;
@@ -116,7 +110,6 @@ export class DentalModel {
   state: ModelState;
   anchorResolver: AnchorResolver;
   gingivaGroups: Record<ArchName, THREE.Group | null>;
-  lipsGroup: THREE.Group | null;
   constructor() {
     this.root = new THREE.Group();
     this.root.name = 'ortho_dental_model';
@@ -129,7 +122,6 @@ export class DentalModel {
     //   ├── upperArchGroup (maxilla teeth + gingiva)
     //   ├── lowerHingePivot (TMJ condylar hinge at (0, 12, -52))
     //   │    └── lowerArchGroup (mandible teeth + gingiva, offset back from hinge)
-    //   ├── lipsRoot
     //   ├── wiresRoot (world-space dynamic archwires)
     //   └── auxiliariesRoot (world-space dynamic auxiliaries)
     this.upperArchGroup = new THREE.Group();
@@ -146,10 +138,6 @@ export class DentalModel {
     this.lowerArchGroup.name = 'lower_arch';
     this.lowerArchGroup.position.copy(this.hingeOffset).negate();
     this.lowerHingePivot.add(this.lowerArchGroup);
-
-    this.lipsRoot = new THREE.Group();
-    this.lipsRoot.name = 'lips_root';
-    this.root.add(this.lipsRoot);
 
     this.wiresRoot = new THREE.Group();
     this.wiresRoot.name = 'wires_root';
@@ -177,8 +165,6 @@ export class DentalModel {
       showForceVectors: true,
       bracketSlotSize: '0.022', // '0.018' | '0.022'
       bracketPlacement: 'mid',  // 'apical' | 'mid' | 'coronal'
-      lipsMode: 'retracted',    // 'retracted' | 'natural' | 'hidden'
-      faceOpacity: 1.0,
       jawOpeningDeg: 0,
       archSeparation: 0,
       archShifts: {
@@ -189,11 +175,9 @@ export class DentalModel {
 
     this.anchorResolver = new AnchorResolver(this);
     this.gingivaGroups = { upper: null, lower: null };
-    this.lipsGroup = null;
 
     this._buildAllTeeth();
     this.rebuildGingiva();
-    this.setLipsMode(this.state.lipsMode);
 
     // Default regular continuous archwires (7-to-7, upper & lower)
     this.setWires({
@@ -523,32 +507,6 @@ export class DentalModel {
     if (this.gingivaGroups.lower) this.gingivaGroups.lower.visible = show;
   }
 
-  setLipsMode(mode: LipsMode) {
-    this.state.lipsMode = mode;
-    if (this.lipsGroup) {
-      this.lipsRoot.remove(this.lipsGroup);
-      this.lipsGroup.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) obj.geometry.dispose();
-      });
-    }
-    this.lipsGroup = createLipsGroup(mode, this.materials.lips);
-    this.lipsRoot.add(this.lipsGroup);
-    this.setFaceOpacity(this.state.faceOpacity);
-  }
-
-  setFaceOpacity(opacity: number) {
-    const op = Math.max(0, Math.min(1, opacity));
-    this.state.faceOpacity = op;
-    const mat = this.materials.lips;
-    mat.opacity = op;
-    mat.transparent = op < 0.99;
-    mat.depthWrite = op >= 0.88;
-    mat.needsUpdate = true;
-    if (this.lipsGroup) {
-      this.lipsGroup.visible = this.state.lipsMode !== 'hidden' && op > 0.01;
-    }
-  }
-
   /**
    * Configure active archwires (upper, lower, plus optional extra segmented/overlay wires).
    */
@@ -715,12 +673,6 @@ export class DentalModel {
     }
     if (partial.gingivaOpacity !== undefined || partial.showGingiva !== undefined) {
       this.setGingivaOpacity(this.state.gingivaOpacity);
-    }
-    if (partial.lipsMode !== undefined) {
-      this.setLipsMode(partial.lipsMode);
-    }
-    if (partial.faceOpacity !== undefined) {
-      this.setFaceOpacity(partial.faceOpacity);
     }
     if (partial.bracketSlotSize !== undefined || partial.bracketPlacement !== undefined) {
       this.setBracketConfig({

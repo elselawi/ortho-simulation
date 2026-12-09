@@ -10,7 +10,7 @@ presented and recorded without ever touching the sidebar.
 1. Pick the scenario (**Scenario** dropdown) and press `1` for the **Frontal** angle.
 2. Press <kbd>H</kbd> — every panel, button and badge disappears, leaving only the 3D model.
 3. Press <kbd>Space</kbd> to play the treatment animation; press <kbd>→</kbd> / <kbd>←</kbd>
-   to step between stages, `1`–`9` to cut to a new camera angle.
+   to step between stages, `1`–`8` to cut to a new camera angle.
 4. Press <kbd>H</kbd> (or <kbd>Esc</kbd>) to bring the controls back.
 
 > **Focus tip:** shortcuts are ignored while the cursor is inside a text field, the scenario
@@ -44,14 +44,13 @@ Digits follow the bottom-left camera bar, left to right.
 | Key | Camera |
 | --- | --- |
 | <kbd>1</kbd> | Frontal |
-| <kbd>2</kbd> | Full Face |
-| <kbd>3</kbd> | 3/4 Right |
-| <kbd>4</kbd> | 3/4 Left |
-| <kbd>5</kbd> | Right Buccal |
-| <kbd>6</kbd> | Left Buccal |
-| <kbd>7</kbd> | Upper Occlusal (isolates the upper arch) |
-| <kbd>8</kbd> | Lower Occlusal (isolates the lower arch) |
-| <kbd>9</kbd> | Overjet / Profile |
+| <kbd>2</kbd> | 3/4 Right |
+| <kbd>3</kbd> | 3/4 Left |
+| <kbd>4</kbd> | Right Buccal |
+| <kbd>5</kbd> | Left Buccal |
+| <kbd>6</kbd> | Upper Occlusal (isolates the upper arch) |
+| <kbd>7</kbd> | Lower Occlusal (isolates the lower arch) |
+| <kbd>8</kbd> | Overjet / Profile |
 
 | Key | Action |
 | --- | --- |
@@ -79,8 +78,6 @@ Choosing a preset stops the auto-orbit so the framing stays locked.
 | <kbd>Alt</kbd>/<kbd>Option</kbd> + <kbd>B</kbd> | Cycle bracket height (Apical → Mid → Coronal) |
 | <kbd>W</kbd> | Show / hide archwires |
 | <kbd>F</kbd> | Show / hide 3D force vectors &amp; CR markers |
-| <kbd>V</kbd> | Cycle lips framing (Retracted → Natural → Hidden) |
-| <kbd>Shift</kbd> + <kbd>V</kbd> | Cycle face opacity (100% → 60% → 30%) |
 | <kbd>J</kbd> | Cycle jaw opening (0° → 10° → 20° → 35°) |
 | <kbd>Shift</kbd> + <kbd>J</kbd> | Cycle arch separation (0 → 4 → 8 → 16 mm) |
 
@@ -95,8 +92,7 @@ Choosing a preset stops the auto-orbit so the framing stays locked.
 | <kbd>X</kbd> | Jump straight to X-Ray, or back to Studio |
 | <kbd>I</kbd> | Toggle the occlusal reference plane grid |
 
-The X-Ray theme automatically thins the gingiva and hides the lips so roots and force vectors
-read clearly.
+The X-Ray theme automatically thins the gingiva so roots and force vectors read clearly.
 
 ---
 
@@ -121,12 +117,12 @@ after ~2 seconds, so idle frames stay completely clean.
 ```
 Space        play / pause          H            hide everything (cinema)
 →  / ←        next / prev stage     Esc          show everything again
-1 … 9        camera presets        C / Shift+C  next / prev camera
+1 … 8        camera presets        C / Shift+C  next / prev camera
 Alt+1 … 9    jump to stage         A            auto-orbit
 , / .        scrub timeline        L            tooth numbers
 + / -        speed up / down       T / X        lighting theme / X-ray
 U D G R K    upper lower gingiva roots wisdom
-B W F V J    brackets wires forces lips jaw
+B W F J      brackets wires forces jaw
 ```
 
 ---

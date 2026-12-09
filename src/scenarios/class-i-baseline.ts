@@ -3,7 +3,7 @@
  *
  * Pure baseline orthodontic setup:
  *  - All 32 permanent teeth (18–28 upper, 38–48 lower) with anatomical crowns & multi-roots
- *  - Scalloped maxillary & mandibular gingiva + palatal vault & rugae + retracted anatomical lips
+ *  - Scalloped maxillary & mandibular gingiva + palatal vault & rugae
  *  - Fixed MBT/Edgewise twin brackets (5-to-5) & molar buccal tubes (6s & 7s) — spanning 7-to-7
  *  - Regular continuous stainless steel archwires (upper & lower)
  *  - ZERO auxiliaries active (all reusable auxiliary modules stay dormant in src/ortho/auxiliaries/)

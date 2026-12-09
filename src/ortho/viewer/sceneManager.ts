@@ -62,12 +62,6 @@ export const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
     target: [0, 1, 2],
     archVisibility: { upper: true, lower: true }
   },
-  fullFace: {
-    label: 'Full Face',
-    position: [0, 26, 360],
-    target: [0, 22, 0],
-    archVisibility: { upper: true, lower: true }
-  },
   threeQuarterRight: {
     label: '3/4 Right',
     position: [-86, 12, 108],

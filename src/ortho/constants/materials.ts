@@ -498,22 +498,6 @@ export function createMaterials() {
   });
   applyGingivaShader(gingiva, gingivaVascularMap);
 
-  // Soft anatomical face & lips (opaque matte-satin organic skin by default; fades cleanly on opacity slider)
-  const lips = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    vertexColors: true,
-    roughness: 0.64,
-    metalness: 0.0,
-    clearcoat: 0.06,
-    clearcoatRoughness: 0.58,
-    sheen: 0.30,
-    sheenColor: new THREE.Color(0xf7c5b6),
-    sheenRoughness: 0.68,
-    transparent: false,
-    opacity: 1.0,
-    side: THREE.DoubleSide
-  });
-
   // Medical-grade 316L Stainless Steel (brackets, molar tubes, SS archwires, hooks, buttons, TPA)
   const stainlessSteel = new THREE.MeshPhysicalMaterial({
     color: 0xecf1f7,
@@ -653,7 +637,6 @@ export function createMaterials() {
     enamelSelected,
     root,
     gingiva,
-    lips,
     stainlessSteel,
     brushedSteel,
     niti,

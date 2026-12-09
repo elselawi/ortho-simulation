@@ -17,7 +17,6 @@ const SCENARIOS_DIR = resolve(process.cwd(), 'src/scenarios');
 
 const VALID_CAMERAS = new Set([
   'frontal',
-  'fullFace',
   'threeQuarterRight',
   'threeQuarterLeft',
   'rightBuccal',

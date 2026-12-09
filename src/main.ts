@@ -9,7 +9,6 @@
  *   ?scenario=<scenario-id>
  *   &stage=<0-based-index>
  *   &view=<frontal|threeQuarterRight|threeQuarterLeft|rightBuccal|leftBuccal|upperOcclusal|lowerOcclusal|overjet>
- *   &lips=<retracted|natural|hidden>
  *   &gingiva=<0..100>
  *   &autoplay=<1|true>
  */
@@ -18,7 +17,7 @@ import { DentalModel } from './ortho/core/dentalModel.ts';
 import { ScenarioEngine } from './ortho/core/scenarioEngine.ts';
 import { SceneManager } from './ortho/viewer/sceneManager.ts';
 import { UIController } from './ortho/viewer/uiController.ts';
-import type { BracketPlacement, CameraPresetId, LipsMode, Scenario } from './ortho/core/scenarioTypes.ts';
+import type { BracketPlacement, CameraPresetId, Scenario } from './ortho/core/scenarioTypes.ts';
 
 // Auto-discover every scenario module in src/scenarios/ — both .ts (typed) and .js (plain).
 const scenarioModules = import.meta.glob(['./scenarios/*.ts', './scenarios/*.js'], { eager: true });
@@ -78,21 +77,10 @@ selectScenarioById(initialScenarioId);
 const viewParam = params.get('view') || 'frontal';
 sceneManager.setCameraPreset(viewParam as CameraPresetId, true);
 
-const lipsParam = params.get('lips');
-if (lipsParam && ['retracted', 'natural', 'hidden'].includes(lipsParam)) {
-  dentalModel.setDisplayOptions({ lipsMode: lipsParam as LipsMode });
-}
-
 const gingivaParam = params.get('gingiva');
 if (gingivaParam !== null) {
   const op = Math.max(0, Math.min(100, Number(gingivaParam))) / 100;
   dentalModel.setDisplayOptions({ gingivaOpacity: op });
-}
-
-const faceParam = params.get('face');
-if (faceParam !== null) {
-  const op = Math.max(0, Math.min(100, Number(faceParam))) / 100;
-  dentalModel.setDisplayOptions({ faceOpacity: op });
 }
 
 const slotParam = params.get('slot');

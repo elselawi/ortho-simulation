@@ -19,13 +19,9 @@
 
 export type ArchName = 'upper' | 'lower';
 
-/** Face framing mode for the anatomical lips. */
-export type LipsMode = 'retracted' | 'natural' | 'hidden';
-
 /** Camera/view presets declared in `SceneManager.CAMERA_PRESETS`. */
 export type CameraPresetId =
   | 'frontal'
-  | 'fullFace'
   | 'threeQuarterRight'
   | 'threeQuarterLeft'
   | 'rightBuccal'
