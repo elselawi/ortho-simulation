@@ -112,3 +112,22 @@ Use these clinically authentic recipes when designing scenarios so tooth traject
   - Bilateral Class III `elastic` (`L3 bracketHook -> U6 bracketHook`).
   - Retract lower arch smoothly to Class I positive overjet!
 - **Stage 3 — Finishing & Settling into Ideal Class I.**
+
+---
+
+## Recipe 9: Deep Bite + Protruded Uppers — Bilateral U2/U3 TAD Intrusion + 6-to-6 Retraction Chain
+**Initial Problem (`setup`):**
+- 4.3 mm overbite with **protruded, proclined** maxillary incisors (brackets stay at mid-crown, no erupting-out-of-the-gingiva look):
+  `11, 21: { extrusion: 0.8, buccal: 1.5, torque: +10 }`, `12, 22: { extrusion: 0.6, buccal: 1.0, torque: +7 }`
+- Overerupted mandibular incisors on a retruded Curve of Spee: `41, 42, 31, 32: { extrusion: 1.2–1.3 }`, `44, 45, 34, 35: { intrusion: 0.9 }`, `46, 36: { intrusion: 0.5 }`
+- **Stage 1 — Leveling (`0.016"` NiTi):** overbite and protrusion essentially unchanged.
+- **Stage 2 — TAD Intrusion + Retraction (`0.016x0.022"` NiTi):**
+  - Bilateral interradicular `tad` between lateral and canine roots:
+    `{ id: 'tad-ur12-13', betweenTeeth: ['12', '13'], apicalOffset: 7.5, buccalOffset: 1.2, insertionAngle: 25 }` (mirror on the left).
+  - `powerChain` from each TAD head to the **archwire** (not the bracket) at the U1/U2 embrasure:
+    `anchors: [{ tad: 'tad-ur12-13' }, { wireBetween: ['11', '12'], t: 0.5 }]`.
+    The 80 g pull resolves into ~62 g up, ~44 g back and ~25 g palatal (up + slight backward + into the arch).
+  - `powerChain` **6-to-6 over every bracket** instead of a `ligatureWire` figure-8 — consolidates the arch, resists flaring and continuously retracts the protruded incisors.
+  - Retract while intruding: reduce `buccal` (1.5 → 0.75 → 0.25) and upright `torque` (+10° → +5° → +1°).
+- **Stage 3 — TAD Intrusion Phase 2 (`0.019x0.025"` SS upper, `0.017x0.025"` TMA lower with `reverseCurveOfSpee`):** finish the intrusion/retraction and express ideal torque under the chain.
+- **Stage 4 — TAD Removal & Finishing (`0.019x0.025"` SS passive):** final ~2.3 mm overbite and normal overjet, auxiliaries removed.
