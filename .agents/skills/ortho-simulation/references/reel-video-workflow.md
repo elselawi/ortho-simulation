@@ -432,16 +432,22 @@ Each `lines[]` entry is one TTS unit and one narration beat. Write for a calm cl
   | `34` / `35`, `44` / `45` | the lower first / second premolar |
   | `36`–`38`, `46`–`48` | the lower first / second / third molar |
 
-- **Spell numbers and units out loud**: `four-point-three millimetres`, `eighty grams`,
-  `ten degrees`, `point two two slot` — not `4.3 mm`, `80 g`, `10°`. (Amounts and angles are spoken
-  as numbers; only *tooth identifiers* are banned — see above.)
+- **Numbers shouldn't be spelled explicitly**: for example `four-point-three millimetres of positive torque`
+  should just be replaced by positive root torque or palatal root torque,
+  `ten degrees of clockwise rotation` should be just 10 degrees rotation...etc.
+  we're presenting tips and tricks not presenting specific real cases.
+  so the explanation should generalize an idea on similar situations.
 - Avoid symbols, abbreviations and diacritics that TTS mangles. Write `T-A-D` or, better,
   `mini-implant`; write `Class One`, not `Class I`.
 - Present tense, no stage directions, no "as you can see", no "this video shows".
 - Name the mechanism, then the effect: *"Each chain runs from the screw head to the wire …
-  eighty grams, pulling up and back."*
+ pulling up and back."*
 - The picture already carries the credits watermark, so the voice-over does not need to say the
   author's name.
+- Don't use too many academic vocabulary, while theses videos aren't intended for the layperson
+  they are intended for clinicians, not academics, so keep the vocabulary professional yet not
+  too complicated. It's ok to use common dental vocabularly such as posterior, anterior, mesial
+  distal, tooth names, naming auxillaries, tooth anatomy..etc.
 
 ### Pacing budget
 
