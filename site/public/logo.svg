@@ -1,0 +1,362 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img"
+    aria-label="Ortho Reels App Icon">
+    <defs>
+
+        <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#0B0C1A" />
+            <stop offset="35%" stop-color="#191740" />
+            <stop offset="70%" stop-color="#312E81" />
+            <stop offset="100%" stop-color="#151233" />
+        </linearGradient>
+
+
+        <linearGradient id="borderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#6366F1" stop-opacity="0.65" />
+            <stop offset="40%" stop-color="#312E81" stop-opacity="0.25" />
+            <stop offset="70%" stop-color="#00F2FE" stop-opacity="0.5" />
+            <stop offset="100%" stop-color="#312E81" stop-opacity="0.75" />
+        </linearGradient>
+
+
+        <radialGradient id="indigoGlow" cx="50%" cy="40%" r="60%">
+            <stop offset="0%" stop-color="#312E81" stop-opacity="0.8" />
+            <stop offset="100%" stop-color="#312E81" stop-opacity="0" />
+        </radialGradient>
+        <radialGradient id="cyanBackglow" cx="50%" cy="50%" r="45%">
+            <stop offset="0%" stop-color="#00F2FE" stop-opacity="0.25" />
+            <stop offset="100%" stop-color="#00F2FE" stop-opacity="0" />
+        </radialGradient>
+
+
+        <linearGradient id="gingivaBase" x1="50%" y1="0%" x2="50%" y2="100%">
+            <stop offset="0%" stop-color="#9D174D" />
+            <stop offset="28%" stop-color="#C82866" />
+            <stop offset="68%" stop-color="#E54D83" />
+            <stop offset="100%" stop-color="#F27DA5" />
+        </linearGradient>
+        <linearGradient id="gingivaSideShade" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#6B0F35" stop-opacity="0.45" />
+            <stop offset="20%" stop-color="#FFFFFF" stop-opacity="0" />
+            <stop offset="80%" stop-color="#FFFFFF" stop-opacity="0" />
+            <stop offset="100%" stop-color="#6B0F35" stop-opacity="0.45" />
+        </linearGradient>
+        <linearGradient id="gingivaRimHighlight" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#FBCFE8" stop-opacity="0.15" />
+            <stop offset="25%" stop-color="#FCE7F3" stop-opacity="0.7" />
+            <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.85" />
+            <stop offset="75%" stop-color="#FCE7F3" stop-opacity="0.7" />
+            <stop offset="100%" stop-color="#FBCFE8" stop-opacity="0.15" />
+        </linearGradient>
+
+
+        <linearGradient id="toothBase" x1="15%" y1="0%" x2="85%" y2="100%">
+            <stop offset="0%" stop-color="#FFFFFF" />
+            <stop offset="15%" stop-color="#FBFDFF" />
+            <stop offset="55%" stop-color="#E2EBF5" />
+            <stop offset="85%" stop-color="#C2D6EA" />
+            <stop offset="100%" stop-color="#A2BFE1" />
+        </linearGradient>
+
+
+        <linearGradient id="toothCervicalShadow" x1="50%" y1="0%" x2="50%" y2="100%">
+            <stop offset="0%" stop-color="#4B6A8F" stop-opacity="0.55" />
+            <stop offset="45%" stop-color="#4B6A8F" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id="toothSideShade" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#1E3A8A" stop-opacity="0.24" />
+            <stop offset="15%" stop-color="#FFFFFF" stop-opacity="0" />
+            <stop offset="85%" stop-color="#FFFFFF" stop-opacity="0" />
+            <stop offset="100%" stop-color="#1D2A57" stop-opacity="0.28" />
+        </linearGradient>
+
+
+        <linearGradient id="incisalTranslucency" x1="50%" y1="70%" x2="50%" y2="100%">
+            <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0" />
+            <stop offset="65%" stop-color="#93C5FD" stop-opacity="0.25" />
+            <stop offset="95%" stop-color="#60A5FA" stop-opacity="0.45" />
+            <stop offset="100%" stop-color="#3B82F6" stop-opacity="0.5" />
+        </linearGradient>
+
+
+        <linearGradient id="heavyWireGrad" gradientUnits="userSpaceOnUse" x1="20" y1="265" x2="492"
+            y2="265">
+            <stop offset="0%" stop-color="#312E81" stop-opacity="0" />
+            <stop offset="14%" stop-color="#312E81" stop-opacity="0.55" />
+            <stop offset="30%" stop-color="#4338CA" stop-opacity="0.95" />
+            <stop offset="50%" stop-color="#4F46E5" stop-opacity="1" />
+            <stop offset="70%" stop-color="#4338CA" stop-opacity="0.95" />
+            <stop offset="86%" stop-color="#312E81" stop-opacity="0.55" />
+            <stop offset="100%" stop-color="#312E81" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id="wireHighlightFade" gradientUnits="userSpaceOnUse" x1="34" y1="265"
+            x2="478" y2="265">
+            <stop offset="0%" stop-color="#818CF8" stop-opacity="0" />
+            <stop offset="18%" stop-color="#818CF8" stop-opacity="0.5" />
+            <stop offset="50%" stop-color="#C7D2FE" stop-opacity="0.9" />
+            <stop offset="82%" stop-color="#818CF8" stop-opacity="0.5" />
+            <stop offset="100%" stop-color="#818CF8" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id="wireBottomBevelFade" gradientUnits="userSpaceOnUse" x1="34" y1="265"
+            x2="478" y2="265">
+            <stop offset="0%" stop-color="#1E1B4B" stop-opacity="0" />
+            <stop offset="20%" stop-color="#1E1B4B" stop-opacity="0.7" />
+            <stop offset="50%" stop-color="#0F0D2E" stop-opacity="0.9" />
+            <stop offset="80%" stop-color="#1E1B4B" stop-opacity="0.7" />
+            <stop offset="100%" stop-color="#1E1B4B" stop-opacity="0" />
+        </linearGradient>
+
+
+        <linearGradient id="bracketBase" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#4F46E5" />
+            <stop offset="45%" stop-color="#312E81" />
+            <stop offset="100%" stop-color="#1E1B4B" />
+        </linearGradient>
+        <linearGradient id="bracketRim" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#818CF8" />
+            <stop offset="45%" stop-color="#312E81" />
+            <stop offset="100%" stop-color="#00F2FE" />
+        </linearGradient>
+
+
+        <filter id="toothShadow" x="-15%" y="-15%" width="130%" height="130%">
+            <feDropShadow dx="0" dy="16" stdDeviation="16" flood-color="#070914"
+                flood-opacity="0.65" />
+        </filter>
+        <filter id="gingivaShadow" x="-15%" y="-15%" width="130%" height="140%">
+            <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#3B0820" flood-opacity="0.45" />
+        </filter>
+        <filter id="bracketShadow" x="-25%" y="-25%" width="150%" height="150%">
+            <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0A0E24" flood-opacity="0.6" />
+        </filter>
+        <filter id="wireShadow" filterUnits="userSpaceOnUse" x="0" y="235" width="512" height="65">
+            <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#0B0C1A" flood-opacity="0.5" />
+        </filter>
+
+        <clipPath id="iconClip">
+            <rect width="512" height="512" rx="116" />
+        </clipPath>
+
+
+        <clipPath id="upperToothClip">
+            <path
+                d="M 218 86 
+               C 230 84, 244 86, 256 86 
+               C 268 86, 282 84, 294 86 
+               C 328 89, 362 104, 380 134 
+               C 398 164, 404 204, 408 248 
+               C 412 296, 416 352, 400 396 
+               C 392 416, 380 430, 362 436 
+               C 342 443, 316 438, 298 442 
+               C 284 445, 274 449, 256 449 
+               C 238 449, 228 445, 214 442 
+               C 196 438, 170 443, 150 436 
+               C 132 430, 120 416, 112 396 
+               C 96 352, 100 296, 104 248 
+               C 108 204, 114 164, 132 134 
+               C 150 104, 184 89, 218 86 Z" />
+        </clipPath>
+
+
+        <clipPath id="gingivaClip">
+            <path
+                d="M 96 124
+               C 98 78, 128 46, 178 38
+               C 214 33, 298 33, 334 38
+               C 384 46, 414 78, 416 124
+               C 417 148, 408 168, 398 170
+               C 386 140, 356 108, 314 96
+               C 292 90, 274 88, 256 88
+               C 238 88, 220 90, 198 96
+               C 156 108, 126 140, 114 170
+               C 104 168, 95 148, 96 124 Z" />
+        </clipPath>
+    </defs>
+
+
+    <g clip-path="url(#iconClip)">
+        <rect width="512" height="512" rx="116" fill="url(#bgGrad)" />
+
+
+        <circle cx="256" cy="220" r="260" fill="url(#indigoGlow)" />
+        <circle cx="256" cy="265" r="160" fill="url(#cyanBackglow)" />
+
+
+        <g stroke="#312E81" stroke-width="1" opacity="0.3" fill="none">
+            <line x1="48" y1="265" x2="80" y2="265" />
+            <line x1="432" y1="265" x2="464" y2="265" />
+            <line x1="256" y1="48" x2="256" y2="70" />
+            <line x1="256" y1="442" x2="256" y2="464" />
+            <circle cx="256" cy="265" r="230" stroke-dasharray="4 8" />
+        </g>
+
+
+        <g filter="url(#toothShadow)">
+
+            <path
+                d="M 218 86 
+               C 230 84, 244 86, 256 86 
+               C 268 86, 282 84, 294 86 
+               C 328 89, 362 104, 380 134 
+               C 398 164, 404 204, 408 248 
+               C 412 296, 416 352, 400 396 
+               C 392 416, 380 430, 362 436 
+               C 342 443, 316 438, 298 442 
+               C 284 445, 274 449, 256 449 
+               C 238 449, 228 445, 214 442 
+               C 196 438, 170 443, 150 436 
+               C 132 430, 120 416, 112 396 
+               C 96 352, 100 296, 104 248 
+               C 108 204, 114 164, 132 134 
+               C 150 104, 184 89, 218 86 Z"
+                fill="url(#toothBase)" />
+
+
+            <g clip-path="url(#upperToothClip)">
+
+                <rect x="90" y="80" width="332" height="375" fill="url(#incisalTranslucency)" />
+
+
+                <rect x="90" y="80" width="332" height="110" fill="url(#toothCervicalShadow)" />
+
+
+                <rect x="90" y="80" width="332" height="375" fill="url(#toothSideShade)" />
+
+
+                <path d="M 194 120 C 188 200, 182 320, 192 432" fill="none" stroke="#FFFFFF"
+                    stroke-width="2.5" opacity="0.35" />
+                <path d="M 196 120 C 190 200, 184 320, 194 432" fill="none" stroke="#94A3B8"
+                    stroke-width="1.2" opacity="0.25" />
+
+                <path d="M 318 120 C 324 200, 330 320, 320 432" fill="none" stroke="#FFFFFF"
+                    stroke-width="2.5" opacity="0.35" />
+                <path d="M 316 120 C 322 200, 328 320, 318 432" fill="none" stroke="#94A3B8"
+                    stroke-width="1.2" opacity="0.25" />
+
+                <path d="M 256 110 C 255 190, 254 310, 256 430" fill="none" stroke="#94A3B8"
+                    stroke-width="2" opacity="0.25" />
+
+
+                <ellipse cx="146" cy="166" rx="20" ry="12" transform="rotate(-20 146 166)"
+                    fill="#FFFFFF" opacity="0.55" />
+                <ellipse cx="366" cy="166" rx="18" ry="10" transform="rotate(20 366 166)"
+                    fill="#FFFFFF" opacity="0.5" />
+                <path d="M 136 210 Q 146 290 152 350" fill="none" stroke="#FFFFFF" stroke-width="3"
+                    stroke-linecap="round" opacity="0.4" />
+
+
+                <path d="M 126 180 Q 256 168 386 180" fill="none" stroke="#FFFFFF" stroke-width="1"
+                    opacity="0.18" />
+                <path d="M 122 215 Q 256 200 390 215" fill="none" stroke="#FFFFFF" stroke-width="1"
+                    opacity="0.16" />
+                <path d="M 116 250 Q 256 235 396 250" fill="none" stroke="#FFFFFF" stroke-width="1"
+                    opacity="0.12" />
+                <path d="M 114 285 Q 256 270 398 285" fill="none" stroke="#FFFFFF" stroke-width="1"
+                    opacity="0.12" />
+                <path d="M 116 320 Q 256 305 396 320" fill="none" stroke="#FFFFFF" stroke-width="1"
+                    opacity="0.1" />
+            </g>
+        </g>
+
+
+        <g filter="url(#gingivaShadow)">
+
+            <path
+                d="M 96 124
+               C 98 78, 128 46, 178 38
+               C 214 33, 298 33, 334 38
+               C 384 46, 414 78, 416 124
+               C 417 148, 408 168, 398 170
+               C 386 140, 356 108, 314 96
+               C 292 90, 274 88, 256 88
+               C 238 88, 220 90, 198 96
+               C 156 108, 126 140, 114 170
+               C 104 168, 95 148, 96 124 Z"
+                fill="url(#gingivaBase)" />
+
+
+            <g clip-path="url(#gingivaClip)">
+
+                <rect x="90" y="30" width="332" height="150" fill="url(#gingivaSideShade)" />
+
+
+                <path
+                    d="M 114 164 C 126 136, 156 104, 198 92 C 220 86, 238 84, 256 84 C 274 84, 292 86, 314 92 C 356 104, 386 136, 398 164"
+                    fill="none" stroke="url(#gingivaRimHighlight)" stroke-width="5"
+                    stroke-linecap="round" />
+
+
+                <ellipse cx="256" cy="62" rx="68" ry="11" fill="#FBCFE8" opacity="0.22" />
+                <ellipse cx="144" cy="112" rx="16" ry="7" transform="rotate(-32 144 112)"
+                    fill="#FCE7F3" opacity="0.22" />
+                <ellipse cx="368" cy="112" rx="16" ry="7" transform="rotate(32 368 112)"
+                    fill="#FCE7F3" opacity="0.22" />
+
+
+                <path
+                    d="M 114 170 C 126 140, 156 108, 198 96 C 220 90, 238 88, 256 88 C 274 88, 292 90, 314 96 C 356 108, 386 140, 398 170"
+                    fill="none" stroke="#831843" stroke-width="2" opacity="0.55" />
+            </g>
+        </g>
+
+
+        <g filter="url(#wireShadow)">
+
+            <rect x="20" y="253" width="472" height="24" rx="12" fill="url(#heavyWireGrad)" />
+
+            <rect x="34" y="256" width="444" height="4" rx="2" fill="url(#wireHighlightFade)" />
+
+            <rect x="52" y="262" width="408" height="2" rx="1" fill="url(#wireHighlightFade)"
+                opacity="0.55" />
+
+            <rect x="34" y="271" width="444" height="3.5" rx="1.75" fill="url(#wireBottomBevelFade)" />
+        </g>
+
+
+        <g filter="url(#bracketShadow)">
+
+            <g>
+
+                <rect x="194" y="210" width="34" height="34" rx="8" fill="#1E1B4B" stroke="#312E81"
+                    stroke-width="3.5" />
+                <rect x="194" y="210" width="34" height="34" rx="8" fill="none" stroke="#00F2FE"
+                    stroke-width="1.2" opacity="0.75" />
+
+
+                <rect x="284" y="210" width="34" height="34" rx="8" fill="#1E1B4B" stroke="#312E81"
+                    stroke-width="3.5" />
+                <rect x="284" y="210" width="34" height="34" rx="8" fill="none" stroke="#00F2FE"
+                    stroke-width="1.2" opacity="0.75" />
+
+
+                <rect x="194" y="286" width="34" height="34" rx="8" fill="#1E1B4B" stroke="#312E81"
+                    stroke-width="3.5" />
+                <rect x="194" y="286" width="34" height="34" rx="8" fill="none" stroke="#00F2FE"
+                    stroke-width="1.2" opacity="0.75" />
+
+
+                <rect x="284" y="286" width="34" height="34" rx="8" fill="#1E1B4B" stroke="#312E81"
+                    stroke-width="3.5" />
+                <rect x="284" y="286" width="34" height="34" rx="8" fill="none" stroke="#00F2FE"
+                    stroke-width="1.2" opacity="0.75" />
+
+
+                <rect x="204" y="220" width="104" height="90" rx="20" fill="url(#bracketBase)"
+                    stroke="url(#bracketRim)" stroke-width="4.5" />
+
+
+                <g>
+
+                    <path d="M 246 242 L 278 265 L 246 288 Z" fill="#00F2FE" opacity="0.35"
+                        transform="translate(0, 1)" />
+
+                    <path d="M 245 241 L 277 265 L 245 289 Z" fill="#FFFFFF" stroke="#FFFFFF"
+                        stroke-width="4" stroke-linejoin="round" />
+                </g>
+            </g>
+        </g>
+
+
+        <rect x="4" y="4" width="504" height="504" rx="112" fill="none" stroke="url(#borderGrad)"
+            stroke-width="3" />
+    </g>
+</svg>

@@ -1,0 +1,39 @@
+{
+  "name": "orthoreels-site",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "orthoreels — a clinical motion library for orthodontists. Cloudflare Workers + D1 + R2.",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c cyan,magenta \"pnpm run dev:api\" \"pnpm run dev:web\"",
+    "dev:web": "vite --port 8788 --strictPort",
+    "dev:api": "wrangler dev --port 8787 --local",
+    "build": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.worker.json --noEmit && vite build",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.worker.json --noEmit",
+    "deploy": "pnpm run build && wrangler deploy",
+    "preview": "vite preview --port 8789",
+    "db:migrate:local": "wrangler d1 migrations apply cusp-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply cusp-db --remote",
+    "cf:types": "wrangler types --include-runtime=false"
+  },
+  "dependencies": {
+    "lucide-react": "^1.89.0",
+    "posthog-js": "^1.458.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261208.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.2.0",
+    "concurrently": "^10.1.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.8",
+    "wrangler": "^4.172.1"
+  }
+}

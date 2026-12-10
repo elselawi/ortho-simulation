@@ -4,6 +4,32 @@ A procedural, anatomically sculpted **3D orthodontic simulation studio** built i
 
 ---
 
+## orthoreels — the video library for these cases
+
+The rendered reels now have a home: **[orthoreels](https://cusp-ortho.alisaleem.workers.dev)**, a vertical,
+searchable clinical motion library built on Cloudflare Workers, D1 and R2 —
+made with love in Mosul, Iraq by **[Dr. Ali A. Saleem](https://blog.apexo.app/)**.
+
+- Fixed-height app shell: header rail on the left, horizontal reel shelf in the centre, About/footer rail on the right. No vertical page scroll; mobile moves the header top and replaces the right rail with a bottom app navbar (Feed + About).
+- Public library with tag filters, full-text search and curated/newest/most-watched sorting.
+- Deep-indigo (`#312E81`) brand accent throughout the public app, watch feed and studio, with the supplied tooth/wire/play logo used in the header, feed, studio and metadata.
+- Instagram-style vertical feed: swipe, arrow keys, `Space` to pause, seek, mute, fullscreen,
+  like, share and deep links, plus a clean video-only view (`V`).
+- Protected admin studio for uploading a vertical reel, auto-capturing its poster, writing the
+  case note and transcript, tagging the procedure, and publishing or drafting it.
+- PostHog audience analytics in the studio: pageviews, visitors, reel plays, engagement, top
+  reels, referrers, countries and searches.
+- Search/AI discovery built in: structured data, video sitemap, RSS, transcripts,
+  `/llms.txt`, `/llms-full.txt` and a machine-readable catalog.
+- The launch library contains the deep-bite TAD case plus three chapter clips cut from the same
+  render.
+
+Run it with `cd site && pnpm install && pnpm dev`. Full documentation, deployment notes,
+credentials, API and rebranding checklist live in **[site/README.md](site/README.md)**.
+
+---
+
+
 ## What's Included Out of the Box
 
 ### 1. Default Baseline: Angle Class I Permanent Dentition (`src/scenarios/class-i-baseline.ts`)
@@ -32,10 +58,12 @@ Ready for any simulation (and individually inspectable in 3D via the sidebar's *
 ### 3. AI Skill Package (`.agents/skills/ortho-simulation/`)
 Auto-discovered by DSH and cross-agent tools (`.agents/skills/` standard):
 - `SKILL.md` — Concise authoring workflow & rules, including the `satisfies Scenario` type contract
-- `references/coordinate-system-and-teeth.md` — 32-tooth lookup & anatomical axis conventions
-- `references/auxiliaries-catalog.md` — Complete auxiliary & anchor API reference
-- `references/biomechanics-recipes.md` — 8 clinical orthodontic blueprints
+- `references/scenario-structure.md` — Module shape, stage inheritance, archwires, viewer and URL parameters
+- `references/coordinate-system-and-teeth.md` — 32-tooth lookup, movement axes, brackets and jaw offsets
+- `references/auxiliaries-catalog.md` — Anchor formats and the 19 auxiliary types
+- `references/biomechanics-recipes.md` — 9 clinical orthodontic blueprints
 - `references/scenario-template.ts` — Copy-ready, type-checked declarative scenario template
+- `references/reel-video-workflow.md` — Deterministic 9:16 reel, transcript, captions and voice-over
 
 ---
 

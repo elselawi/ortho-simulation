@@ -1,0 +1,50 @@
+{
+  // The Cloudflare Worker name is kept as cusp-ortho so the existing public URL,
+  // D1/R2 bindings and secrets stay stable across the orthoreels rebrand.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cusp-ortho",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "POSTHOG_PROJECT_ID": "805982",
+    "POSTHOG_API_HOST": "https://us.posthog.com"
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/",
+      "/api/*",
+      "/media/*",
+      "/watch/*",
+      "/admin",
+      "/admin/*",
+      "/sitemap.xml",
+      "/robots.txt",
+      "/llms.txt",
+      "/llms-full.txt",
+      "/catalog.json",
+      "/feed.xml"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "cusp-db",
+      "database_id": "7000f903-148f-4bbb-8739-6f5c466cca3a",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "cusp-media"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}
