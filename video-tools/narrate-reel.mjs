@@ -44,6 +44,59 @@ const DEFAULT_PROJECT = `${process.env.HOME}/Movies/ConcatReels/orthosim-tts`;
 const DEFAULT_MODEL = 'kokoro-82m-v1.0';
 const DEFAULT_VOICE = 16; // am_michael — warm neutral male voice (see docs for the index map)
 
+/**
+ * Short stings for the verdict badges, synthesised on the fly so the pipeline needs no audio
+ * assets. Descending pair = "wrong", rising pair = "right", single soft note = "warn"; each note
+ * is faded at both ends so the concat never clicks.
+ */
+const STING_NOTES = {
+  wrong: [[330, 0.16], [247, 0.32]],
+  right: [[523, 0.12], [784, 0.28]],
+  warn: [[294, 0.22]]
+};
+
+/** Render one WAV per tone in use and return [{ file, start, gain }] ready for the mix. */
+function buildStingers(ffmpeg, outDir, verdicts) {
+  mkdirSync(outDir, { recursive: true });
+  const files = {};
+  for (const tone of new Set(verdicts.map((v) => v.tone))) {
+    const notes = STING_NOTES[tone] ?? STING_NOTES.warn;
+    const file = resolve(outDir, `${tone}.wav`);
+    const sources = [];
+    for (const [freq, dur] of notes) {
+      sources.push('-f', 'lavfi', '-i', `sine=frequency=${freq}:duration=${dur}`);
+    }
+    const shaped = notes.map(([, dur], i) => {
+      const fadeOut = Math.max(0.02, dur - 0.06).toFixed(3);
+      return `[${i}:a]afade=t=in:st=0:d=0.008,afade=t=out:st=${fadeOut}:d=0.05[a${i}]`;
+    });
+    const labels = notes.map((_, i) => `[a${i}]`).join('');
+    execFileSync(
+      ffmpeg,
+      [
+        '-hide_banner',
+        '-y',
+        '-loglevel',
+        'error',
+        ...sources,
+        '-filter_complex',
+        `${shaped.join(';')};${labels}concat=n=${notes.length}:v=0:a=1,lowpass=f=3200[out]`,
+        '-map',
+        '[out]',
+        '-ar',
+        '48000',
+        '-ac',
+        '1',
+        file
+      ],
+      { stdio: 'ignore' }
+    );
+    files[tone] = file;
+  }
+  // Land the sting just after the cut so it reads as a reaction, not as a click on the edit.
+  return verdicts.map((v) => ({ file: files[v.tone], start: v.start + 0.18, gain: 0.42 }));
+}
+
 function parseArgs(argv) {
   const opts = {
     target: null,
@@ -145,7 +198,9 @@ async function main() {
       const generated = await speak(client, projectPath, { text: cue.text, model, voice });
       const target = resolve(voiceDir, `cue-${index}.wav`);
       copyFileSync(generated, target);
-      // Trim the lead-in/tail silence so a cue starts on its timecode instead of drifting in.
+      // Trim only the lead-in. Never tail-trim the TTS: both the old two-sided -45 dB trim and
+      // the later 0.04 s tail window clipped final phonemes on some sentences. Keep the raw tail
+      // and add at most 0.05 s; if the natural tail overruns a cue window, move the next line.
       execFileSync(ffmpegBinary(), [
         '-hide_banner',
         '-loglevel',
@@ -154,10 +209,8 @@ async function main() {
         '-i',
         target,
         '-af',
-        'silenceremove=start_periods=1:start_duration=0:start_threshold=-45dB:detection=peak,' +
-          'areverse,' +
-          'silenceremove=start_periods=1:start_duration=0:start_threshold=-45dB:detection=peak,' +
-          'areverse',
+        'silenceremove=start_periods=1:start_duration=0:start_threshold=-50dB:detection=peak,' +
+          'apad=pad_dur=0.05',
         '-ar',
         '24000',
         '-ac',
@@ -203,16 +256,30 @@ async function main() {
     : resolve(outDir, `${scenario}-final.mp4`);
 
   const inputs = ['-hide_banner', '-y', '-loglevel', 'error', '-i', videoPath];
-  for (const cue of spoken) inputs.push('-i', cue.file);
+
+  // Sound design: every verdict badge that the picture burns in also gets a short sting under
+  // the voice, so "not the fix" lands as a judgement rather than as an instruction.
+  const verdicts = Array.isArray(timeline.tags) ? timeline.tags : [];
+  const stingers = verdicts.length ? buildStingers(ffmpeg, resolve(outDir, 'sfx'), verdicts) : [];
+  if (stingers.length) {
+    log(`${ANSI.dim}${stingers.length} verdict sting(s) mixed under the voice${ANSI.reset}`);
+  }
+
+  const tracks = [
+    ...spoken.map((cue) => ({ file: cue.file, start: cue.start, gain: 1 })),
+    ...stingers
+  ];
+  for (const track of tracks) inputs.push('-i', track.file);
 
   const chain = [];
-  spoken.forEach((cue, i) => {
-    const delayMs = Math.round(cue.start * 1000);
-    chain.push(`[${i + 1}:a]adelay=${delayMs}:all=1[a${i}]`);
+  tracks.forEach((track, i) => {
+    const delayMs = Math.round(track.start * 1000);
+    const gain = track.gain === 1 ? '' : `volume=${track.gain},`;
+    chain.push(`[${i + 1}:a]${gain}adelay=${delayMs}:all=1[a${i}]`);
   });
-  const mixed = spoken.map((_, i) => `[a${i}]`).join('');
+  const mixed = tracks.map((_, i) => `[a${i}]`).join('');
   chain.push(
-    `${mixed}amix=inputs=${spoken.length}:normalize=0:duration=longest,` +
+    `${mixed}amix=inputs=${tracks.length}:normalize=0:duration=longest,` +
       `pan=stereo|c0=c0|c1=c0,` +
       `apad,atrim=0:${timeline.duration.toFixed(3)},` +
       `loudnorm=I=-16:TP=-1.5:LRA=11[aout]`

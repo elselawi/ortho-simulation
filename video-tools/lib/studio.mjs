@@ -158,6 +158,9 @@ export async function openStudio({ baseUrl, scenarioId, width, height, log = () 
         });
         sim.sceneManager.setLabelMode(d.labels ? 'fdi' : 'off');
         sim.uiController?.setTheme(d.theme);
+        // Arch separation is a display-only cutaway: it opens the bite so a lingual band can be
+        // traced between the arches without passing through a crown.
+        sim.dentalModel.setArchSeparation(d.separation ?? 0);
       }, display);
       await paintBackdrop(page, display.theme);
     },

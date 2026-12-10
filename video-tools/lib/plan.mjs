@@ -48,12 +48,17 @@ export const DEFAULTS = {
     brackets: true,
     wires: true,
     labels: false,
-    theme: 'studio'
+    theme: 'studio',
+    /** Vertical arch separation in mm (0 = occluded); useful for tracing a lingual band. */
+    separation: 0
   }
 };
 
 /** Average narration speed used for pacing checks (words per second, ~144 wpm). */
 export const NARRATION_WPS = 2.4;
+
+/** Verdict badge tones → the colour the encoder paints behind the text. */
+export const TAG_TONES = ['warn', 'wrong', 'right'];
 
 export class PlanError extends Error {}
 
@@ -140,6 +145,29 @@ function normalizeDisplay(display = {}, base) {
   return { ...base, ...display };
 }
 
+/**
+ * An optional on-screen verdict badge, burned into the picture for the length of the shot.
+ * `tone` decides the colour and which stinger the narrator layer mixes underneath:
+ *   'warn'  amber — "this is the tempting move"      (not yet judged)
+ *   'wrong' red   — "this is not how to do it"       (failed attempt)
+ *   'right' green — "this is the correction"         (accepted approach)
+ * The text is short, uppercase and plain ASCII on purpose: it is drawn with ffmpeg drawtext.
+ */
+function normalizeTag(tag, shotId) {
+  if (tag === undefined || tag === null) return null;
+  if (typeof tag !== 'object' || Array.isArray(tag)) {
+    fail(`shot "${shotId}": "tag" must be an object like { text: 'NOT THE FIX', tone: 'wrong' }`);
+  }
+  if (typeof tag.text !== 'string' || !tag.text.trim()) {
+    fail(`shot "${shotId}": tag.text is required`);
+  }
+  const tone = tag.tone ?? 'warn';
+  if (!TAG_TONES.includes(tone)) {
+    fail(`shot "${shotId}": tag.tone must be one of ${TAG_TONES.join(', ')} (got "${tone}")`);
+  }
+  return { text: tag.text.trim(), tone };
+}
+
 /** Words-per-second estimate for a narration line. */
 export function speechSeconds(text) {
   const words = String(text).trim().split(/\s+/).filter(Boolean).length;
@@ -218,7 +246,8 @@ export function normalizePlan(raw, planPath) {
       motion,
       camera: normalizeCamera(shot.camera, id),
       display: normalizeDisplay(shot.display, display),
-      lines
+      lines,
+      tag: normalizeTag(shot.tag, id)
     };
   });
 
@@ -299,6 +328,7 @@ export function compileTimeline(plan, stages) {
     }
 
     const frames = Math.round(duration * plan.fps);
+    const endVideo = cursor + frames / plan.fps;
     shots.push({
       ...shot,
       stageId: stage.id,
@@ -307,15 +337,20 @@ export function compileTimeline(plan, stages) {
       frames,
       rate,
       startVideo: cursor,
-      endVideo: cursor + frames / plan.fps,
-      scenarioStart: stage.startTime + shot.at
+      endVideo,
+      scenarioStart: stage.startTime + shot.at,
+      // A badge covers its shot exactly; both passes need the same absolute window.
+      tag: shot.tag ? { ...shot.tag, start: cursor, end: endVideo } : null
     });
     cursor += frames / plan.fps;
-  }
+  };
+
+  const tags = shots.filter((s) => s.tag).map((s) => s.tag);
 
   return {
     ...plan,
     shots,
+    tags,
     duration: cursor,
     totalFrames: shots.reduce((n, s) => n + s.frames, 0),
     warnings

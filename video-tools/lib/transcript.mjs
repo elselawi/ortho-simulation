@@ -155,7 +155,12 @@ export function buildTranscript(timeline, cues, { videoFile, srtFile }) {
     .map((s) => {
       const stage = `${s.stage}. ${s.stageName}`.replace(/\|/g, '/');
       const motion = s.motion === 'morph' ? `morph @ ${(s.rate * 100).toFixed(0)}%` : 'still';
-      return `| ${s.startVideo.toFixed(1)}s | ${s.duration.toFixed(1)}s | ${stage} | ${s.camera.preset} | ${motion} |`;
+      const verdict = s.tag
+        ? `${s.tag.tone === 'wrong' ? '**✗ ' : s.tag.tone === 'right' ? '**✓ ' : ''}${s.tag.text}${
+            s.tag.tone === 'warn' ? '' : '**'
+          }`
+        : '—';
+      return `| ${s.startVideo.toFixed(1)}s | ${s.duration.toFixed(1)}s | ${stage} | ${s.camera.preset} | ${motion} | ${verdict} |`;
     })
     .join('\n');
 
@@ -175,6 +180,9 @@ export function buildTranscript(timeline, cues, { videoFile, srtFile }) {
 - Each numbered line below is **one TTS unit**. Read them in order; the timecode is where the line must start in the finished video.
 - The picture is delivered silent. \`npm run reel:narrate -- <scenario>\` generates this voice-over automatically into \`<scenario>-final.mp4\`; doing it by hand means one clip per line, dropped at the given timecode, then mixed.
 - \`${srtFile.split('/').pop()}\` already contains the same narration split into caption-sized cues, timed to the same clock — import it directly into your editor.
+- A **Verdict** in the storyboard is an on-screen badge burned into the picture, with a matching
+  sound sting under the voice. Wrong attempts are labelled as wrong on screen, in the audio and in
+  the narration — never merely described as if they were the technique.
 - Speech budget: **${words} spoken words in ${timeline.duration.toFixed(0)}s** (≈${duty}% of the runtime at 2.4 words/s), leaving room to breathe.
 
 ## Narration script
@@ -183,8 +191,8 @@ ${script}
 
 ## Storyboard
 
-| Video start | Length | Scenario stage | Camera | Motion |
-| ---: | ---: | --- | --- | --- |
+| Video start | Length | Scenario stage | Camera | Motion | Verdict |
+| ---: | ---: | --- | --- | --- | --- |
 ${shotRows}
 
 ## Timing notes
@@ -205,6 +213,12 @@ export function buildTimelineJson(timeline, cues, extra = {}) {
     duration: Number(timeline.duration.toFixed(3)),
     totalFrames: timeline.totalFrames,
     ...extra,
+    tags: (timeline.tags ?? []).map((t) => ({
+      text: t.text,
+      tone: t.tone,
+      start: Number(t.start.toFixed(3)),
+      end: Number(t.end.toFixed(3))
+    })),
     shots: timeline.shots.map((s) => ({
       id: s.id,
       label: s.label,
@@ -217,6 +231,7 @@ export function buildTimelineJson(timeline, cues, extra = {}) {
       motion: s.motion,
       morphRate: s.rate ? Number(s.rate.toFixed(3)) : null,
       camera: { preset: s.camera.preset, margin: s.camera.margin, centerY: s.camera.centerY },
+      verdict: s.tag ? { text: s.tag.text, tone: s.tag.tone } : null,
       lines: s.lines.map((l) => ({ text: l.text, at: l.at }))
     })),
     cues: cues.map((c) => ({

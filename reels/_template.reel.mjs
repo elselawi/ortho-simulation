@@ -67,6 +67,16 @@ export default {
       display: { forces: false },
 
       /**
+       * Optional verdict badge, burned into the picture for the whole shot.
+       *   tone 'warn'  amber  — the tempting move, before the viewer has seen it fail
+       *   tone 'wrong' red    — a technique that is not the fix (descending sting under the voice)
+       *   tone 'right' green  — the correction            (rising sting under the voice)
+       * Text is uppercased and stripped to A-Z 0-9 space -; keep it ≤ 24 characters.
+       * Omit it entirely on neutral shots: the badge marks a judgement, not a caption.
+       */
+      // tag: { text: 'NOT THE WAY TO DO IT', tone: 'wrong' },
+
+      /**
        * Narration. One entry = one TTS unit = one caption source.
        * `at` is seconds into the shot. Keep each line short enough for its window:
        * budget roughly 2.4 words per second, and leave ~0.5 s of air after each line.

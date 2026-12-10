@@ -177,7 +177,8 @@ async function main() {
     );
     log(
       `${ANSI.dim}${cues.length} narration lines · ` +
-        `${cues.reduce((n, c) => n + c.words, 0)} words${ANSI.reset}`
+        `${cues.reduce((n, c) => n + c.words, 0)} words` +
+        `${timeline.tags.length ? ` · ${timeline.tags.length} verdict badges` : ''}${ANSI.reset}`
     );
 
     for (const warning of timeline.warnings) log(`${ANSI.yellow}pacing: ${warning}${ANSI.reset}`);
@@ -211,6 +212,7 @@ async function main() {
       fadeIn: plan.fadeIn,
       fadeOut: plan.fadeOut,
       watermark,
+      tags: timeline.tags,
       title: plan.title,
       author: plan.author
     });

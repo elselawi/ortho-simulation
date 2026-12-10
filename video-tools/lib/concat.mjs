@@ -140,13 +140,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Create the scratch project if it is not on disk yet, then return its path. */
 export async function ensureProject(client, projectPath) {
-  if (existsSync(join(projectPath, 'concat.json'))) return projectPath;
-  const slash = projectPath.lastIndexOf('/');
-  const location = projectPath.slice(0, slash);
-  const name = projectPath.slice(slash + 1);
-  await client.call('project.create', { location, name });
-  if (!existsSync(join(projectPath, 'concat.json'))) {
-    throw new ConcatError(`Concat did not create a project at ${projectPath}`);
+  const marker = join(projectPath, 'concat.json');
+  if (!existsSync(marker)) {
+    const slash = projectPath.lastIndexOf('/');
+    const location = projectPath.slice(0, slash);
+    const name = projectPath.slice(slash + 1);
+    await client.call('project.create', { location, name });
+    if (!existsSync(marker)) {
+      throw new ConcatError(`Concat did not create a project at ${projectPath}`);
+    }
+    return projectPath;
+  }
+  // A project can exist on disk while Concat has it closed, and `speech.speak` into a closed
+  // project fails with `notOpen` even though auth succeeded. `project.open` is idempotent.
+  try {
+    await client.call('project.open', { path: projectPath });
+  } catch (err) {
+    throw new ConcatError(
+      `Concat could not open the scratch project ${projectPath}: ${err.message}\n` +
+        `Open it once in the Concat window, then re-run.`
+    );
   }
   return projectPath;
 }
