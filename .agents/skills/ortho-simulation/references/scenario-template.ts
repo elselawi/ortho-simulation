@@ -3,8 +3,8 @@
  *
  * Copy to `src/scenarios/<your-kebab-slug>.ts`, customize the clinical case, then verify with:
  *   npm run typecheck          # DSL contract (src/ortho/core/scenarioTypes.ts)
- *   npm run validate:scenarios # tooth IDs, anchors, clinical plausibility
- * Vite auto-discovers this file — no imports or registry edits needed!
+ *   npm run validate:scenarios # tooth IDs, anchors, structural warnings
+ * Vite auto-discovers the copied file — no imports or registry edits needed!
  *
  * The `satisfies Scenario` annotation is what turns the prose docs into compiler errors:
  * a mistyped pose axis, unknown auxiliary type, or wrong field type fails `typecheck`.

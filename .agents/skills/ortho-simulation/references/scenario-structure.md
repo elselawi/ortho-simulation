@@ -1,0 +1,197 @@
+# Scenario Modules, Stages & Viewer
+
+`src/ortho/core/scenarioTypes.ts` is the compiler-checked contract. This file explains the runtime
+behavior the types cannot express: how a module is assembled, how stages inherit poses, how wires
+are replaced, and how to preview the result. Start from `references/scenario-template.ts` for a
+working file.
+
+---
+
+## 1. Module shape
+
+A scenario module default-exports a `Scenario`:
+
+```ts
+import type { Scenario } from '../ortho/core/scenarioTypes.ts';
+
+export default {
+  meta: { id: 'my-case', title: 'My Case' },
+  setup: { /* t = 0 */ },
+  stages: [ /* ordered treatment pathway */ ]
+} satisfies Scenario;
+```
+
+### `meta`
+
+| Field | Required | Use |
+|---|---|---|
+| `id` | **yes** | Unique kebab-case id; used by `?scenario=`, the reel plan's `scenario` field, and the selector. |
+| `title` | **yes** | Selector label and baseline title. |
+| `subtitle` | no | Short line shown when the scenario has no timeline. |
+| `classification` | no | Free-text Angle classification, e.g. `'Angle Class II Division 1'`. Stored; the current viewer does not render it. |
+| `category` | no | Free-text grouping label. Stored; the current viewer does not render it. |
+| `defaultCamera` | no | Camera preset applied when the scenario is selected from the selector. The load-time camera comes from `?view=` (default `frontal`). |
+| `summary` | no | Fallback description for a scenario without stages. |
+
+### `setup` (t = 0)
+
+`setup` is the starting state, not a stage. If `stages` is omitted, the setup is the whole static
+scene.
+
+| Field | Default | Notes |
+|---|---|---|
+| `teeth` | ideal Class I | Per-tooth deltas. |
+| `archShifts` | all zero | Partial upper/lower jaw offsets. |
+| `brackets` | `slotSize: '0.022'`, `placement: 'mid'` | Arch-wide slot/height config; see the coordinate reference. |
+| `wires` | `0.019x0.025"` SS, both arches, visible | |
+| `auxiliaries` | `[]` | |
+
+### `stages`
+
+| Field | Default | Behavior |
+|---|---|---|
+| `id` | `stage-N` | Stable identifier. |
+| `name` | `Stage N+1` | Label in the stage chips and transcript. |
+| `timeframe` | `Step N+1` | Free-text clinical period (e.g. `Months 1–4`). |
+| `description`, `mechanicsNote` | empty | Prose shown in the stage HUD. |
+| `duration` | `4.0` | Animation seconds; clamped to at least `0.1`. The timeline is the sum of stage durations. |
+| `easing` | `easeInOutCubic` | `linear`, `easeInOutCubic`, `easeOutCubic`, `easeInOutSine`, or `easeOutQuint`. |
+| `cameraHint` | none | Applied when jumping to the stage from a timeline chip or `Alt`+digit; autoplay does not apply it. |
+| `teeth` | inherit | Pose deltas; see the merge rule below. |
+| `archShifts` | inherit | Partial per-arch offset; omitted axes keep their previous value. |
+| `resetToIdeal` | `false` | Restart tooth poses and arch shifts from ideal before applying this stage's values. |
+| `wires` | inherit | Defining it replaces the whole wire set. |
+| `auxiliaries` | inherit | Defining it replaces the whole auxiliary list. |
+| `forceVectors` | `[]` | Shorthand `forceVector` entries, appended after `auxiliaries`. |
+
+---
+
+## 2. Stage inheritance — the part that surprises
+
+Every stage interpolates from the **previous stage's end pose** to its own end pose. Stage 0 starts
+from `setup`.
+
+**A stage's `teeth` values are end-state deltas from ideal, not increments.** They merge
+field-by-field onto the inherited pose:
+
+```ts
+// setup
+teeth: { '11': { mesial: 2, torque: 6 } }
+
+// stage 1 — only names the distal field
+teeth: { '11': { distal: 1 } }
+
+// result: mesial 2, distal 1 (net 1 mm mesial), torque 6 inherited
+```
+
+To reverse a movement, clear the field that produced it:
+
+```ts
+// retract 5 mm from the same starting point
+teeth: { '11': { mesial: 0, distal: 5 } }
+```
+
+**Clearing is not the same as crossing the ideal.** The values are deltas from ideal, so a tooth
+extruded by 2 mm is corrected with `extrusion: 0`; `intrusion: 2` would put it 2 mm apical to ideal
+(4 mm of movement). Use `intrusion` only for movement beyond the ideal occlusal plane, and
+`distal` only for movement distal to ideal.
+
+The same rule applies to `lingual`/`palatal` versus `buccal`, and to `intrusion` versus
+`extrusion`/`occlusal`. Values on axes you do not name survive from the previous stage, even when
+the clinical direction has reversed.
+
+Other inheritance rules:
+
+- **`resetToIdeal`** resets tooth poses and arch shifts to ideal, then applies this stage's values.
+  It does **not** clear `missing` / `bracket` flags, wires, or auxiliaries.
+- **`wires` is replaced, not merged.** Omit it to inherit the previous stage's wires; define it and
+  you must describe every arch you want. An omitted arch falls back to the default
+  `0.019x0.025"` SS wire, not to that arch's previous wire.
+- **`auxiliaries` is replaced, not merged.** Omit it to inherit; define it and the previous list is
+  discarded. Named anchors (`{ aux: '...' }`, `{ tad: '...' }`) must be declared in the same stage.
+- **`missing` and `bracket` flags persist** across stages until another stage changes them, even
+  through `resetToIdeal`.
+- **`forceVectors` are additive.** They are appended to the stage's auxiliary list; they do not
+  replace it.
+
+---
+
+## 3. Archwires (`setup.wires` and `stages[i].wires`)
+
+`WiresSpec` has `upper`, `lower`, and `extra` (segmented/overlay wires). Each wire is a `WireSpec`:
+
+```ts
+wires: {
+  upper: {
+    alloy: 'ss',                          // ss | niti | cu-niti | tma | beta-ti
+    size: '0.019x0.025"',                 // e.g. '0.014"', '0.016"', '0.016x0.022"'
+    profile: 'rectangular',               // round | rectangular
+    visible: true,                        // false hides the wire but keeps it in the scene
+    teeth: null,                          // optional subset, e.g. ['17','16','15']
+    reverseCurveOfSpee: 0,                // false/number (depth; true = 1)
+    loops: [
+      { between: ['12', '13'], style: 't-loop', height: 6.2, width: 2.6 }
+    ]
+  },
+  lower: { alloy: 'niti', size: '0.016"', profile: 'round' },
+  extra: [
+    { arch: 'upper', alloy: 'tma', size: '0.017x0.025"', teeth: ['12', '11', '21', '22'] }
+  ]
+}
+```
+
+- **Removing a wire:** `upper: false` / `lower: false`. `visible: false` only hides it (e.g. a
+  debond stage) and leaves the geometry active.
+- **Loop styles:** `t-loop` (default), `teardrop`, or a custom string (rendered as the T-loop
+  shape). `between` must name two adjacent teeth.
+- **`reverseCurveOfSpee`:** `true` uses a depth of 1; a number sets the depth. The rendered
+  mid-arch offset is 40% of that value, so `2.2` draws about 0.9 mm.
+- **`extra`:** overlay or segmented wire; `arch` is required.
+- **`segments`** exists on `WireSpec` but the current engine does not consume it. Use `extra` for
+  segmented wires.
+- **Define both arches when a stage changes wires** (see the replacement rule above).
+
+---
+
+## 4. Preview, validation, and camera
+
+### Commands
+
+| Command | Checks |
+|---|---|
+| `npm run typecheck` | The TypeScript contract, including every scenario and the `.agents` template. |
+| `npm run validate:scenarios` | Loads every scenario and checks `meta`, duplicate ids, camera presets, easing, bracket slots/placements, tooth IDs, upper/lower wire alloys and loop tooth IDs, auxiliary `type` values, and named anchor references. Warns on missing stage names and displacements over 8 mm vertical / 12 mm sagittal. |
+| `npm run check` | Runs both. |
+
+The validator is structural, not a clinical review. It will not tell you that an anchorage plan or
+a force level is wrong.
+
+### URL parameters
+
+| Parameter | Meaning |
+|---|---|
+| `scenario=<meta.id>` | Load a scenario; unknown ids fall back to the first scenario. |
+| `stage=<0-based index>` | Seek to a stage start. |
+| `view=<preset>` | Camera preset; defaults to `frontal`. |
+| `gingiva=<0..100>` | Gingiva opacity (root X-ray). |
+| `slot=<0.018 / 0.022>` | Bracket slot size override. |
+| `placement=<apical / mid / coronal>` | Bracket height override. |
+| `preview=<aux type>` | Open the auxiliary preview for a supported type. |
+| `autoplay=1` (or `true`) | Start the timeline. |
+
+Example: `http://localhost:5173/?scenario=class-ii-diastema&stage=2&view=threeQuarterRight&autoplay=1`
+
+### Camera presets
+
+| Key | Preset |
+|---|---|
+| `1` | `frontal` |
+| `2` | `threeQuarterRight` |
+| `3` | `threeQuarterLeft` |
+| `4` | `rightBuccal` |
+| `5` | `leftBuccal` |
+| `6` | `upperOcclusal` (hides the lower arch) |
+| `7` | `lowerOcclusal` (hides the upper arch) |
+| `8` | `overjet` |
+
+Shot selection and 9:16 framing for reels are covered in `references/reel-video-workflow.md`.

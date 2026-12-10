@@ -1,329 +1,320 @@
-# Modular Auxiliaries & Anchors Catalog
+# Anchors & Auxiliaries Catalog
 
-Every auxiliary listed here is implemented in `src/ortho/auxiliaries/` and updates dynamically every animation frame as teeth move and jaws open.
+There are **19 auxiliary `type` values**. Each is implemented in `src/ortho/auxiliaries/` and
+updates every animation frame as teeth move. The field names, enums, and required shapes are
+compiler-checked in `src/ortho/core/scenarioTypes.ts` (`AuxSpec`, `AnchorRef`, `AnchorSite`,
+`WireSpec`, `ToothPose`); that file lists every optional tuning field. This reference covers the
+anchors and the fields that matter clinically.
 
-> **Authoritative contract:** the field names, enums, and required shapes below are typed in
-> `src/ortho/core/scenarioTypes.ts` (the `AuxSpec` discriminated union plus `AnchorRef`, `AnchorSite`,
-> `WireSpec`, and `ToothPose`). That file is compiler-checked — if this document and the types ever
-> disagree, the types win. Run `npm run typecheck` to catch drift before rendering.
+Archwires are part of `setup.wires` / `stages[i].wires`, not the auxiliary list; their schema is in
+`references/scenario-structure.md`. Only the fields shown in the examples and notes below are read by
+the current factories; the type file may also declare tuning fields that are not rendered yet.
 
----
-
-## 1. Anchor Reference Formats (Used by `anchor`, `from`, `to`, `anchors`, `origin`, `target`)
-
-1. **String tooth shorthand** (resolves to bracket slot, or labial surface if unbracketed):
-   `'13'` or `'UR3'`
-2. **Tooth anatomical or bracket site:**
-   `{ tooth: '13', site: 'bracketHook' }`
-   Valid `site` values:
-   - `'slot'` (archwire slot center)
-   - `'bracketHook'` or `'gingivalHook'` (integral ball hook on canines, premolars, and 6/7 molar tubes!)
-   - `'auxTube'` (gingival auxiliary round tube on first molars `16`, `26`, `36`, `46`)
-   - `'gingival'` / `'occlusal'` (above/below bracket tie-wings)
-   - `'buccal'` / `'labial'` / `'lingual'` / `'palatal'` (enamel surface; optional `vRatio: 0..1` from CEJ to incisal)
-   - `'occlusalSurface'` (cusp/occlusal table — ideal for posterior bite turbos!)
-   - `'cr'` (Center of Resistance, ~36% down root)
-   - `'apex'` (root apex)
-   - Optional `offset: [mesialMm, occlusalMm, buccalMm]`
-3. **Live Archwire Point:**
-   `{ wireBetween: ['12', '13'], t: 0.5 }` (exact live position & tangent on the deformed archwire!)
-4. **Named TAD Head:**
-   `{ tad: 'tad-ur56' }` (must match `id` of a `type: 'tad'` declared in the same stage!)
-5. **Named Hook / Button Tip:**
-   `{ aux: 'hook-ur23' }` (must match `id` of a `type: 'hook'` or `type: 'button'` in the same stage!)
-6. **Interradicular / Alveolar Bone Site (for TAD placement):**
-   `{ betweenTeeth: ['15', '16'], apicalOffset: 6.5, buccalOffset: 1.0, side: 'buccal' }`
-7. **Raw World mm:**
-   `{ world: [x, y, z] }`
-
-> **Stage Scoping Rule:** Whenever a stage defines `auxiliaries: [...]`, it **replaces** the previous stage's auxiliary list cleanly. Any TAD, hook, or button referenced by `{ tad: id }` or `{ aux: id }` must be included in that same stage's `auxiliaries` array (order within the array doesn't matter — the engine auto-sorts anchor providers before force deliverers!).
+> **Stage scoping:** a stage that defines `auxiliaries` **replaces** the previous stage's list.
+> A TAD, hook, button, Kobayashi tie, or Gurin lock referenced by `{ aux: id }` / `{ tad: id }`
+> must be declared in that same stage. Order inside the array does not matter — the engine
+> instantiates anchor providers before force deliverers.
 
 ---
 
-## 2. Archwires (`setup.wires` and `stages[i].wires`)
+## 1. Anchor Reference Formats
 
-```js
-wires: {
-  upper: {
-    alloy: 'ss',               // 'niti' | 'ss' | 'tma'
-    size: '0.019x0.025"',      // '0.014"', '0.016"', '0.016x0.022"', '0.017x0.025"', '0.019x0.025"'
-    profile: 'rectangular',    // 'round' | 'rectangular'
-    visible: true,             // set false to simulate debond / passive retainer stage
-    teeth: null,               // optional subset e.g. ['17','16','15'] for segmented archwire
-    reverseCurveOfSpee: 0,     // optional mm vertical curve for deep-bite leveling
-    loops: [                   // optional closing loops along archwire
-      { between: ['12', '13'], style: 't-loop', height: 6.2, width: 2.6 },
-      { between: ['22', '23'], style: 'teardrop', height: 5.8 }
-    ]
-  },
-  lower: { alloy: 'niti', size: '0.016"', profile: 'round', visible: true },
-  extra: [                     // optional segmented/overlay wires!
-    { arch: 'upper', alloy: 'tma', size: '0.017x0.025"', teeth: ['12', '11', '21', '22'] }
-  ]
-}
-```
+Every `anchor`, `from`, `to`, `origin`, `target`, and `anchors[]` entry is an `AnchorRef`.
+
+| Form | Example | Resolves to |
+|---|---|---|
+| Tooth string | `'13'` or `'UR3'` | Bracket slot; the FA labial surface if the tooth is unbracketed. A string matching a declared auxiliary/TAD `id` resolves to that named anchor instead. |
+| Tooth site | `{ tooth: '13', site: 'bracketHook' }` | A named point on the bracket or crown. |
+| Live wire point | `{ wireBetween: ['12', '13'], t: 0.5 }` | Exact position and tangent on the deformed archwire; `t` is 0 at the first tooth and 1 at the second (the sampler clamps to 0.02–0.98). |
+| Named TAD | `{ tad: 'tad-ur56' }` | Head of a `type: 'tad'` declared in the same stage. |
+| Named attachment | `{ aux: 'hook-ur23' }` | Head of a declared hook, button/biteTurbo, Kobayashi ligature, or `wireStop`. |
+| Bone site | `{ betweenTeeth: ['15', '16'], apicalOffset: 6.5, buccalOffset: 1.0, side: 'buccal' }` | Interradicular or alveolar point for a TAD. |
+| World point | `{ world: [x, y, z] }` | Raw millimeters in scene space. |
+
+`{ tad: ... }` and `{ aux: ... }` read the same named-anchor registry; the distinction is only
+clinical labeling.
+
+### `AnchorSite` values
+
+| Site | Meaning |
+|---|---|
+| `'slot'` / `'bracket'` | Archwire slot center. |
+| `'bracketHook'` / `'gingivalHook'` | Integral gingival ball hook (canines, premolars, 6s, 7s). |
+| `'auxTube'` | Gingival auxiliary tube on the first molars (`16`, `26`, `36`, `46`). |
+| `'gingival'` / `'occlusal'` | Above / below the bracket tie-wings. |
+| `'buccal'` / `'labial'` | Labial enamel surface; optional `vRatio` (0 = CEJ, 1 = incisal; default = FA point). |
+| `'lingual'` / `'palatal'` | Palatal/lingual enamel surface; optional `vRatio` (default 0.52). |
+| `'occlusalSurface'` / `'cusp'` / `'incisal'` | Occlusal table / cusp tip / incisal edge. |
+| `'cr'` / `'centerOfResistance'` | Center of Resistance, ~36% down the root. |
+| `'apex'` | Near the root apex (~96% down the root). |
+
+A tooth anchor may add `offset: [mesialMm, occlusalMm, buccalMm]`.
 
 ---
 
-## 3. Auxiliary Module Specifications
+## 2. Auxiliary Modules
 
-### A. Crimpable Hook / Power Arm (`type: 'hook'`)
+### A. Crimpable Hook / Power Arm (`hook`)
+
 ```js
 {
   type: 'hook',
-  id: 'hook-ur23',                 // register anchor for { aux: 'hook-ur23' }
-  wireBetween: ['12', '13'],       // rides dynamically on live archwire!
-  t: 0.5,                          // 0..1 position between tooth A and tooth B
-  style: 'powerArm',               // 'crimpable' (short ~3.2mm) | 'powerArm' (long ~6.8mm toward CR) | 'kobayashi'
-  length: 6.5,                     // custom stem length in mm
-  direction: 'gingival',           // 'gingival' | 'occlusal'
-  bend: 'distal'                   // 'distal' | 'mesial' | 'straight'
+  id: 'hook-ur23',                 // register { aux: 'hook-ur23' }
+  wireBetween: ['12', '13'],       // or tooth: '13' / anchor: <AnchorRef>
+  t: 0.5,                          // 0..1 along that wire span (clamped 0.02–0.98)
+  style: 'powerArm',               // 'crimpable' | 'powerArm' | 'kobayashi'
+  length: 6.5,                     // stem length in mm
+  direction: 'gingival',           // 'gingival' | 'occlusal' | 'mesial' | 'distal' | 'straight' | number
+  bend: 'distal'                   // 'distal' | 'mesial' | 'straight' | number
 }
 ```
 
-### B. Bondable Button / Eyelet (`type: 'button'`)
+### B. Bondable Button / Eyelet (`button`)
+
 ```js
 {
   type: 'button',
-  id: 'btn-16-pal',
-  tooth: '16',
-  surface: 'palatal',              // 'lingual' | 'palatal' | 'buccal'
-  style: 'button',                 // 'button' (mushroom cap) | 'eyelet' (surgical ring)
-  vRatio: 0.52                     // optional height along crown (0=CEJ, 1=occlusal)
+  id: 'btn-16-pal',                // register { aux: 'btn-16-pal' }
+  tooth: '16',                     // or anchor: <AnchorRef>
+  surface: 'palatal',              // 'buccal' | 'lingual' | 'palatal' | 'labial' | 'occlusal'
+  style: 'button',                 // 'button' | 'eyelet'
+  vRatio: 0.52                     // optional crown height, 0 = CEJ, 1 = incisal
 }
 ```
 
-### C. Anterior / Posterior Bite Turbo (`type: 'biteTurbo'`)
+`site` is also accepted and can carry any `AnchorSite`, including `'occlusalSurface'`.
+
+### C. Bite Turbo (`biteTurbo`)
+
 ```js
-// Anterior palatal bite ramp (deep bite disclusion)
+// Anterior palatal ramp for deep-bite disclusion
 { type: 'biteTurbo', tooth: '11', surface: 'palatal', width: 3.6, height: 2.8, depth: 2.2 }
-// Posterior occlusal bite block (crossbite / open-bite clearance)
-{ type: 'biteTurbo', tooth: '36', surface: 'occlusalSurface', width: 5.0, height: 4.5, depth: 2.4 }
+
+// Posterior occlusal block for crossbite / open-bite clearance
+{ type: 'biteTurbo', tooth: '36', site: 'occlusalSurface', width: 5.0, height: 4.5, depth: 2.4 }
 ```
 
-### D. Titanium Orthodontic Mini-Implant / TAD (`type: 'tad'`)
+`surface: 'occlusalSurface'` is not a valid `ButtonSpec.surface` value; use `site` for the
+occlusal table.
+
+### D. Titanium Mini-Implant / TAD (`tad`)
+
 ```js
 {
   type: 'tad',
-  id: 'tad-ur56',                  // register anchor for { tad: 'tad-ur56' }
-  betweenTeeth: ['15', '16'],      // interradicular placement!
-  side: 'buccal',                  // 'buccal' | 'palatal' | 'lingual'
-  apicalOffset: 6.5,               // mm apically from CEJ (6.5 interradicular; 9.5 IZC; 8.5 buccal shelf)
-  buccalOffset: 1.0,               // mm outward from cortical plate
-  length: 8.0,                     // endosseous screw length (mm)
-  diameter: 1.6,                   // screw diameter (mm)
-  insertionAngle: 22               // apical angulation in degrees (20-35° typical)
+  id: 'tad-ur56',                  // register { tad: 'tad-ur56' }
+  betweenTeeth: ['15', '16'],      // interradicular site
+  side: 'buccal',                  // 'buccal' | 'palatal'
+  apicalOffset: 6.5,               // mm apical to the CEJ midpoint
+  buccalOffset: 1.0,               // mm outside the cortical plate
+  length: 8.0,                     // endosseous screw length
+  diameter: 1.6,
+  insertionAngle: 22               // degrees; 20–35 typical
 }
 ```
 
-### E. Dynamic Stretching Elastics (`type: 'elastic'`)
+Use `apicalOffset` ~6.5 for interradicular, ~9.5 for the infrazygomatic crest, and ~8.5 for the
+buccal shelf.
+
+### E. Elastics (`elastic`)
+
 ```js
-// Class II Elastic (Upper Canine Hook -> Lower First Molar Hook)
+// Class II: upper canine hook → lower first molar hook
 {
   type: 'elastic',
   anchors: [
     { tooth: '13', site: 'bracketHook' },
     { tooth: '46', site: 'bracketHook' }
   ],
-  color: '#f0c97a',                // natural amber latex default; any hex supported
+  color: '#f0c97a',
   thickness: 0.36
 }
-
-// Vertical Settling Triangle Elastic (Upper 3 -> Lower 3 -> Lower 4)
-{
-  type: 'elastic',
-  anchors: [
-    { tooth: '13', site: 'bracketHook' },
-    { tooth: '43', site: 'bracketHook' },
-    { tooth: '44', site: 'bracketHook' }
-  ]
-}
-
-// Anterior Vertical Box Elastic (Open Bite Closure)
-{
-  type: 'elastic',
-  anchors: [
-    { tooth: '12', site: 'gingival' },
-    { tooth: '22', site: 'gingival' },
-    { tooth: '32', site: 'gingival' },
-    { tooth: '42', site: 'gingival' }
-  ]
-}
-
-// Posterior Crossbite Elastic (Upper 6 Palatal Button -> Lower 6 Buccal Hook)
-{
-  type: 'elastic',
-  anchors: [
-    { aux: 'btn-16-pal' },
-    { tooth: '46', site: 'bracketHook' }
-  ],
-  lift: 0.1
-}
 ```
 
-### F. Elastomeric Power Chain (`type: 'powerChain'`)
+Two anchors draw a line; three or four create a triangle or box. Also accepts `from`/`to` instead of
+`anchors`, plus `crossbite` and `lift` (extra buccal clearance).
+
+```js
+// Crossbite vector: upper palatal button → lower buccal hook
+{ type: 'elastic', anchors: [{ aux: 'btn-16-pal' }, { tooth: '46', site: 'bracketHook' }] }
+```
+
+### F. Elastomeric Power Chain (`powerChain`)
+
 ```js
 {
   type: 'powerChain',
-  anchors: ['13', '12', '11', '21', '22', '23'],  // or include { tad: '...' } / { aux: '...' }
-  color: '#6ba3be'                                 // pearl-blue, silver '#b8c4d0', clear '#dce4ee'
+  anchors: ['13', '12', '11', '21', '22', '23'],  // or { tad }, { aux }, { wireBetween }
+  color: '#6ba3be'                                 // pearl blue; silver '#b8c4d0', clear '#dce4ee'
 }
 ```
 
-### G. NiTi Closed-Coil Spring (`type: 'closingCoil'`)
+### G. NiTi Closed-Coil Spring (`closingCoil`)
+
 ```js
 {
   type: 'closingCoil',
-  from: { tad: 'tad-ur56' },       // or { tooth: '16', site: 'bracketHook' }
-  to: { aux: 'hook-ur23' },        // or { tooth: '13', site: 'bracketHook' }
+  from: { tad: 'tad-ur56' },
+  to: { aux: 'hook-ur23' },
   alloy: 'niti',
   turns: 16
 }
 ```
 
-### H. NiTi Open-Coil Spring (`type: 'openingCoil'`)
+Optional `coilRadius`, `wireRadius`.
+
+### H. NiTi Open-Coil Spring (`openingCoil`)
+
 ```js
-// Threaded directly around the live archwire between two brackets!
 {
   type: 'openingCoil',
-  between: ['11', '13'],           // pushes 11 and 13 apart to open space for blocked-out 12!
+  between: ['11', '13'],           // threaded over the live wire, pushing the teeth apart
   alloy: 'niti',
   turns: 12
 }
 ```
 
-### I. Transpalatal Arch (TPA) / Nance / Lower Lingual Arch (`type: 'palatalArch'`)
+Also accepts `from`/`to`, `coilRadius`, `wireRadius`, `arch`.
+
+### I. Transpalatal Arch / Nance / Lingual Arch (`palatalArch`)
+
 ```js
 { type: 'palatalArch', style: 'tpa', teeth: ['16', '26'], omegaDirection: 'posterior' }
 { type: 'palatalArch', style: 'nance', teeth: ['16', '26'] }
-{ type: 'palatalArch', style: 'lingualArch', teeth: ['46', '36'] }
+{ type: 'palatalArch', style: 'lingualArch', teeth: ['36', '46'] }
 ```
 
-### J. TMA Cantilever / Intrusion / Canine-Traction Spring (`type: 'cantilever'`)
+Optional `vaultLift` (vertical palatal clearance).
+
+### J. TMA Cantilever / Intrusion Spring (`cantilever`)
+
 ```js
 {
   type: 'cantilever',
   from: { tooth: '16', site: 'auxTube' },
   to: { aux: 'eyelet-13' },        // or { tooth: '12', site: 'slot' }
   alloy: 'tma',
-  bow: 3.4                         // vestibular gingival arch clearance (mm)
+  bow: 3.4                         // vestibular-gingival clearance in mm
 }
 ```
 
-### K. 3D Biomechanical Force Vector & CR Marker (`type: 'forceVector'` or stage `forceVectors: [...]`)
+Optional `wireRadius`.
+
+### K. 3D Force Vector & CR Marker (`forceVector`)
+
 ```js
 {
   type: 'forceVector',
   origin: { tooth: '13', site: 'bracketHook' },
-  direction: 'distal',             // 'mesial'|'distal'|'buccal'|'lingual'|'palatal'|'intrusion'|'extrusion' OR use `to: anchor`
-  grams: 150,                      // scales arrow length cleanly
-  showCR: true,                    // renders glowing amber Center of Resistance sphere on root!
+  direction: 'distal',             // or to: <AnchorRef>
+  grams: 150,
+  showCR: true,
   color: '#22d3ee'
 }
 ```
 
-### L. Stainless Steel Ligature Wire — Short, Long Figure-8, Laceback & Kobayashi (`type: 'ligatureWire'`)
+`direction` accepts `'mesial'`, `'distal'`, `'buccal'`/`'labial'`, `'lingual'`/`'palatal'`,
+`'occlusal'`/`'extrusion'`, `'intrusion'`/`'apical'`, or a raw `[x, y, z]`. The CR marker only
+appears when the origin resolves to a tooth, not to a TAD or attachment. In a stage,
+`forceVectors: [...]` is shorthand for entries of this type.
+
+### L. Stainless Steel Ligature Wire (`ligatureWire`)
+
 ```js
-// Short single-tooth stainless steel ligature tie with twisted tucked pigtail
-{
-  type: 'ligatureWire',
-  tooth: '11',
-  style: 'short',                  // 'short' | 'shortFigure8' | 'kobayashi'
-  pigtailCorner: 'distogingival',  // 'distogingival' | 'mesiogingival' | 'distoocclusal' | 'mesioocclusal'
-  replaceElastomeric: true         // hides default O-ring while active (auto-restored on stage swap)
-}
+// Single-tooth tie
+{ type: 'ligatureWire', tooth: '11', style: 'short', pigtailCorner: 'distogingival' }
 
-// Long continuous multi-tooth Figure-8 consolidation ligature across anterior or posterior segment
-{
-  type: 'ligatureWire',
-  style: 'figure8',
-  teeth: ['13', '12', '11', '21', '22', '23'],
-  placement: 'over'                // 'over' (labial to archwire) | 'under' (under-tie consolidation)
-}
+// Multi-tooth figure-8 consolidation
+{ type: 'ligatureWire', style: 'figure8', teeth: ['13', '12', '11', '21', '22', '23'], placement: 'over' }
 
-// MBT passive canine laceback (double-helical SS tie from molar hook to canine bracket)
-{
-  type: 'ligatureWire',
-  style: 'laceback',
-  anchors: [{ tooth: '16', site: 'bracketHook' }, '13']
-}
+// Passive canine laceback
+{ type: 'ligatureWire', style: 'laceback', anchors: [{ tooth: '16', site: 'bracketHook' }, '13'] }
 
-// Kobayashi ligature hook (registers named anchor for elastics/coils!)
-{
-  type: 'ligatureWire',
-  id: 'kobi-43',
-  style: 'kobayashi',
-  tooth: '43'
-}
+// Kobayashi hook: registers a named anchor
+{ type: 'ligatureWire', id: 'kobi-43', style: 'kobayashi', tooth: '43' }
 ```
 
-### M. Elastomeric Rotation Wedge (`type: 'rotationWedge'`)
+Styles: `'short' | 'shortFigure8' | 'figure8' | 'laceback' | 'kobayashi'`. `placement` is `'over'`
+(default) or `'under'`. Optional `pigtailCorner`, `replaceElastomeric`, `wireRadius`, `twists`,
+`alloy`.
+
+### M. Elastomeric Rotation Wedge (`rotationWedge`)
+
 ```js
 {
   type: 'rotationWedge',
   tooth: '12',
-  side: 'mesial',                  // 'mesial' | 'distal' tie-wing cushion
-  thickness: 0.95,                 // labial cushion protrusion (mm)
+  side: 'mesial',                  // 'mesial' | 'distal'
+  thickness: 0.95,                 // labial cushion in mm
   color: '#5da7d1'
 }
 ```
 
-### N. Archwire Stops, Gurin Locks & Protective Bumper Sleeves (`type: 'wireStop'`)
+Optional `replaceElastomeric` (default true).
+
+### N. Archwire Stop / Gurin Lock / Sleeve (`wireStop`)
+
 ```js
-// Midline crimpable archwire stop
 { type: 'wireStop', style: 'crimpable', wireBetween: ['11', '21'], t: 0.5 }
-
-// Adjustable Gurin screw-lock with gingival elastic post (registers named anchor!)
-{ type: 'wireStop', id: 'gurin-r', style: 'gurin', wireBetween: ['13', '14'], t: 0.5, hook: true }
-
-// Translucent silicone protective bumper sleeve across an extraction or open span
+{ type: 'wireStop', id: 'gurin-r', style: 'gurin', wireBetween: ['13', '14'], hook: true }
 { type: 'wireStop', style: 'sleeve', between: ['13', '15'] }
 ```
 
-### O. Individual-Tooth Torquing & Uprighting Springs (`type: 'torquingSpring'`)
-```js
-// Warren Torquing Spring (twin coils + gingival/incisal U-paddle)
-{ type: 'torquingSpring', tooth: '11', style: 'warren', direction: 'palatalRoot' } // or 'labialRoot'
+Styles: `'crimpable' | 'gurin' | 'sleeve'`. A Gurin lock with `id` registers a named anchor;
+`hook` controls its gingival post. Optional `length`, `arch`, `anchor`.
 
-// Single-coil Root Uprighting Spring
-{ type: 'torquingSpring', tooth: '23', style: 'uprighting', direction: 'distalRoot' } // or 'mesialRoot'
+### O. Torquing & Uprighting Spring (`torquingSpring`)
+
+```js
+{ type: 'torquingSpring', tooth: '11', style: 'warren', direction: 'palatalRoot' }
+{ type: 'torquingSpring', tooth: '23', style: 'uprighting', direction: 'distalRoot' }
 ```
 
-### P. Surgical Gold / SS Traction Chain (`type: 'tractionChain'`)
+`style`: `'warren' | 'uprighting'`. `direction`: `'palatalRoot' | 'labialRoot'` for Warren;
+`'mesialRoot' | 'distalRoot'` for uprighting.
+
+### P. Surgical Traction Chain (`tractionChain`)
+
 ```js
 {
   type: 'tractionChain',
-  from: { aux: 'eyelet-13' },      // bonded surgical eyelet on impacted tooth
+  from: { aux: 'eyelet-13' },
   to: { wireBetween: ['12', '14'], t: 0.5 },
-  alloy: 'gold',                   // 'gold' (18k surgical gold) | 'ss'
+  alloy: 'gold',                   // 'gold' (18k surgical) | 'ss'
   linkLength: 1.65
 }
 ```
 
-### Q. Fixed Palatal Expanders — Hyrax RPE, MARPE & Quad-Helix (`type: 'expander'`)
+### Q. Palatal Expander (`expander`)
+
 ```js
 { type: 'expander', style: 'hyrax', teeth: ['14', '16', '24', '26'], activationMm: 3.4 }
 { type: 'expander', style: 'marpe', teeth: ['16', '26'], activationMm: 4.0 }
 { type: 'expander', style: 'quadHelix', teeth: ['16', '26'] }
 ```
 
-### R. Fixed Class II Correctors — Forsus FRD & Herbst (`type: 'classIICorrector'`)
+`style`: `'hyrax' | 'marpe' | 'quadHelix'`. Optional `vaultLift`, `alloy`.
+
+### R. Fixed Class II Corrector (`classIICorrector`)
+
 ```js
-// Bilateral Forsus Fatigue Resistant Device (telescopic push-rod + coaxial open-coil spring)
 { type: 'classIICorrector', side: 'right', style: 'forsus' }
 { type: 'classIICorrector', side: 'left', style: 'forsus' }
-
-// Rigid Herbst telescopic rod with custom anchors
 { type: 'classIICorrector', style: 'herbst', from: { tooth: '16', site: 'auxTube' }, to: { wireBetween: ['43', '44'], t: 0.5 } }
 ```
 
-### S. Bonded Fixed Lingual / Palatal Retainer (`type: 'fixedRetainer'`)
+`style`: `'forsus'` (telescopic rod + coaxial spring) or `'herbst'` (rigid telescopic rod). `side`
+provides default anchors; explicit `from`/`to` override them. Optional `turns`.
+
+### S. Bonded Fixed Retainer (`fixedRetainer`)
+
 ```js
 {
   type: 'fixedRetainer',
   arch: 'lower',
   teeth: ['43', '42', '41', '31', '32', '33'],
-  style: 'braided',                // 'braided' (coaxial Twistflex) | 'solid' | 'chain'
-  vRatio: 0.56
+  style: 'braided',                // 'braided' | 'solid' | 'chain'
+  vRatio: 0.56,
+  padColor: '#eef2f5'
 }
 ```
