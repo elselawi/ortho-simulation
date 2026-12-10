@@ -59,6 +59,7 @@ export interface ToothEntry {
   bracketSlotSize: string;
   bracketPlacement: BracketPlacement;
   bracketHookOpt: boolean | string | undefined;
+  bracketInverted: boolean;
   hasBracket: boolean;
   missing: boolean;
   currentDelta: ToothPosePatch;
@@ -225,6 +226,7 @@ export class DentalModel {
         bracketSlotSize: this.state.bracketSlotSize,
         bracketPlacement: 'mid',
         bracketHookOpt: undefined,
+        bracketInverted: false,
         hasBracket: spec.bracketed,
         missing: false,
         currentDelta: {},
@@ -266,12 +268,14 @@ export class DentalModel {
     const slotSize = String(opts.slotSize || entry.bracketSlotSize || this.state.bracketSlotSize).replace(/["'\s]/g, '');
     const placement = opts.placement !== undefined ? opts.placement : entry.bracketPlacement || this.state.bracketPlacement;
     const hookOpt = opts.hook !== undefined ? opts.hook : entry.bracketHookOpt;
+    const inverted = Boolean(opts.inverted);
     const ligColor = opts.ligatureColor;
 
     const needsRebuild =
       !entry.bracketGroup ||
       entry.bracketSlotSize !== slotSize ||
-      entry.bracketHookOpt !== hookOpt;
+      entry.bracketHookOpt !== hookOpt ||
+      entry.bracketInverted !== inverted;
 
     if (needsRebuild) {
       if (entry.bracketGroup) {
@@ -294,6 +298,7 @@ export class DentalModel {
       entry.ligatureMesh = bObj.ligatureMesh;
       entry.bracketSlotSize = slotSize;
       entry.bracketHookOpt = hookOpt;
+      entry.bracketInverted = inverted;
       group.add(entry.bracketGroup);
     } else if (ligColor && entry.ligatureMesh) {
       entry.ligatureMesh.material = this.materials.getElastomericMaterial(ligColor);
@@ -315,6 +320,10 @@ export class DentalModel {
     const yOrtho = new THREE.Vector3().crossVectors(zAxis, xAxis).normalize();
     const bMat = new THREE.Matrix4().makeBasis(xAxis, yOrtho, zAxis);
     bracketGroup.quaternion.setFromRotationMatrix(bMat);
+    // A flipped bracket is the same bracket rotated 180° about its labiolingual axis. The slot
+    // is symmetric and stays on the wire; the integral hook moves to the opposite occlusal/
+    // gingival and mesial/distal wings.
+    if (inverted) bracketGroup.rotateZ(Math.PI);
     bracketGroup.visible = entry.hasBracket && this.state.showBrackets;
   }
 
@@ -381,6 +390,7 @@ export class DentalModel {
           options.bracket.placement !== undefined ||
           options.bracket.slotSize !== undefined ||
           options.bracket.hook !== undefined ||
+          options.bracket.inverted !== undefined ||
           options.bracket.ligatureColor !== undefined
         ) {
           this._mountBracket(entry, options.bracket);
@@ -411,6 +421,7 @@ export class DentalModel {
       entry.missing = false;
       entry.hasBracket = entry.spec.bracketed;
       entry.bracketHookOpt = undefined;
+      entry.bracketInverted = false;
       if (entry.spec.bracketed) {
         this._mountBracket(entry, { slotSize: '0.022', placement: 'mid' });
       }

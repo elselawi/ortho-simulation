@@ -96,6 +96,12 @@ export interface BracketOption {
   slotSize?: BracketSlotSize | string;
   /** Replace the integral gingival hook. */
   hook?: boolean;
+  /**
+   * Rotate the bracket 180° in the coronal plane (about the labiolingual axis). The slot is
+   * symmetric, so the wire still seats; the integral hook moves from its apical-distal wing to
+   * the coronal-mesial wing. This is the physical "flip" of the flip-don't-switch technique.
+   */
+  inverted?: boolean;
   ligatureColor?: string;
 }
 
