@@ -2,30 +2,33 @@
  * "The Rotation Trap" — an open coil that opens space but spins the teeth it touches.
  *
  * Teaching case:
- *  - A palatally blocked-out upper right lateral incisor (12) needs ~6.35 mm of space but only
- *    ~4.1 mm is available between 11 and 13: 11 has drifted 0.8 mm distally (opening a midline
- *    diastema) and 13 has drifted 1.45 mm mesially into the 12 site — 2.25 mm of space loss.
- *  - An open coil between 11 and 13 is the obvious space-opening tool. On a light 0.016" round
- *    NiTi wire ligated with elastomeric O-rings, the coil's 80 g force is delivered at the
- *    labial bracket while the O-ring stretches and the round wire flexes. The abutment crowns
- *    spin instead of translating: 11 rotates disto-out and 13 rotates mesio-out, the palatal
- *    entrance to the 12 site narrows, and only 0.8 mm of useful space is gained.
- *  - Rigid 0.010" SS figure-8 ligation on the same 0.016" NiTi removes the O-ring slack but
- *    still leaves residual rotation, because the light round wire is the weak link.
- *  - The correct combination is a 0.019x0.025" SS base wire (stiff, rectangular, fills the
- *    slot) + 0.010" SS figure-8 ligation on the coil abutments and anchorage segment + a TPA
- *    for molar control + a controlled 60 g coil reactivated ~1 mm every 4 weeks. That coil
- *    force now translates 11 and 13 along the arch: rotations resolve to zero and the 12
- *    space opens to a full 6.35 mm with parallel walls.
+ *  - A palatally blocked-out upper right lateral incisor needs ~6.35 mm of space but only ~4.1 mm
+ *    is available between the central incisor and the canine: the central has drifted 0.8 mm
+ *    distally (opening a midline diastema) and the canine has drifted 1.45 mm mesially into the
+ *    lateral's site — 2.25 mm of space loss.
+ *  - An open coil between the central and the canine is the obvious space-opening tool. On a light
+ *    0.016" round NiTi wire ligated with elastomeric O-rings, the coil's 80 g force is delivered
+ *    at the labial bracket while the O-ring stretches and the round wire flexes. The abutment
+ *    crowns spin instead of translating: the central rotates disto-out and the canine mesio-out,
+ *    and only 0.8 mm of extra space is gained.
+ *  - Rigid 0.010" steel O-ties on the same 0.016" NiTi remove the O-ring slack but still leave
+ *    residual rotation, because the light round wire — not the ligature — is the weak link.
+ *    Something has to be replaced, and it is the wire.
+ *  - The correct combination is to replace the base wire with 0.019x0.025" SS (stiff, rectangular,
+ *    fills the slot) plus 0.010" steel O-ties on the coil abutments and the anchorage segment and a
+ *    controlled 60 g coil reactivated ~1 mm every 4 weeks. No palatal appliance is needed: the
+ *    rectangular wire and the ties splint the posterior segment on their own. That coil force now
+ *    translates the central and the canine along the arch: rotations resolve to zero and the
+ *    lateral's space opens to a full 6.35 mm with parallel walls.
  *
  * Treatment pathway:
- *  1. Initial presentation                  — 0.014" NiTi, 12 unbracketed, 0.8 mm midline diastema
- *  2. The open-coil trap                     — 0.016" NiTi + 80 g coil + elastomeric O-rings
- *  3. Steel ties on the light wire            — rigid 0.010" SS ties, but 0.016" round NiTi still flexes
- *  4. Heavy SS + rigid ligation               — 0.019x0.025" SS + SS figure-8 + TPA, space opened correctly
- *  5. Bond & align 12                         — 0.014" NiTi, 12 labialized 2.45 mm and derotated
- *  6. Finishing & root torque                 — 0.019x0.025" SS + Warren spring on 12
- *  7. Ideal Class I finish & retention        — passive SS + bonded 13–23 braided retainer
+ *  1. Initial presentation                  — 0.014" NiTi, lateral unbracketed, 0.8 mm midline diastema
+ *  2. The open-coil trap                    — 0.016" NiTi + 80 g coil + elastomeric O-rings
+ *  3. Steel O-ties on the light wire        — rigid 0.010" ties, but 0.016" round NiTi still flexes
+ *  4. SS base wire + rigid ligation         — 0.019x0.025" SS + steel O-ties, space opened correctly
+ *  5. Bond & align the lateral              — 0.014" NiTi, lateral labialized 2.45 mm and derotated
+ *  6. Finishing & root torque               — 0.019x0.025" SS + Warren spring on the lateral
+ *  7. Ideal Class I finish & retention      — passive SS + bonded canine-to-canine retainer
  */
 
 import type { OpeningCoilSpec, Scenario } from '../ortho/core/scenarioTypes.ts';
@@ -50,14 +53,14 @@ const CONTROLLED_COIL: OpeningCoilSpec = {
 export default {
   meta: {
     id: 'open-coil-rotation-trap',
-    title: 'Open-Coil Rotation Trap — Blocked-Out 12',
+    title: 'Open-Coil Rotation Trap — Blocked-Out Lateral Incisor',
     subtitle:
-      'Coil-induced 11/13 rotation · SS figure-8 vs. elastomeric O-rings · 0.016" NiTi vs. 0.019x0.025" SS base wire',
-    classification: 'Angle Class I with Maxillary Crowding & Palatally Blocked-Out 12',
+      'Coil-induced rotation of the central and canine · steel O-ties vs. elastomeric O-rings · 0.016" NiTi vs. 0.019x0.025" SS base wire',
+    classification: 'Angle Class I with Maxillary Crowding & Palatally Blocked-Out Lateral Incisor',
     category: 'Crowding & Space Opening',
     defaultCamera: 'upperOcclusal',
     summary:
-      'Angle Class I with a palatally blocked-out upper right lateral incisor (12). Only ~4.1 mm of the 6.35 mm needed is available between 11 and 13: 11 has drifted 0.8 mm distally into a midline diastema and 13 has drifted 1.45 mm mesially, a combined 2.25 mm space loss. A NiTi open coil between 11 and 13 on a light 0.016" round NiTi wire with elastomeric O-rings opens only 0.8 mm and spins both teeth it touches — 11 disto-out, 13 mesio-out — because the O-ring is a compliant link and the round wire flexes. Steel figure-8 ligation on the same light wire removes the O-ring slack but leaves residual rotation, proving the gauge matters too. Switching to a 0.019x0.025" SS base wire with 0.010" SS figure-8 ties, a TPA and a controlled 60 g coil opens the full 6.35 mm space with parallel walls and zero rotation, after which 12 is bonded, aligned, finished and retained.'
+      'Angle Class I with a palatally blocked-out upper right lateral incisor. Only ~4.1 mm of the 6.35 mm it needs is available between the central incisor and the canine: the central has drifted 0.8 mm distally into a midline diastema and the canine has drifted 1.45 mm mesially, a combined 2.25 mm space loss. A NiTi open coil between the central and the canine on a light 0.016" round NiTi wire with elastomeric O-rings gains only 0.8 mm and spins both teeth it touches — the central disto-out, the canine mesio-out — because the O-ring is a compliant link and the round wire flexes. Steel O-ties on the same light wire remove the O-ring slack but leave residual rotation, proving the ligature was never the weak link: the 0.016" NiTi itself has to be replaced. Swapping in a 0.019x0.025" SS base wire with 0.010" steel O-ties and a controlled 60 g coil — no palatal appliance required — turns the same coil force into translation: rotations resolve to zero and the space opens to a full 6.35 mm with parallel walls, after which the lateral is bonded, aligned, finished and retained.'
   },
 
   setup: {
@@ -65,8 +68,8 @@ export default {
       slotSize: '0.022',
       placement: 'mid',
       // Colored elastomeric O-rings make the 'before' visually obvious: in the two steel-tie
-      // stages the O-rings on 11/13 disappear under 0.010" SS figure-8 ligatures.
-      ligatureColor: '#7fb3d5'
+      // stages the O-rings on 11/13 disappear under 0.010" SS steel O-ties.
+      ligatureColor: '#2563eb'
     },
 
     teeth: {
@@ -119,9 +122,9 @@ export default {
       easing: 'easeInOutCubic',
       cameraHint: 'upperOcclusal',
       description:
-        'Angle Class I crowding with a palatally blocked-out 12: the lateral sits 2.6 mm palatal to the arch, rotated 30°, and only ~4.1 mm of the 6.35 mm it needs is available between 11 and 13. The centrals show a 0.8 mm midline diastema left by the collapsed right anterior segment, and 13 has drifted 1.45 mm mesially into the 12 site.',
+        'Angle Class I crowding with a palatally blocked-out upper right lateral incisor: the lateral sits 2.6 mm palatal to the arch, rotated 30°, and only ~4.1 mm of the 6.35 mm it needs is available between the central incisor and the canine. The centrals show a 0.8 mm midline diastema left by the collapsed right anterior segment, and the canine has drifted 1.45 mm mesially into the lateral site.',
       mechanicsNote:
-        'Diagnosis & bonding: 0.022" edgewise appliances, 12 deliberately unbracketed · 0.014" NiTi initial archwires · no active coil yet.',
+        'Diagnosis & bonding: 0.022" edgewise appliances, the lateral deliberately unbracketed · 0.014" NiTi initial archwires · no active coil yet.',
       teeth: {},
       auxiliaries: []
     },
@@ -133,9 +136,9 @@ export default {
       easing: 'easeInOutCubic',
       cameraHint: 'threeQuarterRight',
       description:
-        'A NiTi open coil is squeezed between the 11 and 13 brackets on a light 0.016" round NiTi wire and secured with elastomeric O-rings only. The coil gains just 0.8 mm of space, but both teeth it touches spin: 11 rotates to 23° disto-out and 13 to 27° mesio-out (15° and 17° of new rotation) as the 80 g force is delivered at the labial bracket. The palatal entrance to the 12 site narrows instead of opening, and the crowns tip rather than translate.',
+        'A NiTi open coil is squeezed between the central and the canine brackets on a light 0.016" round NiTi wire and secured with elastomeric O-rings only. The coil gains just 0.8 mm of extra space, but both teeth it touches spin: the central incisor rotates to 23° disto-out and the canine to 27° mesio-out (15° and 17° of new rotation) as the 80 g force is delivered at the labial bracket. The crowns rotate and tip rather than translate along the arch.',
       mechanicsNote:
-        '0.016" NiTi · 80 g NiTi open coil 11 ↔ 13 · elastomeric O-rings only · no TPA or rigid base wire. The O-ring is a compliant link and the round NiTi wire flexes, so the coil\u2019s eccentric bracket load spins both abutment teeth.',
+        '0.016" NiTi · 80 g NiTi open coil central ↔ canine · elastomeric O-rings only · no rigid base wire. The O-ring is a compliant link and the round NiTi wire flexes, so the coil\u2019s eccentric bracket load spins both abutment teeth.',
       wires: {
         upper: { alloy: 'niti', size: '0.016"', profile: 'round', visible: true },
         lower: { alloy: 'niti', size: '0.016"', profile: 'round', visible: true }
@@ -170,15 +173,15 @@ export default {
     },
     {
       id: 'steel-ties-light-wire',
-      name: 'Steel Ties on the Light Wire — Half a Fix',
+      name: 'Steel O-Ties on the Light Wire — Half a Fix',
       timeframe: 'Months 4–6',
       duration: 3.8,
       easing: 'easeInOutCubic',
       cameraHint: 'threeQuarterRight',
       description:
-        'The O-rings are replaced with 0.010" SS figure-8 ligatures on 11 and 13 and the coil is reactivated. Rigid ligation removes the O-ring slack, so the crowns derotate to 14° and 16° and both shift slightly, but the 0.016" round NiTi still flexes under the coil couple: only 0.3 mm of new space is gained. The ligature is now rigid — the base wire is still too light and round to control rotation.',
+        'The O-rings are replaced with 0.010" steel O-ties on the central and the canine and the coil is reactivated. Rigid ligation removes the O-ring slack, so the crowns derotate to 14° and 16° and both shift slightly, but the 0.016" round NiTi still flexes under the coil couple: only 0.3 mm of new space is gained. The ligature is rigid now — the base wire is still too light and round to control rotation, so the next move is not another tie. The wire itself has to be replaced with stainless steel.',
       mechanicsNote:
-        '0.016" NiTi · 0.010" SS figure-8 ties on 11/13 · 80 g open coil reactivated. The bracket–wire interface is rigid now, but 0.016" round NiTi has little stiffness and no rectangular slot engagement, so the wire — not the ligature — remains the weak link.',
+        '0.016" NiTi · 0.010" steel O-ties on the central and the canine · 80 g open coil reactivated. The bracket–wire interface is rigid now, but 0.016" round NiTi has little stiffness and no rectangular slot engagement, so the wire — not the ligature — remains the weak link.',
       wires: {
         upper: { alloy: 'niti', size: '0.016"', profile: 'round', visible: true },
         lower: { alloy: 'niti', size: '0.016"', profile: 'round', visible: true }
@@ -196,7 +199,7 @@ export default {
         {
           type: 'ligatureWire',
           teeth: ['11', '13'],
-          style: 'shortFigure8',
+          style: 'short',
           replaceElastomeric: true
         }
       ],
@@ -219,15 +222,15 @@ export default {
     },
     {
       id: 'rigid-space-opening',
-      name: 'Heavy SS + Rigid Ligation — Open It Correctly',
+      name: 'SS Base Wire + Rigid Ligation — Open It Correctly',
       timeframe: 'Months 6–9',
       duration: 5.4,
       easing: 'easeInOutCubic',
       cameraHint: 'upperOcclusal',
       description:
-        'The base wire is upgraded to 0.019x0.025" SS, 11/13/14/15 are tied with 0.010" SS figure-8 ligatures, and a TPA holds the molars. The rectangular steel wire fills the slot and is far stiffer than 0.016" NiTi, so a controlled 60 g coil translates instead of spins: 11 moves 0.3 mm mesially, 13 moves 0.85 mm distally, both rotations resolve to zero, and the 12 space opens to a full 6.35 mm with parallel walls.',
+        'The base wire is replaced with 0.019x0.025" SS and the central, canine and both premolars are tied with 0.010" steel O-ties. The rectangular steel wire fills the slot and is far stiffer than 0.016" NiTi, so a controlled 60 g coil translates instead of spins: the central moves 0.3 mm mesially, the canine moves 0.85 mm distally, both rotations resolve to zero, and the lateral space opens to a full 6.35 mm with parallel walls. No palatal appliance is needed — the rectangular wire and the tied posterior segment provide the anchorage.',
       mechanicsNote:
-        '0.019x0.025" SS base wire · 0.010" SS figure-8 ties on 11/13/14/15 · TPA 16–26 · 60 g open coil 11 ↔ 13 · reactivate ≈1 mm every 4 weeks. Heavy rectangular SS + rigid steel ties turn the coil\u2019s force into translation, not rotation.',
+        '0.019x0.025" SS base wire · 0.010" steel O-ties on the central, canine and first and second premolars · 60 g open coil central ↔ canine · reactivate ≈1 mm every 4 weeks. Heavy rectangular SS + rigid steel ties turn the coil\u2019s force into translation, not rotation.',
       wires: {
         upper: { alloy: 'ss', size: '0.019x0.025"', profile: 'rectangular', visible: true },
         lower: { alloy: 'ss', size: '0.019x0.025"', profile: 'rectangular', visible: true }
@@ -245,14 +248,8 @@ export default {
         {
           type: 'ligatureWire',
           teeth: ['11', '13', '14', '15'],
-          style: 'shortFigure8',
+          style: 'short',
           replaceElastomeric: true
-        },
-        {
-          type: 'palatalArch',
-          style: 'tpa',
-          teeth: ['16', '26'],
-          omegaDirection: 'posterior'
         }
       ],
       forceVectors: [
@@ -274,15 +271,15 @@ export default {
     },
     {
       id: 'bond-align-12',
-      name: 'Bond & Align 12',
+      name: 'Bond & Align the Lateral',
       timeframe: 'Months 9–13',
       duration: 4.8,
       easing: 'easeInOutCubic',
       cameraHint: 'threeQuarterRight',
       description:
-        'With the space open and the abutment teeth derotated, the coil comes out, a twin bracket is bonded to 12, and a 0.014" NiTi wire brings the lateral 2.45 mm labially and derotates it 25° into the arch. The TPA stays for molar control while the new contacts settle.',
+        'With the space open and the abutment teeth derotated, the coil comes out, a twin bracket is bonded to the lateral incisor, and a 0.014" NiTi wire brings it 2.45 mm labially and derotates it 25° into the arch. Light continuous force is enough now: the space it needs is waiting for it.',
       mechanicsNote:
-        'Coil removed · 12 bonded · 0.014" NiTi upper · TPA retained · light continuous labial/derotating wire force ≈40 g.',
+        'Coil removed · lateral bonded · 0.014" NiTi upper · light continuous labial/derotating wire force ≈40 g.',
       wires: {
         upper: { alloy: 'niti', size: '0.014"', profile: 'round', visible: true },
         lower: { alloy: 'ss', size: '0.019x0.025"', profile: 'rectangular', visible: true }
@@ -297,14 +294,7 @@ export default {
           bracket: true
         }
       },
-      auxiliaries: [
-        {
-          type: 'palatalArch',
-          style: 'tpa',
-          teeth: ['16', '26'],
-          omegaDirection: 'posterior'
-        }
-      ],
+      auxiliaries: [],
       forceVectors: [
         {
           origin: { tooth: '12', site: 'slot' },
@@ -323,9 +313,9 @@ export default {
       easing: 'easeInOutCubic',
       cameraHint: 'threeQuarterRight',
       description:
-        'Working 0.019x0.025" SS wires and a Warren torquing spring on 12 deliver the final root position and settle the contacts. The TPA is removed; 11 and 13 remain derotated and the opened space is fully occupied by the lateral.',
+        'Working 0.019x0.025" SS wires and a Warren torquing spring on the lateral deliver the final root position and settle the contacts. The central and the canine remain derotated, and the opened space is fully occupied by the lateral.',
       mechanicsNote:
-        '0.019x0.025" SS upper & lower · Warren torquing spring on 12 (palatal root torque, CoR = crown) · TPA removed.',
+        '0.019x0.025" SS upper & lower · Warren torquing spring on the lateral incisor (palatal root torque, CoR = crown).',
       wires: {
         upper: { alloy: 'ss', size: '0.019x0.025"', profile: 'rectangular', visible: true },
         lower: { alloy: 'ss', size: '0.019x0.025"', profile: 'rectangular', visible: true }
@@ -361,9 +351,9 @@ export default {
       cameraHint: 'frontal',
       resetToIdeal: true,
       description:
-        'Full Angle Class I finish: 12 seated in a 6.35 mm space with parallel contacts, 11 and 13 upright and derotated, ideal overjet/overbite, and no residual coil-induced rotation. A bonded 13–23 braided retainer protects the derotated lateral against relapse.',
+        'Full Angle Class I finish: the lateral seated in a 6.35 mm space with parallel contacts, the central and the canine upright and derotated, ideal overjet and overbite, and no residual coil-induced rotation. A bonded canine-to-canine braided retainer protects the derotated lateral against relapse.',
       mechanicsNote:
-        'Case complete · passive 0.019x0.025" SS · bonded 13–23 braided Twistflex retainer.',
+        'Case complete · passive 0.019x0.025" SS · bonded braided Twistflex retainer from canine to canine.',
       wires: {
         upper: { alloy: 'ss', size: '0.019x0.025"', profile: 'rectangular', visible: true },
         lower: { alloy: 'ss', size: '0.019x0.025"', profile: 'rectangular', visible: true }
