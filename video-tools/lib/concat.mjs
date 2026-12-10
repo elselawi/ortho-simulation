@@ -8,13 +8,32 @@
  * We only use `speech.speak` (Kokoro TTS) here: it writes one WAV per call into the project's
  * `audio/` folder. Everything else — mixing, captions, encoding — stays in ffmpeg so the
  * pipeline is reproducible from the repo alone.
+ *
+ * Concat runs **one speech job at a time** and answers `speech.speak` with a job id before the
+ * audio exists. The completion event (`speech.done`) carries the exact file for that job. We
+ * correlate on the job id instead of guessing from the folder: with two narrations running, the
+ * old "first new WAV" heuristic could copy another case's line into this reel. Every caller
+ * must still hold `ttsLockPath()` (see `lib/lock.mjs`) around `speak()` so Concat is asked for
+ * one utterance at a time.
  */
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import net from 'node:net';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 const AUTOMATION_FILE = join(homedir(), 'Library/Application Support/app.concat.editor/automation.json');
+
+/**
+ * Concat only writes inside the user's home directory, so each scenario gets its own scratch
+ * project. A single shared project would let concurrent narrations delete and overwrite each
+ * other's WAVs even with correct job correlation.
+ */
+export function ttsProjectPath(scenario) {
+  const safe = String(scenario ?? 'scratch')
+    .replace(/[^a-z0-9-]+/gi, '-')
+    .replace(/^-+|-+$/g, '');
+  return join(homedir(), 'Movies/ConcatReels', `orthosim-tts-${safe || 'scratch'}`);
+}
 
 export class ConcatError extends Error {}
 
@@ -43,6 +62,8 @@ export class ConcatClient {
   #socket;
   #buffer = '';
   #pending = new Map();
+  #jobs = new Map();
+  #finishedJobs = new Map();
   #nextId = 0;
 
   static async connect({ address, token, timeoutMs = 10_000 } = {}) {
@@ -50,7 +71,9 @@ export class ConcatClient {
     const [host, port] = endpoint.address.split(':');
     const client = new ConcatClient();
     await client.#open(host, Number(port), timeoutMs);
-    await client.call('auth', { token: endpoint.token });
+    // `auth` is the one call that could otherwise hang forever on a stale automation session
+    // (the old symptom: the narrator sits silently). Fail with a clear message instead.
+    await client.call('auth', { token: endpoint.token }, Math.max(timeoutMs, 15_000));
     return client;
   }
 
@@ -70,15 +93,11 @@ export class ConcatClient {
       socket.on('data', (chunk) => this.#onData(chunk));
       socket.on('error', (err) => {
         clearTimeout(timer);
-        for (const { reject: r } of this.#pending.values()) r(err);
-        this.#pending.clear();
+        this.#rejectAll(err);
         reject(err);
       });
       socket.on('close', () => {
-        for (const { reject: r } of this.#pending.values()) {
-          r(new ConcatError('Concat closed the automation connection'));
-        }
-        this.#pending.clear();
+        this.#rejectAll(new ConcatError('Concat closed the automation connection'));
       });
     });
   }
@@ -96,8 +115,12 @@ export class ConcatClient {
       } catch {
         continue;
       }
-      const waiter = message.id !== undefined ? this.#pending.get(message.id) : null;
-      if (!waiter) continue; // unsolicited event (Concat can push events)
+      if (message.id === undefined || message.id === null) {
+        this.#onEvent(message);
+        continue;
+      }
+      const waiter = this.#pending.get(message.id);
+      if (!waiter) continue;
       this.#pending.delete(message.id);
       if (message.error) {
         const detail = message.error.data?.code ? ` (${message.error.data.code})` : '';
@@ -106,6 +129,68 @@ export class ConcatClient {
         waiter.resolve(message.result);
       }
     }
+  }
+
+  /** Concat pushes job events without an `id`; the speech ones settle a `waitForSpeech`. */
+  #onEvent(message) {
+    const { method, params = {} } = message;
+    if (method === 'speech.done' && params.job) {
+      this.#settleJob(params.job, {
+        file: params.file,
+        duration: typeof params.duration === 'number' ? params.duration : undefined
+      });
+    } else if (method === 'speech.failed' && params.job) {
+      const detail = params.error?.message || 'speech generation failed';
+      this.#settleJob(params.job, null, new ConcatError(`speech.speak (${params.job}): ${detail}`));
+    }
+  }
+
+  #settleJob(job, value, error) {
+    const waiter = this.#jobs.get(job);
+    if (waiter) {
+      this.#jobs.delete(job);
+      clearTimeout(waiter.timer);
+      if (error) waiter.reject(error);
+      else waiter.resolve(value);
+      return;
+    }
+    // The completion can arrive before the caller registers (it is fast for short lines):
+    // remember it so `waitForSpeech` does not miss its own result.
+    if (value || error) {
+      this.#finishedJobs.set(job, { value, error, at: Date.now() });
+      for (const [id, entry] of this.#finishedJobs) {
+        if (Date.now() - entry.at > 10 * 60_000) this.#finishedJobs.delete(id);
+      }
+    }
+  }
+
+  #rejectAll(error) {
+    for (const { reject } of this.#pending.values()) reject(error);
+    this.#pending.clear();
+    for (const { reject, timer } of this.#jobs.values()) {
+      clearTimeout(timer);
+      reject(error);
+    }
+    this.#jobs.clear();
+  }
+
+  /**
+   * Wait for the size-bearing `speech.done` event of one job.
+   * Returns `{ file, duration }`; rejects on `speech.failed` or timeout.
+   */
+  waitForSpeech(job, timeoutMs = 60_000) {
+    const finished = this.#finishedJobs.get(job);
+    if (finished) {
+      this.#finishedJobs.delete(job);
+      return finished.error ? Promise.reject(finished.error) : Promise.resolve(finished.value);
+    }
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.#jobs.delete(job);
+        reject(new ConcatError(`Concat did not finish speech job ${job} within ${timeoutMs / 1000}s`));
+      }, timeoutMs);
+      this.#jobs.set(job, { resolve, reject, timer });
+    });
   }
 
   call(method, params = {}, timeoutMs = 120_000) {
@@ -142,14 +227,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function ensureProject(client, projectPath) {
   const marker = join(projectPath, 'concat.json');
   if (!existsSync(marker)) {
-    const slash = projectPath.lastIndexOf('/');
-    const location = projectPath.slice(0, slash);
-    const name = projectPath.slice(slash + 1);
-    await client.call('project.create', { location, name });
+    const location = dirname(projectPath);
+    const name = basename(projectPath);
+    try {
+      await client.call('project.create', { location, name });
+    } catch (err) {
+      // Another process can win the create race for the same project. If the project is on
+      // disk now, open it instead of failing.
+      if (!existsSync(marker)) {
+        throw new ConcatError(`Concat could not create the scratch project ${projectPath}: ${err.message}`);
+      }
+    }
+    // Concat writes the project asynchronously; give it a moment before declaring failure.
+    const deadline = Date.now() + 5_000;
+    while (!existsSync(marker) && Date.now() < deadline) await sleep(50);
     if (!existsSync(marker)) {
       throw new ConcatError(`Concat did not create a project at ${projectPath}`);
     }
-    return projectPath;
   }
   // A project can exist on disk while Concat has it closed, and `speech.speak` into a closed
   // project fails with `notOpen` even though auth succeeded. `project.open` is idempotent.
@@ -170,19 +264,86 @@ function listWavs(projectPath) {
   return new Set(readdirSync(dir).filter((f) => f.endsWith('.wav')));
 }
 
+/** Wait until a WAV stops growing, so a partially written file is never copied. */
+async function waitForStableFile(file, timeoutMs = 8_000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastSize = -1;
+  let stable = 0;
+  while (Date.now() < deadline) {
+    try {
+      const size = statSync(file).size;
+      if (size > 44 && size === lastSize) {
+        stable += 1;
+        if (stable >= 2) return file;
+      } else {
+        stable = 0;
+        lastSize = size;
+      }
+    } catch {
+      // Not there yet.
+    }
+    await sleep(80);
+  }
+  if (existsSync(file)) return file;
+  throw new ConcatError(`Concat reported ${file} but the file is missing`);
+}
+
+/** Best-effort cancel so a timed-out job does not keep Concat busy for the next run. */
+async function cancelSpeech(client, job) {
+  if (!job) return;
+  try {
+    await client.call('speech.cancel', { job }, 5_000);
+  } catch {
+    // The job may already be finished; the next run will report if Concat is still busy.
+  }
+}
+
 /**
  * Synthesise one line and return the generated WAV path.
- * Concat answers immediately with a job id and writes the file asynchronously, so we watch the
- * project's audio folder for the new file.
+ *
+ * Concat answers `speech.speak` with a job id and writes the audio asynchronously; its
+ * `speech.done` event is the **only** authoritative job → file mapping. Do not scan the folder
+ * for "the first new WAV": when two narrations run, that returns another case's line.
  */
 export async function speak(client, projectPath, { text, model, voice, timeoutMs = 60_000 }) {
   const before = listWavs(projectPath);
-  await client.call('speech.speak', { path: projectPath, text, model, voice });
+  let reply;
+  try {
+    reply = await client.call('speech.speak', { path: projectPath, text, model, voice });
+  } catch (err) {
+    const hint = /already running/i.test(err.message)
+      ? '\nConcat allows one speech job at a time. Run the narrator through the pipeline ' +
+        '(it takes ~/Movies/ConcatReels/.orthosim-tts.lock); a direct Concat client is competing for it.'
+      : '';
+    throw new ConcatError(`${err.message}${hint}`);
+  }
+
+  if (reply?.output && existsSync(reply.output)) {
+    return waitForStableFile(reply.output);
+  }
+
+  if (reply?.job) {
+    let done;
+    try {
+      done = await client.waitForSpeech(reply.job, timeoutMs);
+    } catch (err) {
+      await cancelSpeech(client, reply.job);
+      throw err;
+    }
+    if (!done?.file) throw new ConcatError(`speech job ${reply.job} finished without a file`);
+    return waitForStableFile(done.file);
+  }
+
+  // Legacy Concat without the `events` capability: poll, but take the newest stable file. The
+  // caller holds the TTS lock, so no other narration can be writing here at the same time.
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const after = listWavs(projectPath);
-    for (const file of after) {
-      if (!before.has(file)) return join(projectPath, 'audio', file);
+    const after = [...listWavs(projectPath)].filter((f) => !before.has(f));
+    if (after.length) {
+      const newest = after
+        .map((f) => join(projectPath, 'audio', f))
+        .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+      return waitForStableFile(newest);
     }
     await sleep(120);
   }

@@ -19,6 +19,7 @@ video-tools/
 │   ├── ffmpeg.mjs         frame pipe → watermark → H.264
 │   ├── plan.mjs           reel-plan validation + timeline compilation
 │   ├── transcript.mjs     transcript.md / .srt / .ass / .timeline.json
+│   ├── lock.mjs           cross-process output + Concat TTS locks
 │   └── concat.mjs         Concat local JSON-RPC client + WAV helpers
 ├── watermark/             two baked-in layers + regenerator
 └── browsers/              Playwright Chromium (git-ignored)
@@ -42,8 +43,10 @@ npm run reel:check -- deep-bite-tad-anterior-intrusion   # validate plan + narra
 npm run reel -- deep-bite-tad-anterior-intrusion         # render
 ```
 
-Both commands reuse a studio already running on `http://localhost:5173`, or start Vite and shut
-it down afterwards. Pass `--base-url`, `--out`, `--no-watermark` or `--quality` if needed.
+Every render starts a **private** Vite studio on a free port and shuts it down afterwards, so
+concurrent renders never share (or kill) each other's server. Pass `--base-url <url>` (or
+`REEL_BASE_URL`) to reuse an existing studio, plus `--out`, `--no-watermark` or `--quality` if
+needed.
 
 Output:
 
@@ -66,7 +69,10 @@ npm run reel:narrate -- deep-bite-tad-anterior-intrusion
 What it does:
 
 1. Synthesises every narration line with Concat's local Kokoro TTS (default `voice: 16`,
-   `am_michael`) and saves them to `recordings/<id>/voice/cue-NN.wav`.
+   `am_michael`) and saves them to `recordings/<id>/voice/cue-NN.wav`. Each scenario has its own
+   Concat scratch project (`~/Movies/ConcatReels/orthosim-tts-<id>`), and each line is matched to
+   its `speech.done` event by job id — never by “first new WAV”, which is how a concurrent
+   narration could otherwise copy another case's line.
 2. Trims lead-in/tail silence so each line starts exactly on its timecode.
 3. Re-times the caption file to the actual speech and burns it as ASS (real 1080×1920 pixel
    geometry, 44 px Arial, 2 lines, above Instagram's bottom UI).
@@ -75,6 +81,14 @@ What it does:
 
 Options: `--voice <n>`, `--model <id>`, `--no-captions`, `--out <path>`, `--project <path>`.
 The voice can also be pinned per reel with `narration: { model, voice }` in the plan.
+
+**Concurrency.** Concat can synthesise one line at a time, so every narration (and the optional
+MCP bridge) queues on `~/Movies/ConcatReels/.orthosim-tts.lock`; concurrent runs targeting
+different scenarios interleave lines safely. Renders/narrations also take
+`recordings/<id>/.reel.lock`, so two runs for the same scenario queue instead of mixing frames,
+voice clips and timelines. A reel plan must be named after its scenario
+(`reels/<id>.reel.mjs`) and its `scenario` must be that id; the loader rejects a mismatch before
+capturing anything.
 
 ### Voice index map (Kokoro-82M bundled with Concat)
 
@@ -135,6 +149,7 @@ pnpm run watermark            # python3 + Pillow; assets are committed
 - The tool never edits the 3D engine; it only drives the public `window.__ORTHO_SIM__` API.
 - ffmpeg comes from `ffmpeg-static` (set `FFMPEG_PATH` to override), x264 preset via `X264_PRESET`
   and quality via `X264_CRF`.
-- Concat can only write inside `/Users/<you>`; its scratch project lives at
-  `~/Movies/ConcatReels/orthosim-tts` (override with `CONCAT_TTS_PROJECT`). Only the small WAVs
-  live there — the deliverables stay in the repo.
+- Concat can only write inside `/Users/<you>`; each scenario's scratch project lives at
+  `~/Movies/ConcatReels/orthosim-tts-<id>` (override per run with `--project` or
+  `CONCAT_TTS_PROJECT`, but keep it scenario-specific). Only the small WAVs live there — the
+  deliverables stay in the repo.

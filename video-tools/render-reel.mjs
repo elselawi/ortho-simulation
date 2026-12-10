@@ -12,12 +12,14 @@
  *   recordings/<id>/<id>-reel.timeline.json  shots + cues
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { ffmpegBinary } from './lib/ffmpeg.mjs';
 import { startEncoder } from './lib/ffmpeg.mjs';
+import { acquireLock, outputLockPath } from './lib/lock.mjs';
 import { REPO_DIR, RECORDINGS_DIR, WATERMARK_DIR } from './lib/paths.mjs';
 import {
   compileTimeline,
@@ -44,7 +46,8 @@ function parseArgs(argv) {
     check: false,
     watermark: true,
     out: null,
-    baseUrl: process.env.REEL_BASE_URL || 'http://localhost:5173',
+    // null = start a private studio on a free port (safe for concurrent renders).
+    baseUrl: process.env.REEL_BASE_URL || null,
     quality: 0.98
   };
   for (let i = 0; i < argv.length; i++) {
@@ -71,7 +74,7 @@ Options:
   --check            validate the plan + narration pacing, render nothing
   --no-watermark     render without the baked-in watermark
   --out <path>       override the output mp4 path
-  --base-url <url>   studio URL (default http://localhost:5173, auto-started if down)
+  --base-url <url>   reuse an existing studio at this URL (default: a private studio on a free port)
   --quality <0..1>   intermediate frame JPEG quality (default 0.98)
 `;
 }
@@ -85,19 +88,38 @@ async function ping(url, timeoutMs = 1500) {
   }
 }
 
-/** Reuse a running studio, or start `npm run dev` and shut it down afterwards. */
-async function ensureServer(baseUrl, log) {
-  if (await ping(baseUrl)) {
-    log(`${ANSI.dim}reusing studio at ${baseUrl}${ANSI.reset}`);
-    return async () => {};
-  }
-  const url = new URL(baseUrl);
-  const port = url.port || '5173';
-  log(`starting studio on port ${port}…`);
-  const child = spawn('npm', ['run', 'dev', '--', '--port', port, '--strictPort'], {
+/** Ask the OS for an unused TCP port. */
+function findFreePort() {
+  return new Promise((resolvePort, reject) => {
+    const server = createServer();
+    server.unref();
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      if (!address || typeof address === 'string') {
+        server.close(() => reject(new Error('could not resolve a free port')));
+        return;
+      }
+      const { port } = address;
+      server.close(() => resolvePort(port));
+    });
+  });
+}
+
+/** Start Vite (or the npm dev script) on `port`; return its stop function and logs. */
+function startStudio(port) {
+  const viteBin = resolve(REPO_DIR, 'node_modules/vite/bin/vite.js');
+  const command = existsSync(viteBin) ? process.execPath : 'npm';
+  const args = existsSync(viteBin)
+    ? [viteBin, '--port', String(port), '--strictPort']
+    : ['run', 'dev', '--', '--port', String(port), '--strictPort'];
+  const child = spawn(command, args, {
     cwd: REPO_DIR,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, FORCE_COLOR: '0' }
+    // HMR is irrelevant for a render and dangerous when other agents are editing scenarios:
+    // a reload mid-capture would restart the page. The render page also blocks the HMR socket
+    // in `lib/studio.mjs`, but disabling it at the server is belt-and-braces.
+    env: { ...process.env, FORCE_COLOR: '0', REEL_DISABLE_HMR: '1' }
   });
   let output = '';
   const capture = (chunk) => {
@@ -105,8 +127,17 @@ async function ensureServer(baseUrl, log) {
   };
   child.stdout.on('data', capture);
   child.stderr.on('data', capture);
+
+  let stopped = false;
   const stop = () => {
-    if (!child.killed) child.kill('SIGTERM');
+    if (stopped) return;
+    stopped = true;
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    child.kill('SIGTERM');
+    const timer = setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    }, 2_000);
+    timer.unref?.();
   };
   process.once('exit', stop);
   process.once('SIGINT', () => {
@@ -114,22 +145,70 @@ async function ensureServer(baseUrl, log) {
     process.exit(130);
   });
 
+  return {
+    child,
+    stop,
+    get output() {
+      return output;
+    }
+  };
+}
+
+/** Wait until the private studio answers or exits. */
+async function waitForStudio(server, url) {
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
-    if (child.exitCode !== null) {
-      throw new Error(`studio failed to start:\n${output}`);
-    }
-    if (await ping(baseUrl)) {
-      log(`${ANSI.dim}studio ready${ANSI.reset}`);
-      return () => {
-        stop();
-        process.off('exit', stop);
-      };
-    }
+    if (await ping(url)) return;
+    if (server.child.exitCode !== null) throw new Error(`studio failed to start:\n${server.output}`);
     await new Promise((r) => setTimeout(r, 400));
   }
-  stop();
-  throw new Error(`studio did not answer at ${baseUrl} within 60s:\n${output}`);
+  throw new Error(`studio did not answer at ${url} within 60s:\n${server.output}`);
+}
+
+/**
+ * Reuse an explicitly requested studio, or (by default) start a **private** one on a free
+ * port. A private server is what makes concurrent renders safe: two runs can never fight over
+ * port 5173 or shut down a server the other is still capturing from.
+ *
+ * `--base-url` is reuse-only on purpose. Auto-starting a shared URL would mean this process
+ * owns a server another render may be using, and killing it on exit would break that run.
+ */
+async function ensureServer(requestedBaseUrl, log) {
+  if (requestedBaseUrl) {
+    if (!(await ping(requestedBaseUrl))) {
+      throw new Error(
+        `No studio at ${requestedBaseUrl}.\n` +
+          `Start it (npm run dev -- --port <port>) or omit --base-url to let the tool start a ` +
+          `private studio on a free port.`
+      );
+    }
+    log(`${ANSI.dim}reusing studio at ${requestedBaseUrl}${ANSI.reset}`);
+    return { baseUrl: requestedBaseUrl, stop: async () => {} };
+  }
+
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const port = await findFreePort();
+    const baseUrl = `http://localhost:${port}`;
+    log(`${ANSI.dim}starting private studio on port ${port}…${ANSI.reset}`);
+    const server = startStudio(port);
+    try {
+      await waitForStudio(server, baseUrl);
+      log(`${ANSI.dim}studio ready at ${baseUrl}${ANSI.reset}`);
+      return { baseUrl, stop: server.stop };
+    } catch (err) {
+      lastError = err;
+      server.stop();
+    }
+  }
+  throw lastError;
+}
+
+/** Atomic write, so the narrator never reads a half-written timeline/SRT. */
+function writeAtomic(path, content) {
+  const tmp = `${path}.tmp-${process.pid}`;
+  writeFileSync(tmp, content);
+  renameSync(tmp, path);
 }
 
 const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -156,16 +235,40 @@ async function main() {
 
   ffmpegBinary();
 
-  const stopServer = await ensureServer(opts.baseUrl, log);
-  const studio = await openStudio({
-    baseUrl: opts.baseUrl,
-    scenarioId: plan.scenario,
-    width: plan.width,
-    height: plan.height,
-    log
-  });
+  const outDir = resolve(RECORDINGS_DIR, plan.scenario);
+  mkdirSync(outDir, { recursive: true });
+
+  // One render/narration per scenario. Different scenarios use different directories (and
+  // locks), so agents working on different cases still run concurrently.
+  const releaseOutput = opts.check
+    ? async () => {}
+    : await acquireLock(outputLockPath(outDir), {
+        label: `recordings/${plan.scenario} (another render or narration is writing it)`,
+        timeoutMs: 30 * 60_000,
+        log
+      });
+
+  let stopServer = async () => {};
+  let studio = null;
+  let encoder = null;
+  let encoded = false;
+  const videoPath = opts.out
+    ? resolve(process.cwd(), opts.out)
+    : resolve(outDir, `${plan.scenario}-reel.mp4`);
+  const videoTmp = `${videoPath}.part-${process.pid}.mp4`;
 
   try {
+    mkdirSync(dirname(videoPath), { recursive: true });
+    const server = await ensureServer(opts.baseUrl, log);
+    stopServer = server.stop;
+    studio = await openStudio({
+      baseUrl: server.baseUrl,
+      scenarioId: plan.scenario,
+      width: plan.width,
+      height: plan.height,
+      log
+    });
+
     const [stages, meta] = await Promise.all([studio.stageTable(), studio.scenarioMeta()]);
     const timeline = compileTimeline(plan, stages);
     if (plan.title === plan.scenario && meta.title) timeline.title = meta.title;
@@ -192,11 +295,6 @@ async function main() {
       return timeline.warnings.length ? 1 : 0;
     }
 
-    const outDir = resolve(RECORDINGS_DIR, plan.scenario);
-    mkdirSync(outDir, { recursive: true });
-    const videoPath = opts.out ? resolve(process.cwd(), opts.out) : resolve(outDir, `${plan.scenario}-reel.mp4`);
-    mkdirSync(dirname(videoPath), { recursive: true });
-
     const watermark = opts.watermark
       ? { tile: resolve(WATERMARK_DIR, 'wm-tile.png'), sign: resolve(WATERMARK_DIR, 'wm-sign.png') }
       : null;
@@ -204,8 +302,10 @@ async function main() {
       throw new Error(`watermark layers missing in ${WATERMARK_DIR} — run python3 video-tools/watermark/make-watermark.py`);
     }
 
-    const encoder = startEncoder({
-      output: videoPath,
+    // Encode beside the deliverable and rename when complete, so a failed/interrupted run
+    // never leaves a partial MP4 at the path the narrator (or a reviewer) will read.
+    encoder = startEncoder({
+      output: videoTmp,
       fps: plan.fps,
       frames: timeline.totalFrames,
       duration: timeline.duration,
@@ -269,14 +369,16 @@ async function main() {
 
     process.stdout.write(`  encoding…\n`);
     await encoder.finish();
+    renameSync(videoTmp, videoPath);
+    encoded = true;
     const elapsed = ((Date.now() - started) / 1000).toFixed(1);
 
     const transcriptPath = resolve(outDir, `${plan.scenario}-reel.transcript.md`);
     const srtPath = resolve(outDir, `${plan.scenario}-reel.srt`);
     const timelinePath = resolve(outDir, `${plan.scenario}-reel.timeline.json`);
-    writeFileSync(transcriptPath, buildTranscript(timeline, cues, { videoFile: videoPath, srtFile: srtPath }));
-    writeFileSync(srtPath, buildSrt(cues));
-    writeFileSync(
+    writeAtomic(transcriptPath, buildTranscript(timeline, cues, { videoFile: videoPath, srtFile: srtPath }));
+    writeAtomic(srtPath, buildSrt(cues));
+    writeAtomic(
       timelinePath,
       JSON.stringify(buildTimelineJson(timeline, cues, { video: videoPath, plan: planPath, title: timeline.title }), null, 2)
     );
@@ -291,8 +393,11 @@ async function main() {
     }
     return 0;
   } finally {
-    await studio.close();
+    if (encoder && !encoded) encoder.abort();
+    rmSync(videoTmp, { force: true });
+    if (studio) await studio.close();
     await stopServer();
+    await releaseOutput();
   }
 }
 

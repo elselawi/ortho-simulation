@@ -30,10 +30,17 @@
  * stdout is reserved for MCP frames; every diagnostic goes to stderr.
  */
 import { copyFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 
 import { ConcatClient, ConcatError, ensureProject, speak, wavDuration } from './lib/concat.mjs';
+import { acquireLock, ttsLockPath } from './lib/lock.mjs';
 
-const DEFAULT_PROJECT = process.env.CONCAT_TTS_PROJECT || `${process.env.HOME}/Movies/ConcatReels/orthosim-tts`;
+// One scratch project per MCP server process (= per agent session). A single global project
+// lets two agents' speech files and cleanup steps collide.
+const DEFAULT_PROJECT =
+  process.env.CONCAT_TTS_PROJECT ||
+  join(homedir(), 'Movies/ConcatReels', `orthosim-tts-mcp-${process.pid}`);
 const DEFAULT_MODEL = process.env.CONCAT_TTS_MODEL || 'kokoro-82m-v1.0';
 const DEFAULT_VOICE = Number(process.env.CONCAT_TTS_VOICE ?? 16);
 
@@ -68,7 +75,7 @@ const TOOLS = [
         model: { type: 'string', description: `TTS model id (default ${DEFAULT_MODEL}).` },
         project: {
           type: 'string',
-          description: `Concat scratch project that receives the WAV (default ${DEFAULT_PROJECT}).`
+          description: `Concat scratch project that receives the WAV (default: a per-session project, ${DEFAULT_PROJECT}).`
         },
         out: {
           type: 'string',
@@ -137,19 +144,31 @@ async function callTool(name, args) {
     case 'concat_speech': {
       if (!args?.text || typeof args.text !== 'string') return errorResult('concat_speech needs a text string');
       const project = await withClient(async (client) => ensureProject(client, args.project || DEFAULT_PROJECT));
-      const generated = await withClient((client) =>
-        speak(client, project, {
-          text: args.text,
-          model: args.model || DEFAULT_MODEL,
-          voice: Number.isInteger(args.voice) ? args.voice : DEFAULT_VOICE
-        })
-      );
-      let file = generated;
-      if (args.out) {
-        copyFileSync(generated, args.out);
-        file = args.out;
+
+      // Concat runs only one speech job at a time; queue with the reel narrator so an
+      // interactive call cannot make a running narration fail or pick the wrong WAV.
+      const releaseTts = await acquireLock(ttsLockPath(), {
+        label: 'Concat speech engine (another narration is speaking)',
+        staleMs: 10 * 60_000,
+        log: (message) => log(message)
+      });
+      try {
+        const generated = await withClient((client) =>
+          speak(client, project, {
+            text: args.text,
+            model: args.model || DEFAULT_MODEL,
+            voice: Number.isInteger(args.voice) ? args.voice : DEFAULT_VOICE
+          })
+        );
+        let file = generated;
+        if (args.out) {
+          copyFileSync(generated, args.out);
+          file = args.out;
+        }
+        return textResult({ file, duration: Number(wavDuration(file).toFixed(3)), text: args.text });
+      } finally {
+        await releaseTts();
       }
-      return textResult({ file, duration: Number(wavDuration(file).toFixed(3)), text: args.text });
     }
 
     case 'concat_call':

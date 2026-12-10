@@ -88,6 +88,15 @@ export async function openStudio({ baseUrl, scenarioId, width, height, log = () 
     deviceScaleFactor: 1,
     colorScheme: 'dark'
   });
+  // Isolate the capture page from Vite's HMR socket. Several agents may be authoring
+  // scenarios in the same workspace while this render runs; an HMR full reload would restart
+  // the page mid-capture (losing cinema mode/backdrop, and — if the scenario file was being
+  // rewritten — potentially selecting a different scenario). Keeping the WebSocket open but
+  // inert preserves the page's HMR client state without ever delivering an update.
+  if (typeof context.routeWebSocket === 'function') {
+    await context.routeWebSocket('**', () => {});
+  }
+
   const page = await context.newPage();
   page.on('pageerror', (e) => log(`[page error] ${e.message}`));
   page.on('console', (m) => {

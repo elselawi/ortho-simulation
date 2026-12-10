@@ -21,9 +21,12 @@ then return a clear “automation file not found” message instead of breaking 
 | `mcp__concat__concat_speech` | Synthesise one line to a WAV file and report its duration |
 | `mcp__concat__concat_call` | Call any other Concat method with raw parameters |
 
-`concat_speech` writes into Concat's scratch project (`~/Movies/ConcatReels/orthosim-tts` by
-default) because Concat only writes inside the user's home. Pass `out` to copy the WAV into a
-workspace path immediately.
+`concat_speech` writes into a per-session scratch project
+(`~/Movies/ConcatReels/orthosim-tts-mcp-<pid>` by default) because Concat only writes inside the
+user's home. Pass `project` to use a specific scenario's project, or `out` to copy the WAV into a
+workspace path immediately. Calls are serialised on `~/Movies/ConcatReels/.orthosim-tts.lock`
+because Concat can synthesise only one line at a time — concurrent narrations queue rather than
+fail or hand back each other's audio.
 
 ## Requirements
 

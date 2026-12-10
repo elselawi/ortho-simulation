@@ -34,7 +34,12 @@ axes, and wrong field types before the viewer opens.
    active stages so the force and CR overlays can be toggled.
 5. **Reels are a separate job.** When the user asks for a vertical video of a reviewed case, read
    `references/reel-video-workflow.md` and work from `reels/<id>.reel.mjs`. Never hand-record the
-   screen, and never modify the engine to make a shot easier.
+   screen, and never modify the engine to make a shot easier. A plan **must** be named after its
+   scenario (`reels/<scenario-id>.reel.mjs`) and its `scenario` field must match; never copy a
+   plan from another case and leave the old id. Several agents may render different cases at
+   once — the pipeline locks `recordings/<id>/`, uses a per-scenario Concat project, and serialises
+   Concat speech on `~/Movies/ConcatReels/.orthosim-tts.lock`. Do not share one
+   `CONCAT_TTS_PROJECT` or call `speech.speak` directly while a reel is narrating.
 
 ---
 

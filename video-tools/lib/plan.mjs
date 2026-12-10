@@ -7,7 +7,7 @@
  * exact frames, so every timecode in the transcript is guaranteed to match the video.
  */
 import { existsSync } from 'node:fs';
-import { isAbsolute, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, resolve } from 'node:path';
 import { REELS_DIR } from './paths.mjs';
 
 /** Keyboard digit 1-8 → `SceneManager.CAMERA_PRESETS` order (see KEYBOARD_SHORTCUTS.md). */
@@ -180,6 +180,20 @@ export function normalizePlan(raw, planPath) {
   const scenario = raw.scenario;
   if (!scenario || typeof scenario !== 'string') {
     fail(`${planPath}: "scenario" (the scenario module id) is required`);
+  }
+  // Outputs live in `recordings/<scenario>/`, so a plan must be named after its own scenario.
+  // A plan copied from another case and left pointing at the old id would render that case and
+  // overwrite its video/voice/timeline — the classic "segments from another video" failure.
+  if (dirname(planPath) === REELS_DIR) {
+    const stem = basename(planPath).replace(/\.reel\.mjs$|\.reel\.js$|\.mjs$|\.js$/, '');
+    if (stem !== scenario) {
+      fail(
+        `${planPath}: "scenario" is "${scenario}" but the plan file is "${stem}.reel.mjs".\n` +
+          `A reel plan must be named after the scenario it renders (reels/<scenario-id>.reel.mjs) ` +
+          `and may only target that scenario. Rename the file or fix "scenario" — otherwise two ` +
+          `reels share recordings/${scenario}/ and overwrite each other.`
+      );
+    }
   }
   if (!Array.isArray(raw.shots) || raw.shots.length === 0) {
     fail(`${planPath}: "shots" must be a non-empty array`);

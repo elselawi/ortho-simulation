@@ -49,7 +49,9 @@ voice-over video without leaving the repo.
 
    Both stay on the repo volume — never install browsers or ffmpeg on the main disk.
 
-3. A reel plan exists at `reels/<scenario-id>.reel.mjs`. Copy `reels/_template.reel.mjs` if not.
+3. A reel plan exists at `reels/<scenario-id>.reel.mjs`, and its `scenario` field is **exactly**
+   the same id. Copy `reels/_template.reel.mjs` if not; the renderer rejects a plan whose file
+   name and `scenario` disagree (see “One plan, one scenario” below).
 
 4. For the voice-over step only: the **Concat** app is running. It publishes its local API
    address + token in `~/Library/Application Support/app.concat.editor/automation.json`; the
@@ -58,6 +60,10 @@ voice-over video without leaving the repo.
    refuses any project path outside the home directory) and a **fresh automation session** — a
    stale one makes the narrator hang silently. Check the session with the health probe in §7
    before you start; the write access is proven by the narrate run itself.
+
+   Concat synthesises **one line at a time**, so every narration process (and the optional MCP
+   bridge) queues on `~/Movies/ConcatReels/.orthosim-tts.lock`. That is expected, even when the
+   runs target different scenarios; the queue is what keeps each line assigned to the right reel.
 
 ---
 
@@ -76,9 +82,11 @@ npm run reel:narrate -- <scenario-id>
 
 Or all three in one shot (skips step 1): `npm run reel:full -- <scenario-id>`.
 
-The render commands reuse a studio already running on `http://localhost:5173`, otherwise they
-start Vite themselves and shut it down at the end. Never leave a stray dev server running for
-this — the tool handles it.
+Every render starts **its own** Vite studio on a free port and shuts it down at the end; pass
+`--base-url <url>` (or `REEL_BASE_URL`) to reuse an existing server instead. A private port matters
+when several agents render at once: a shared dev server can be shut down by whichever render
+finishes first, mid-capture in the other. Never leave a stray dev server running for this — the
+tool handles it.
 
 Optional flags: `--out <path>`, `--no-watermark`, `--base-url <url>`, `--quality <0..1>`
 for the picture; `--voice <n>`, `--model <id>`, `--no-captions`, `--out`, `--project` for the
@@ -93,6 +101,29 @@ change plus a re-render takes about 80 seconds.
 
 A plan is a plain ES module. The full commented reference is `reels/_template.reel.mjs`; the
 shipped example is `reels/deep-bite-tad-anterior-intrusion.reel.mjs`.
+
+### One plan, one scenario — concurrent agents
+
+Several agents may author and render **different** cases at the same time. The pipeline isolates
+them per scenario; the rules below are what make that safe:
+
+- The plan file **must** be `reels/<scenario-id>.reel.mjs` and its `scenario` must be that same
+  id. The loader rejects a mismatch before any capture. A plan copied from another case and left
+  pointing at the old id would otherwise render that case and overwrite its `recordings/<id>/`
+  video, voice and timeline.
+- Every render/narration holds `recordings/<id>/.reel.lock` for its whole run. Different
+  scenarios use different locks and never wait on each other; two runs for the *same* scenario
+  queue instead of interleaving frames/audio.
+- Every narration gets its own Concat project
+  `~/Movies/ConcatReels/orthosim-tts-<scenario-id>` and serialises its speech through
+  `~/Movies/ConcatReels/.orthosim-tts.lock`.
+- Each `speech.speak` is matched to its own `speech.done` event by job id — never by “first new
+  WAV in the folder”.
+- Capture pages block Vite's HMR socket, so another agent's scenario edit cannot reload the page
+  mid-take.
+
+Do **not** point `CONCAT_TTS_PROJECT` at one shared project for concurrent runs; that reintroduces
+the cross-talk the per-scenario projects prevent.
 
 ```js
 export default {
@@ -527,25 +558,65 @@ Rules:
   phonemes on some sentences; do not reintroduce any tail trim. If a natural tail overruns a cue
   window, move the next line or shorten the text — never the audio tail.
 - Concat writes only inside `/Users/<you>`, so its scratch project lives at
-  `~/Movies/ConcatReels/orthosim-tts`. Only the WAVs live there; every deliverable stays in
-  `recordings/`. **Do not redirect it into the repo** — Concat rejects it outright:
+  `~/Movies/ConcatReels/orthosim-tts-<scenario-id>` — **one project per scenario**. Only the WAVs
+  live there; every deliverable stays in `recordings/`. **Do not redirect it into the repo** —
+  Concat rejects it outright:
   `project.create: /Volumes/... is outside where this API writes (/Users/ali) (refused)`.
+  A single shared project (`orthosim-tts`) is exactly what lets concurrent narrations delete or
+  copy each other's WAVs; do not use one.
 - A project can exist on disk while Concat has it **closed**, and `speech.speak` then fails with
   `… is not open - open it first (notOpen)` even though auth succeeded. The client reopens it with
   `project.open` (idempotent) before speaking, so a restart of Concat no longer breaks the run.
-- The narrator deletes stale WAVs from that scratch project and writes new ones, so the step needs
-  **user-level write access to `~/Movies/ConcatReels/`**. Under a workspace-only sandbox it dies
-  with `EPERM ... speech-*.wav` before any TTS runs — that is a permissions failure, not a Concat
-  failure.
+- The narrator clears this scenario's stale `speech-*.wav` files and stale
+  `recordings/<id>/voice/cue-*.wav` before speaking, so the step needs **user-level write access to
+  `~/Movies/ConcatReels/`**. Under a workspace-only sandbox it dies with
+  `EPERM ... .orthosim-tts.lock` (or `speech-*.wav`) before any TTS runs — that is a permissions
+  failure, not a Concat failure.
+- Concat allows **one speech generation at a time**. The narrator takes
+  `~/Movies/ConcatReels/.orthosim-tts.lock` for every line and releases it as soon as that line's
+  `speech.done` arrives. Concurrent narrations therefore interleave *lines*, never jobs. If you
+  see `a speech generation is already running`, another client bypassed the lock (usually an
+  ad-hoc `speech.speak` or an old tool version) — wait for it or cancel it in Concat.
+- Each `speech.speak` reply carries a job id; the matching `speech.done` event carries the exact
+  file. The narrator uses that mapping, so a WAV from another run can never be copied into this
+  case even though all projects share one Concat process.
 - `--no-captions` renders the voice-over without burning text (useful if the user will style
   captions in their own editor).
 
+### Why narration cannot jump between reels
+
+A narrated reel is a mix of N independent TTS clips placed at N cue times. The only thing that
+keeps the clips attached to the right case is the job id:
+
+1. The narrator asks Concat for one line and receives `{ job: 'j123' }`.
+2. Concat later emits `speech.done { job: 'j123', file: '/…/speech-….wav' }`.
+3. The narrator copies **that** file to `recordings/<id>/voice/cue-NN.wav`.
+
+The old implementation instead snapshotted the project's `audio/` folder and took “the first WAV
+that appeared”. With two narrations running, the first new file could belong to the other case —
+so a line from reel B landed in reel A (and B could lose its own line because Concat rejected the
+second simultaneous job). The current pipeline removes both halves of that race: per-scenario
+projects + per-line TTS lock + job-id file mapping.
+
+If a line still sounds like it belongs to another case, check in this order:
+
+1. `reels/<id>.reel.mjs` — does its `scenario` equal the file name? (The loader now rejects a
+   mismatch, but an old timeline/`voice/` directory can survive a rename.)
+2. `CONCAT_TTS_PROJECT` — unset it, or make it scenario-specific. One shared project defeats the
+   isolation.
+3. `~/Movies/ConcatReels/.orthosim-tts.lock` — is a stale lock left by a killed run? The next
+   process reclaims it automatically; if it does not, delete the file.
+4. Re-run `npm run reel:narrate -- <id>`: it clears stale `voice/cue-*.wav` and regenerates the
+   captions, so the deliverable is rebuilt from the plan, not from old audio.
+
 ### If the voice-over hangs
 
-`ConcatClient.connect()` waits on `auth` with **no timeout**, and `speech.speak` returns a job id
-rather than audio. If another automation client still holds a session — a previous run that was
-killed mid-flight, or the Concat UI busy exporting — the socket connects and then nothing ever
-comes back. `npm run reel:narrate` then sits there silently for as long as you let it.
+`speech.speak` returns a job id rather than audio, so the narrator waits for the matching
+`speech.done`. `auth` now has a 15 s timeout and each speech job has a hard timeout (it is
+cancelled when it expires), so a stale session fails with a message instead of hanging forever.
+If another automation client still holds a session — a previous run that was killed mid-flight,
+or the Concat UI busy exporting — the socket connects and then the job never completes; the
+narrator reports the job timeout and exits.
 
 Diagnose in this order:
 
@@ -554,7 +625,9 @@ Diagnose in this order:
    look identical. Redirect instead: `npm run reel:narrate -- <id> > /tmp/reel.log 2>&1`.
 2. `recordings/<id>/voice/` — created *immediately* before the first cue. No directory after a
    minute means it hung on `auth` or `project.create`, not on speech synthesis.
-3. `~/Movies/ConcatReels/orthosim-tts/audio/` — no fresh `speech-*.wav` means TTS never ran.
+3. `~/Movies/ConcatReels/orthosim-tts-<id>/audio/` — no fresh `speech-*.wav` means TTS never ran
+   for this scenario. Also check whether `~/Movies/ConcatReels/.orthosim-tts.lock` is held by
+   another live narration (the run prints `waiting for Concat speech engine…`).
 
 Kill the run, wait a second, and ping the socket with a hard timeout. If `auth` answers in a few
 milliseconds the app is healthy and the session was stale: just run it again.
@@ -644,7 +717,7 @@ asks for agent-level Concat tools. This is a convenience, **not** a dependency:
 | `stage N does not exist` | the scenario has fewer stages — count `stages[]` in the scenario file |
 | `"at" … outside stage N` | `at` must be less than that stage's `duration` |
 | pacing warning | shorten the line or lengthen `duration` |
-| studio failed to start | free port 5173 (`lsof -nP -iTCP:5173`) or pass `--base-url` |
+| studio failed to start | the chosen `--base-url` is down/unreachable, or the private port was taken (the tool retries twice); drop `--base-url` to use a fresh private port |
 | `watermark layers missing` | `cd video-tools && pnpm run watermark` (needs Python + Pillow) |
 | Playwright browser not found | `cd video-tools && pnpm run install:browsers` |
 | framing clipped at the edges | lower `margin` (e.g. 0.92 → 0.85) or use a tighter `fit` |
@@ -660,11 +733,16 @@ asks for agent-level Concat tools. This is a convenience, **not** a dependency:
 | `Concat did not produce audio` | Concat is busy or the Kokoro model was removed — check `models.list` / re-download in Concat |
 | captions look enormous | you are burning an SRT directly; use the generated `.ass` (the narrator does this automatically) |
 | captions hidden behind Instagram UI | raise `marginV` in `buildAss` (default 300 px from the bottom) |
-| `narrate` hangs with no output at all | a stale Concat automation session — kill it, ping `auth` with a 4 s timeout, re-run (§7 "If the voice-over hangs") |
+| `narrate` hangs with no output at all | check whether it is queued on `.orthosim-tts.lock` (another narration); otherwise a stale Concat automation session — kill it, ping `auth` with a 4 s timeout, re-run (§7 "If the voice-over hangs") |
+| `no reply from Concat after 15s` on `auth` / `did not finish speech job …` | stale automation session or Concat busy exporting; ping `auth`, restart Concat if needed (§7) |
 | narration loses the final letter | a tail trim is still active; remove it entirely (lead trim only) in `narrate-reel.mjs`; if the natural tail overruns a cue, move the next line (§7) |
 | `speech.speak: … is not open - open it first (notOpen)` | the scratch project exists on disk but Concat has it closed; the client now reopens it — if it still fails, open the project once in Concat |
+| `a speech generation is already running` | another client bypassed the TTS lock (ad-hoc `speech.speak` or an old tool version). Wait for it, cancel it in Concat, or re-run through `npm run reel:narrate` so it queues |
+| narration line sounds like it belongs to another case | check the plan’s `scenario` vs its file name, and unset a shared `CONCAT_TTS_PROJECT`; then re-run narrate (§7 “Why narration cannot jump between reels”) |
+| `waiting for Concat speech engine…` with no progress | normal under concurrency: another narration holds `.orthosim-tts.lock`. If the owner is dead, the lock is reclaimed automatically; otherwise wait |
+| `Timed out after … waiting for recordings/<id>` | another render/narration of the **same** scenario is still running (or died holding the lock). Check `lsof`/the pid in `recordings/<id>/.reel.lock`; delete the lock only if no such process is alive |
 | `project.create: … is outside where this API writes (/Users/ali)` | Concat only writes under the home directory; do not point `CONCAT_TTS_PROJECT` into the repo |
-| `EPERM … speech-*.wav` under `~/Movies/ConcatReels` | the narrate step needs user-level write access to its scratch project, not a repo-only sandbox |
+| `EPERM … speech-*.wav` or `.orthosim-tts.lock` under `~/Movies/ConcatReels` | the narrate step needs user-level write access to its scratch project and the TTS lock, not a repo-only sandbox |
 | render/narrate log shows nothing although the job is working | the output was piped through `tail`, which buffers to exit — redirect to a file instead |
 | a `still` shows the *pre-treatment* pose | `at: 0` is the incoming stage boundary; use `at ≈ duration − 0.1` for a result |
 | the close-up is mostly gingiva, arch running off both edges | you fitted a ¾ or frontal preset; only `upperOcclusal`/`lowerOcclusal` hide the other arch |
@@ -681,7 +759,8 @@ asks for agent-level Concat tools. This is a convenience, **not** a dependency:
 | `video-tools/render-reel.mjs` | CLI: `npm run reel -- <id>` |
 | `video-tools/narrate-reel.mjs` | CLI: `npm run reel:narrate -- <id>` |
 | `video-tools/make-reel.mjs` | CLI: `npm run reel:full -- <id>` (both steps) |
-| `video-tools/lib/concat.mjs` | Concat local API client (TTS only) |
+| `video-tools/lib/concat.mjs` | Concat local API client (TTS only; job-id → `speech.done` file mapping) |
+| `video-tools/lib/lock.mjs` | cross-process output + Concat TTS locks |
 | `video-tools/concat-mcp.mjs` | stdio MCP bridge for Concat (optional agent tools) |
 | `video-tools/dsh-mcp-bundle/` | one-patch DSH bundle that registers the bridge |
 | `video-tools/lib/plan.mjs` | validation, timing, pacing warnings |
@@ -689,7 +768,7 @@ asks for agent-level Concat tools. This is a convenience, **not** a dependency:
 | `video-tools/lib/ffmpeg.mjs` | frame pipe → watermark → verdict badges → H.264 |
 | `video-tools/lib/transcript.mjs` | transcript.md / .srt / .ass / .timeline.json |
 | `video-tools/watermark/` | watermark layers + regenerator |
-| `recordings/<id>/` | outputs (git-ignored) |
+| `recordings/<id>/` | outputs (git-ignored); `.reel.lock` serialises same-scenario runs |
 
 Implementation notes live in `video-tools/README.md`.
 
