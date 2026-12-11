@@ -222,7 +222,7 @@ export const AUXILIARY_CATALOG = [
     type: 'rotationWedge',
     name: 'Elastomeric Rotation Wedges',
     category: 'Rotational Control',
-    description: 'Molded polyurethane derotation cushion seated on the mesial or distal tie-wing behind the archwire to create an active rotational couple.',
+    description: 'Molded polyurethane derotation cushion seated on the mesial or distal tie-wing behind the archwire — the wire bows labially over it and the cushion drives an active first-order rotational couple.',
     requiredFields: ['tooth'],
     example: `{ type: 'rotationWedge', tooth: '12', side: 'mesial', color: '#5da7d1' }`
   },

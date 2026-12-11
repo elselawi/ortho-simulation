@@ -3,9 +3,11 @@
  *
  * Mounted on the mesial or distal tie-wing pair of a rotated twin bracket:
  *  - Molded translucent elastomeric engagement sleeve gripping the bracket tie-wings
- *  - Sculpted triangular/trapezoidal resilient rubber wedge cushion protruding beneath/against
- *    the archwire on the specified side (`side: 'mesial' | 'distal'`) with a concave archwire
- *    seating channel — visually illustrating the active derotation couple generated against the wire!
+ *  - Sculpted triangular/trapezoidal resilient rubber wedge cushion that fills the open slot
+ *    channel BEHIND the archwire on the specified side (`side: 'mesial' | 'distal'`) — the wire
+ *    no longer seats in that slot: it rides labially over the cushion with a visible local
+ *    deflection (registered in the shared wire-bow registry), and the compressed cushion pushes
+ *    the prominent tie-wing lingualward, visually illustrating the active derotation couple!
  *
  * Replaces the default elastomeric O-ring on the target bracket while active and restores it on dispose.
  */
@@ -14,36 +16,51 @@ import * as THREE from 'three';
 import type { AuxContext } from './index.ts';
 import type { RotationWedgeSpec } from '../core/scenarioTypes.ts';
 import { resolveToothId } from '../core/toothIds.ts';
+import { setWedgeWireBow, clearWedgeWireBow } from './wireDeflections.ts';
+
+/** Cushion cross-section depth (bracket-local, relative to the slot centre): wing base -> crest. */
+const CUSHION_Z_BACK = -0.5;
+const CUSHION_Z_CREST = 0.46;
+
+/** Labial wire deflection produced by a wedge of the given cushion thickness (mm). */
+function wedgeBowAmplitude(thickness: number): number {
+  // Keeps the bowed wire's back face (~amplitude - 0.42) just clear of the cushion crest.
+  return Math.min(1.1, 0.72 + thickness * 0.26);
+}
 
 function createWedgeCushionGeometry(
   sideSign: number,
   wingOffsetX: number,
   wingW: number,
-  wingSpanY: number,
-  protrusion: number
+  wingSpanY: number
 ): THREE.BufferGeometry {
-  // 2D cross-section in the (X = mesial/distal, Z = buccal/lingual) plane, extruded along Y (occlusal-gingival)
+  // 2D cross-section in the (X = mesial/distal, Z = buccal/lingual) plane, extruded along Y (occlusal-gingival).
+  // The cushion fills the slot channel from the wing base up to a crest that sits just behind
+  // the labially deflected archwire — the wire rides over it, never through it.
   const xInner = sideSign * (wingOffsetX * 0.22);
   const xMid = sideSign * (wingOffsetX + wingW * 0.42);
   const xOuter = sideSign * (wingOffsetX + wingW * 0.52 + 1.08);
 
-  const zBack = -0.32;
-  const zInnerFront = 0.08;
-  const zPeak = Math.max(0.42, protrusion);
-  const zOuterBack = -0.18;
+  const zBack = CUSHION_Z_BACK;
+  const zCrest = CUSHION_Z_CREST;
+  const zInnerFront = 0.1;
+  const zOuterFront = 0.2;
+  const zOuterBack = -0.42;
 
   const shape = new THREE.Shape();
   if (sideSign > 0) {
     shape.moveTo(xInner, zBack);
     shape.lineTo(xOuter, zOuterBack);
-    shape.quadraticCurveTo(xOuter + 0.14, zPeak * 0.55, xOuter - 0.14, zPeak);
-    shape.quadraticCurveTo(xMid, zPeak * 0.96, xInner, zInnerFront);
+    shape.quadraticCurveTo(xOuter + 0.14, (zCrest + zOuterFront) * 0.55, xOuter - 0.14, zOuterFront);
+    shape.quadraticCurveTo(xMid + sideSign * 0.3, zCrest, xMid, zCrest);
+    shape.quadraticCurveTo(xMid - sideSign * 0.24, zCrest * 0.9, xInner, zInnerFront);
     shape.closePath();
   } else {
     shape.moveTo(xInner, zBack);
     shape.lineTo(xInner, zInnerFront);
-    shape.quadraticCurveTo(xMid, zPeak * 0.96, xOuter + 0.14, zPeak);
-    shape.quadraticCurveTo(xOuter - 0.14, zPeak * 0.55, xOuter, zOuterBack);
+    shape.quadraticCurveTo(xMid - sideSign * 0.24, zCrest * 0.9, xMid, zCrest);
+    shape.quadraticCurveTo(xMid + sideSign * 0.3, zCrest, xOuter - 0.14, zOuterFront);
+    shape.quadraticCurveTo(xOuter + 0.14, (zCrest + zOuterFront) * 0.55, xOuter, zOuterBack);
     shape.closePath();
   }
 
@@ -59,19 +76,6 @@ function createWedgeCushionGeometry(
   // and shape's 2D Y becomes 3D Z (buccal)!
   geom.translate(0, 0, -height * 0.5);
   geom.rotateX(Math.PI / 2);
-
-  // Subtle concave horizontal wire seating groove across labial face near y = 0
-  const pos = geom.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    if (z > 0.15 && Math.abs(y) < 0.52) {
-      const groove = Math.cos((y / 0.52) * Math.PI * 0.5) * 0.16;
-      pos.setZ(i, z - groove);
-    }
-  }
-  pos.needsUpdate = true;
-  geom.computeVertexNormals();
   return geom;
 }
 
@@ -116,6 +120,12 @@ export function createRotationWedgeAuxiliary(spec: RotationWedgeSpec, context: A
   const wingOffsetX = padW * 0.25;
   const wingSpanY = padH * 0.38;
 
+  // The compressed cushion wedges the archwire out of its slot: register the labial bow so the
+  // DynamicArchwire sweeps the wire riding over this cushion (cleared again on dispose)!
+  if (fdi && entry) {
+    setWedgeWireBow({ fdi, arch: entry.spec.arch, amplitude: wedgeBowAmplitude(thickness) });
+  }
+
   // 1) Molded tie-wing engagement collar (seats around all 4 wings cleanly)
   const collarGeom = createBracketCollarGeometry(wingOffsetX + wingW * 0.50, wingSpanY + 0.08);
   const collarMesh = new THREE.Mesh(collarGeom, mat);
@@ -145,12 +155,11 @@ export function createRotationWedgeAuxiliary(spec: RotationWedgeSpec, context: A
       effectiveSign,
       wingOffsetX,
       wingW,
-      wingSpanY,
-      thickness * 0.72
+      wingSpanY
     );
     const nubX = effectiveSign * (wingOffsetX + wingW * 0.42);
-    nubTop.position.set(nubX, wingSpanY * 0.72, 0.36);
-    nubBot.position.set(nubX, -wingSpanY * 0.72, 0.36);
+    nubTop.position.set(nubX, wingSpanY * 0.72, 0.3);
+    nubBot.position.set(nubX, -wingSpanY * 0.72, 0.3);
   }
   ensureWedgeSign(sideSign);
 
@@ -209,6 +218,7 @@ export function createRotationWedgeAuxiliary(spec: RotationWedgeSpec, context: A
     group,
     update,
     dispose() {
+      if (fdi) clearWedgeWireBow(fdi);
       if (hiddenLigature) {
         hiddenLigature.visible = true;
         hiddenLigature = null;

@@ -12,6 +12,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { resolveToothId } from '../src/ortho/core/toothIds.ts';
 import { AUXILIARY_TYPE_SET } from '../src/ortho/auxiliaries/index.ts';
+import { UPPER_BRACKETED_ORDER, LOWER_BRACKETED_ORDER } from '../src/ortho/constants/dentalData.ts';
 
 const SCENARIOS_DIR = resolve(process.cwd(), 'src/scenarios');
 
@@ -47,6 +48,12 @@ function validateAnchorRef(ref, ctxLabel, definedNamedIds, errors) {
   if (ref.tooth && !resolveToothId(ref.tooth)) {
     errors.push(`${ctxLabel}: invalid tooth ID "${ref.tooth}".`);
   }
+  if (['mesialWing', 'distalWing', 'bothWings'].includes(ref.site)) {
+    const fdi = resolveToothId(ref.tooth);
+    if (!fdi || Number(fdi[1]) > 5 || ref.offset) {
+      errors.push(`${ctxLabel}: wing sites require a twin-bracket tooth (positions 1–5) and no offset.`);
+    }
+  }
   if (ref.tad && !definedNamedIds.has(ref.tad)) {
     errors.push(`${ctxLabel}: references undefined TAD id "${ref.tad}" (declare the TAD in the same stage).`);
   }
@@ -73,10 +80,13 @@ function validateAnchorRef(ref, ctxLabel, definedNamedIds, errors) {
   }
 }
 
-function validateWires(wires, ctxLabel, errors) {
+export function validateWires(wires, ctxLabel, errors) {
   if (!wires || typeof wires !== 'object') return;
-  for (const key of ['upper', 'lower']) {
-    const w = wires[key];
+  const entries = [
+    ['upper', wires.upper], ['lower', wires.lower],
+    ...(Array.isArray(wires.extra) ? wires.extra.map((w, i) => [`extra[${i}]`, w]) : []),
+  ];
+  for (const [key, w] of entries) {
     if (!w || w === false) continue;
     if (w.alloy && !VALID_ALLOYS.has(String(w.alloy).toLowerCase())) {
       errors.push(`${ctxLabel}.wires.${key}: unknown alloy "${w.alloy}" (use ss, niti, or tma).`);
@@ -84,6 +94,38 @@ function validateWires(wires, ctxLabel, errors) {
     if (Array.isArray(w.teeth)) {
       for (const t of w.teeth) {
         if (!resolveToothId(t)) errors.push(`${ctxLabel}.wires.${key}.teeth: invalid tooth ID "${t}".`);
+      }
+    }
+    if (w.clearanceBends !== undefined) {
+      const label = `${ctxLabel}.wires.${key}.clearanceBends`;
+      if (!Array.isArray(w.clearanceBends)) {
+        errors.push(`${label}: must be an array.`);
+      } else {
+        const arch = key === 'upper' || key === 'lower' ? key : (w.arch || 'upper');
+        const order = (Array.isArray(w.teeth) ? w.teeth : arch === 'upper' ? UPPER_BRACKETED_ORDER : LOWER_BRACKETED_ORDER).map(resolveToothId);
+        const seen = new Set();
+        for (const bend of w.clearanceBends) {
+          if (!bend || !Array.isArray(bend.between) || bend.between.length !== 2) {
+            errors.push(`${label}: each bend requires between: [toothA, toothB].`);
+            continue;
+          }
+          const pair = bend.between.map(resolveToothId);
+          if (pair.some((t) => !t)) errors.push(`${label}: invalid tooth ID in between.`);
+          else if (pair[0] === pair[1] || pair.some((t) => (Number(t[0]) <= 2 ? 'upper' : 'lower') !== arch)) {
+            errors.push(`${label}: endpoints must be distinct teeth in the wire's ${arch} arch.`);
+          } else if (!pair.every((t) => order.includes(t)) || Math.abs(order.indexOf(pair[0]) - order.indexOf(pair[1])) !== 1) {
+            errors.push(`${label}: endpoints must be consecutive in this wire's teeth list (omit the bypassed tooth).`);
+          }
+          const spanKey = [...pair].sort().join('-');
+          if (seen.has(spanKey)) errors.push(`${label}: duplicate clearance span.`);
+          seen.add(spanKey);
+          if (Array.isArray(w.loops) && w.loops.some((lp) => Array.isArray(lp?.between) && lp.between.map(resolveToothId).sort().join('-') === spanKey)) {
+            errors.push(`${label}: cannot combine a clearance bend and closing loop on the same span.`);
+          }
+          if (typeof bend.depth !== 'number' || !Number.isFinite(bend.depth) || bend.depth <= 0) errors.push(`${label}: depth must be finite and positive.`);
+          if (bend.buccalClearance !== undefined && (typeof bend.buccalClearance !== 'number' || !Number.isFinite(bend.buccalClearance) || bend.buccalClearance < 0)) errors.push(`${label}: buccalClearance must be finite and nonnegative.`);
+          if (bend.transitionFraction !== undefined && (typeof bend.transitionFraction !== 'number' || !Number.isFinite(bend.transitionFraction) || bend.transitionFraction < 0.05 || bend.transitionFraction > 0.4)) errors.push(`${label}: transitionFraction must be in [0.05, 0.4].`);
+        }
       }
     }
     if (Array.isArray(w.loops)) {
@@ -155,6 +197,16 @@ function validateAuxiliaries(auxList, ctxLabel, errors) {
 
 function validateBracketSpec(bSpec, ctxLabel, errors) {
   if (!bSpec || typeof bSpec !== 'object') return;
+  if (bSpec.resinPad !== undefined && bSpec.resinPad !== false) {
+    const resin = bSpec.resinPad;
+    if (!resin || typeof resin !== 'object' || Array.isArray(resin)) {
+      errors.push(`${ctxLabel}.resinPad: use false or { raisedHalf, thicknessMm, color? }.`);
+    } else {
+      if (!['apical', 'coronal'].includes(resin.raisedHalf)) errors.push(`${ctxLabel}.resinPad: raisedHalf must be apical or coronal.`);
+      if (typeof resin.thicknessMm !== 'number' || !Number.isFinite(resin.thicknessMm) || resin.thicknessMm < 0 || resin.thicknessMm > 1.5) errors.push(`${ctxLabel}.resinPad: thicknessMm must be finite and in [0, 1.5].`);
+      if (resin.color !== undefined && (typeof resin.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(resin.color))) errors.push(`${ctxLabel}.resinPad: color must be a six-digit hex color.`);
+    }
+  }
   if (bSpec.slotSize !== undefined) {
     const clean = String(bSpec.slotSize).replace(/["'\s]/g, '');
     if (!VALID_SLOT_SIZES.has(clean)) {
@@ -280,7 +332,9 @@ async function main() {
   if (totalErrors > 0) process.exit(1);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

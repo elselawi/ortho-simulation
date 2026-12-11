@@ -17,7 +17,9 @@ import * as THREE from 'three';
 import { UPPER_BRACKETED_ORDER, LOWER_BRACKETED_ORDER } from '../constants/dentalData.ts';
 import { resolveToothId } from '../core/toothIds.ts';
 import type { AuxContext } from './index.ts';
-import type { ArchName, WireLoopSpec, WireProfile, WireSpec } from '../core/scenarioTypes.ts';
+import type { ArchName, WireClearanceBendSpec, WireLoopSpec, WireProfile, WireSpec } from '../core/scenarioTypes.ts';
+import { getWedgeWireBow } from './wireDeflections.ts';
+import { buildClearanceBendPoints } from './clearanceBendGeometry.ts';
 
 /**
  * Parse wire gauge string like '0.019x0.025"' or '0.014"' into visual millimeter dimensions.
@@ -49,6 +51,7 @@ export interface ResolvedWireSpec extends Required<Pick<WireSpec, 'alloy' | 'siz
   id?: string;
   teeth?: string[] | null;
   loops?: WireLoopSpec[];
+  clearanceBends?: WireClearanceBendSpec[];
   reverseCurveOfSpee?: boolean | number;
   distalOverhang?: number;
   segments?: WireSpec[];
@@ -250,7 +253,7 @@ export class DynamicArchwire {
   group: THREE.Group;
   mesh: THREE.Mesh;
   slotMap: Map<string, { pos: THREE.Vector3; controlIndex: number; node: WireSlotNode }>;
-  curve: THREE.CatmullRomCurve3 | null;
+  curve: THREE.Curve<THREE.Vector3> | null;
   sampledPoints: THREE.Vector3[];
   constructor(spec: WireSpec & { arch?: ArchName; id?: string }, context: AuxContext) {
     this.spec = {
@@ -354,6 +357,14 @@ export class DynamicArchwire {
 
     // Build control points including smooth distal overhang tails past terminal molar tubes
     const controlPts: THREE.Vector3[] = [];
+    const curveParts: THREE.Curve<THREE.Vector3>[] = [];
+    let clearanceSamples = 0;
+    const flushOrdinarySpan = () => {
+      if (controlPts.length >= 2) {
+        curveParts.push(new THREE.CatmullRomCurve3([...controlPts], false, 'centripetal', 0.5));
+      }
+      controlPts.length = 0;
+    };
     const firstDir = slotNodes[0].pos.clone().sub(slotNodes[1].pos).normalize();
     const lastDir = slotNodes[slotNodes.length - 1].pos
       .clone()
@@ -370,19 +381,30 @@ export class DynamicArchwire {
     );
 
     const loopDefs = Array.isArray(this.spec.loops) ? this.spec.loops : [];
+    const clearanceDefs = Array.isArray(this.spec.clearanceBends) ? this.spec.clearanceBends : [];
 
     this.slotMap.clear();
+
+    // Reverse Curve of Spee: the bend is expressed as a sag BETWEEN the brackets — the wire stays
+    // seated in every slot (an engaged wire can never leave the slot centreline). sign: occlusal
+    // on the upper, apical on the lower; ~18% of the depth peaks mid-arch (2.2 bows ≈0.4 mm).
+    const speeDepth = this.spec.reverseCurveOfSpee
+      ? typeof this.spec.reverseCurveOfSpee === 'number'
+        ? this.spec.reverseCurveOfSpee
+        : 1
+      : 0;
+    const speeSign = arch === 'upper' ? 1 : -1;
+
     for (let i = 0; i < slotNodes.length; i++) {
       const node = slotNodes[i];
       const pt = node.pos.clone();
 
-      // Subtle Reverse Curve of Spee offset if requested
-      if (this.spec.reverseCurveOfSpee) {
-        const normPos = i / Math.max(1, slotNodes.length - 1);
-        const wave = Math.sin(normPos * Math.PI);
-        const sign = arch === 'upper' ? 1 : -1;
-        const speeDepth = typeof this.spec.reverseCurveOfSpee === 'number' ? this.spec.reverseCurveOfSpee : 1;
-        pt.y += sign * wave * speeDepth * 0.4;
+      // A seated elastomeric rotation wedge fills the slot channel behind the wire: the wire
+      // rides labially over the cushion instead of seating in the slot, with a smooth local
+      // deflection into the neighbouring brackets (the wedge couples the wing lingualward).
+      const wedgeBow = getWedgeWireBow(node.fdi);
+      if (wedgeBow && wedgeBow.arch === arch) {
+        pt.addScaledVector(node.normal, wedgeBow.amplitude);
       }
 
       // Seat the wire *inside* the slot across the bracket's mesiodistal width instead of
@@ -397,16 +419,44 @@ export class DynamicArchwire {
       // Check if a closing loop sits between slotNodes[i] and slotNodes[i+1]
       if (i < slotNodes.length - 1) {
         const nextNode = slotNodes[i + 1];
+        const nextSeat = nextNode.pos.clone().addScaledVector(nextNode.axisMesial, -seatHalf[i + 1]);
         const matchingLoop = loopDefs.find((lp: WireLoopSpec) => {
           if (!Array.isArray(lp.between) || lp.between.length !== 2) return false;
           const a = resolveToothId(lp.between[0]);
           const b = resolveToothId(lp.between[1]);
           return (a === node.fdi && b === nextNode.fdi) || (a === nextNode.fdi && b === node.fdi);
         });
-        if (matchingLoop) {
-          const nextSeat = nextNode.pos.clone().addScaledVector(nextNode.axisMesial, -seatHalf[i + 1]);
+        const matchingClearance = clearanceDefs.find((bend) => {
+          const a = resolveToothId(bend.between[0]);
+          const b = resolveToothId(bend.between[1]);
+          return (a === node.fdi && b === nextNode.fdi) || (a === nextNode.fdi && b === node.fdi);
+        });
+        if (matchingClearance) {
+          // A clearance is a stepped plateau, not a closing loop. Keep its radiused
+          // corners out of the global cubic spline so it cannot bow/overshoot depth.
+          flushOrdinarySpan();
+          const outward = node.normal.clone().add(nextNode.normal).normalize();
+          const bendPoints = buildClearanceBendPoints(
+            [seatB.x, seatB.y, seatB.z], [nextSeat.x, nextSeat.y, nextSeat.z], arch,
+            matchingClearance, [outward.x, outward.y, outward.z],
+          ).map((p) => new THREE.Vector3(...p));
+          const bendPath = new THREE.CurvePath<THREE.Vector3>();
+          for (let j = 1; j < bendPoints.length; j++) {
+            bendPath.add(new THREE.LineCurve3(bendPoints[j - 1], bendPoints[j]));
+          }
+          curveParts.push(bendPath);
+          clearanceSamples += bendPoints.length;
+        } else if (matchingLoop) {
           const loopPts = buildLoopPoints(seatB, nextSeat, arch, matchingLoop);
           controlPts.push(...loopPts);
+        } else if (speeDepth > 0) {
+          // Inter-bracket sag: the engaged wire bows between the seats while every slot control
+          // point stays ON the slot centreline, so the curve never unseats from a bracket.
+          const mid = seatB.clone().add(nextSeat).multiplyScalar(0.5);
+          const normPos = (i + 0.5) / Math.max(1, slotNodes.length - 1);
+          const wave = Math.sin(normPos * Math.PI);
+          mid.y += speeSign * wave * speeDepth * 0.18;
+          controlPts.push(mid);
         }
       }
     }
@@ -415,10 +465,20 @@ export class DynamicArchwire {
       lastNode.pos.clone().addScaledVector(lastNode.axisMesial, seatHalf[seatHalf.length - 1]).addScaledVector(lastDir, overhang)
     );
 
-    // Smooth centripetal Catmull-Rom spline (prevents overshoots at crowded teeth or closing loops!)
-    this.curve = new THREE.CatmullRomCurve3(controlPts, false, 'centripetal', 0.5);
-    const totalSamples = Math.max(96, controlPts.length * 14);
-    this.sampledPoints = this.curve.getPoints(totalSamples);
+    // Preserve the original cubic path exactly for wires without a clearance bend.
+    if (curveParts.length === 0) {
+      this.curve = new THREE.CatmullRomCurve3(controlPts, false, 'centripetal', 0.5);
+    } else {
+      flushOrdinarySpan();
+      const path = new THREE.CurvePath<THREE.Vector3>();
+      for (const part of curveParts) path.add(part);
+      this.curve = path;
+    }
+    const totalSamples = curveParts.length === 0
+      ? Math.max(96, controlPts.length * 14)
+      : Math.max(96, slotNodes.length * 56 + clearanceSamples * 2);
+    const curve = this.curve;
+    this.sampledPoints = Array.from({ length: totalSamples + 1 }, (_, i) => curve.getPoint(i / totalSamples));
 
     const dims = parseWireDimensions(this.spec.size, this.spec.profile);
     const archUp = new THREE.Vector3(0, arch === 'upper' ? -1 : 1, 0);
