@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { ffmpegBinary } from '../../../video-tools/lib/ffmpeg.mjs';
+import { wavDuration } from '../../../video-tools/lib/wav.mjs';
+import plan from '../../resin-pad-torque-finishing.reel.mjs';
+const out=resolve('recordings',plan.scenario);
+const timeline=JSON.parse(readFileSync(resolve(out,`${plan.scenario}-reel.timeline.json`),'utf8'));
+assert.equal(timeline.scenario,plan.scenario);
+assert.equal(timeline.duration,plan.shots.reduce((n,s)=>n+s.duration,0));
+assert.equal(timeline.totalFrames,3150);
+assert.equal(timeline.cues.length,12);
+assert.deepEqual(timeline.cues.map(c=>c.text),plan.shots.flatMap(s=>s.lines.map(l=>l.text)), 'Rendered timeline does not match current plan');
+let minimumGap=Infinity;
+const cues=timeline.cues.map((c,i)=>{
+  const duration=wavDuration(resolve(out,'voice',`cue-${String(i+1).padStart(2,'0')}.wav`));
+  const window=(timeline.cues[i+1]?.start??timeline.duration)-c.start;
+  minimumGap=Math.min(minimumGap,window-duration);
+  assert(duration<=window,`Cue ${i+1} overruns by ${duration-window}s`);
+  return {index:i+1,window,duration,gap:window-duration};
+});
+const log=readFileSync(resolve(out,'render.log'),'utf8');
+assert(!/voice gate gave up|speaks for .*only .*free|pacing warning/i.test(log),'Unresolved narration warning');
+const ffmpeg=ffmpegBinary();
+const video=resolve(out,`${plan.scenario}-explained.mp4`);
+const qa=resolve(out,'qa'); mkdirSync(qa,{recursive:true});
+for(const shot of timeline.shots){
+  const result=spawnSync(ffmpeg,['-hide_banner','-loglevel','error','-y','-ss',String(shot.videoStart+shot.duration*.45),'-i',video,'-frames:v','1',resolve(qa,`${shot.id}.png`)],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);
+}
+const metering=spawnSync(ffmpeg,['-hide_banner','-i',video,'-af','ebur128=peak=true','-f','null','-'],{encoding:'utf8',maxBuffer:8*1024*1024});
+assert.equal(metering.status,0,metering.stderr);
+writeFileSync(resolve(qa,'audio-metering.log'),metering.stderr);
+const summary=metering.stderr.slice(metering.stderr.lastIndexOf('Summary:'));
+const loudness=Number(summary.match(/I:\s*([\d.-]+) LUFS/)?.[1]);
+const peak=Number(summary.match(/Peak:\s*([\d.-]+) dBFS/)?.[1]);
+assert(Number.isFinite(loudness)&&loudness>=-17&&loudness<=-15,`Loudness ${loudness}`);
+assert(Number.isFinite(peak)&&peak<=-1,`Peak ${peak}`);
+assert(metering.stderr.includes('1080x1920'));
+const report={scenario:plan.scenario,duration:timeline.duration,frames:timeline.totalFrames,width:1080,height:1920,spokenWords:timeline.cues.reduce((n,c)=>n+c.text.split(/\s+/).length,0),minimumCueGap:minimumGap,unresolvedVoiceWarnings:0,loudnessLUFS:loudness,truePeakDBFS:peak,cues};
+writeFileSync(resolve(qa,'report.json'),JSON.stringify(report,null,2)+'\n');
+console.log(JSON.stringify(report,null,2));
