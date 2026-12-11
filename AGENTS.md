@@ -18,15 +18,16 @@ Several agents may work in this workspace at the same time. Keep each case isola
   `scenario` field must equal that id. Never copy another case's plan and leave the old `scenario`
   in place: the renderer writes to `recordings/<scenario>/` and would overwrite that case's video,
   narration and timeline.
-- **Never share a Concat project.** The narrator uses
-  `~/Movies/ConcatReels/orthosim-tts-<scenario-id>` and serialises speech through
-  `~/Movies/ConcatReels/.orthosim-tts.lock`. Do not point `CONCAT_TTS_PROJECT` at one shared path
-  for concurrent runs.
-- **Do not call `speech.speak` directly** while reels are running; Concat handles one speech job at
-  a time. Use `npm run reel:narrate` / `npm run reel:full` (or the MCP bridge, which queues), not a
-  hand-written socket client.
+- **Voice-over is always OpenRouter, with one pinned voice per plan.** The key lives in the
+  git-ignored `openrouter.local` at the repo root (or `OPENROUTER_API_KEY`); never commit it. Every
+  plan must set `tts: { model, voice, format }` — an unpinned `voice` lets the provider pick a
+  different speaker for every line.
+- **Do not call the OpenRouter TTS endpoint directly** while a reel is narrating. Use
+  `npm run reel:narrate` / `npm run reel:full`; they own cue timing, lead-in trim, caption
+  re-timing and the mix.
 - Renders and narrations take `recordings/<id>/.reel.lock`, so two runs for the *same* scenario
-  queue instead of interleaving. Different scenarios run in parallel.
+  queue instead of interleaving. Different scenarios run in parallel (there is no shared local
+  TTS engine).
 
 ## TypeScript Rules
 

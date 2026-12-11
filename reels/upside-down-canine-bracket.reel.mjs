@@ -56,8 +56,8 @@ export default {
   fadeIn: 0.8,
   fadeOut: 0.7,
 
-  /** Voice used by `npm run reel:narrate` (Kokoro voice index; 16 = am_michael). */
-  narration: { model: 'kokoro-82m-v1.0', voice: 16 },
+  /** Voice used by `npm run reel:narrate` (OpenRouter TTS; one pinned provider voice). */
+  tts: { model: 'heygen/heygen-voice-1-turbo:free', voice: 'hugh', format: 'pcm' },
 
   shots: [
     {

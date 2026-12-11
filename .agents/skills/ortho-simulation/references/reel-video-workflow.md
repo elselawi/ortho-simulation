@@ -3,7 +3,7 @@
 The second half of the studio pipeline: after a scenario has been authored and reviewed in
 `src/scenarios/<id>.ts`, this workflow turns it into an **Instagram Reel** — 1080×1920, cinema
 mode, no UI, watermarked — together with a **narration transcript** with exact timecodes, plus an
-optional automated voice-over and burned captions.
+automated voice-over and burned captions.
 
 Everything here is already implemented in the repo. You do **not** install anything globally and
 you do **not** modify `src/ortho/` to make a recording easier.
@@ -18,7 +18,7 @@ recordings/<scenario-id>/
 ├── <scenario-id>-reel.transcript.md  narration script with exact timecodes  ← deliverable
 ├── <scenario-id>-reel.srt            the same narration split into caption cues
 ├── <scenario-id>-reel.timeline.json  shots + cues, machine readable
-├── <scenario-id>-final.mp4           voice-over + burned captions (Concat step)
+├── <scenario-id>-final.mp4           voice-over + burned captions (OpenRouter TTS)
 ├── <scenario-id>-reel.ass            caption track burned into the final (real pixel geometry)
 └── voice/cue-01.wav …                one TTS clip per narration line
 ```
@@ -27,8 +27,8 @@ Every timecode in the transcript is exact because the renderer produces a fixed 
 frames per shot (frame *n* is always at `n / fps` seconds).
 
 The **silent** reel + transcript are the core deliverable: they are what the user reviews and
-what any editor can be built from. The optional Concat step turns them into a finished
-voice-over video without leaving the repo.
+what any editor can be built from. The OpenRouter TTS step (`npm run reel:narrate`) turns
+them into a finished voice-over video without leaving the repo.
 
 ---
 
@@ -53,21 +53,29 @@ voice-over video without leaving the repo.
    the same id. Copy `reels/_template.reel.mjs` if not; the renderer rejects a plan whose file
    name and `scenario` disagree (see “One plan, one scenario” below).
 
-4. For the voice-over step only: the **Concat** app is running. It publishes its local API
-   address + token in `~/Library/Application Support/app.concat.editor/automation.json`; the
-   tool discovers them automatically. If Concat is closed, the picture step still works.
-   The voice-over step also needs **user-level write access to `~/Movies/ConcatReels/`** (Concat
-   refuses any project path outside the home directory) and a **fresh automation session** — a
-   stale one makes the narrator hang silently. Check the session with the health probe in §7
-   before you start; the write access is proven by the narrate run itself.
-
-   Concat synthesises **one line at a time**, so every narration process (and the optional MCP
-   bridge) queues on `~/Movies/ConcatReels/.orthosim-tts.lock`. That is expected, even when the
-   runs target different scenarios; the queue is what keeps each line assigned to the right reel.
+4. For the voice-over step: an OpenRouter API key in `openrouter.local` at the repo root
+   (git-ignored). The file holds either the bare key or `OPENROUTER_API_KEY=...`; the environment
+   variable wins when both are set. No desktop app, local TTS engine, or write access outside the
+   repo is needed. Verify the key with
+   `npm run reel:narrate -- <scenario-id> --check-key`.
 
 ---
 
 ## 3. The workflow
+
+### Readiness gate — before starting a browser or render
+
+1. Finish the scenario module and pass both scenario gates first. `reel:check` opens a real studio;
+   it is not a plan-only syntax check. Starting it before the module exists loads the baseline and
+   fails with “Loaded scenario class-i-baseline instead of …”. Stop that failed job/private studio
+   rather than leaving it alive while authoring continues.
+2. If scenario and reel authoring run in parallel, agree on one id and a stage table: **index, id,
+   duration, endpoint pose, wire/auxiliary state, comparison versus longitudinal movement**. The
+   scenario author must send a file-ready signal before the integrator launches `reel:check`.
+3. Verify the OpenRouter key via `--check-key` without printing the secret. Keep the pinned voice.
+4. Probe every risky shot with Appendix A before the full render: floating/schematic specimens,
+   unsupported posterior spans, bypass wires, tight close-ups and any view change during an
+   explanation. Reproduce the previous-shot seed pose; metadata alone cannot prove visibility.
 
 ```bash
 # 1. validate the plan and the narration pacing (also prints the shot/word counts)
@@ -76,7 +84,7 @@ npm run reel:check -- <scenario-id>
 # 2. render (~35 fps of capture, then one ffmpeg pass; a 90 s reel ≈ 80 s)
 npm run reel -- <scenario-id>
 
-# 3. optional: voice-over + burned captions via Concat's local Kokoro TTS
+# 3. voice-over + burned captions via OpenRouter TTS (one pinned voice per plan)
 npm run reel:narrate -- <scenario-id>
 ```
 
@@ -89,8 +97,9 @@ finishes first, mid-capture in the other. Never leave a stray dev server running
 tool handles it.
 
 Optional flags: `--out <path>`, `--no-watermark`, `--base-url <url>`, `--quality <0..1>`
-for the picture; `--voice <n>`, `--model <id>`, `--no-captions`, `--out`, `--project` for the
-narration.
+for the picture; `--voice <id>`, `--model <id>`, `--format <mp3|pcm>`, `--instructions <text>`,
+`--no-captions`, `--out`, `--check-key` for the narration. The plan's `tts` block is the
+permanent record; flags are for experiments.
 
 Then watch the result and iterate on the **plan** — never by hand-recording the screen. A plan
 change plus a re-render takes about 80 seconds.
@@ -114,16 +123,13 @@ them per scenario; the rules below are what make that safe:
 - Every render/narration holds `recordings/<id>/.reel.lock` for its whole run. Different
   scenarios use different locks and never wait on each other; two runs for the *same* scenario
   queue instead of interleaving frames/audio.
-- Every narration gets its own Concat project
-  `~/Movies/ConcatReels/orthosim-tts-<scenario-id>` and serialises its speech through
-  `~/Movies/ConcatReels/.orthosim-tts.lock`.
-- Each `speech.speak` is matched to its own `speech.done` event by job id — never by “first new
-  WAV in the folder”.
+- The plan's `tts` block pins **one provider voice**. Every cue is generated with that same
+  voice ID; never leave `voice` to the provider default — some models choose a different speaker
+  per request, which makes one reel sound like several people.
+- Each cue is one OpenRouter request written to `recordings/<id>/voice/cue-NN.wav`. The cue text
+  and index come from the rendered timeline, so a line cannot drift onto another case.
 - Capture pages block Vite's HMR socket, so another agent's scenario edit cannot reload the page
   mid-take.
-
-Do **not** point `CONCAT_TTS_PROJECT` at one shared project for concurrent runs; that reintroduces
-the cross-talk the per-scenario projects prevent.
 
 ```js
 export default {
@@ -132,7 +138,8 @@ export default {
   fps: 30,
   width: 1080,      // fixed: 9:16 only
   height: 1920,
-  narration: { model: 'kokoro-82m-v1.0', voice: 16 }, // optional: pins the TTS voice
+  // Voice-over (OpenRouter). Pin one voice — never leave it to the provider default.
+  tts: { model: 'heygen/heygen-voice-1-turbo:free', voice: 'hugh', format: 'pcm' },
   shots: [ /* ... */ ]
 };
 ```
@@ -217,6 +224,21 @@ Rules of thumb for 9:16:
 - Never put the model at `margin > 1` — teeth get cut at the frame edge.
 - `zoom` and `orbit` sweep from first to last frame with an ease; small values only
   (`±5°`, `0.95–1.08`). These are what make a still shot feel alive.
+
+### Specimens and off-arch subjects — fit the subject, not just the teeth
+
+`fit: 'upperAnterior'` measures those teeth, not a detached specimen beside a premolar. Whole-arch
+fit is broader but does not guarantee the specimen is included or legible; fitting happens before
+seeking the new shot. A ¾ camera may hide a buccally offset object behind gingiva even when an
+occlusal view exposes it. Check **each** shot where the narrator refers to the object, not only its
+introduction. The viewer should identify the bend/attachment in the first second at phone size.
+
+Use a probe to choose the owning preset and margin; do not solve visibility by making the entire
+arch so small that the teaching subject becomes a few pixels. If existing camera controls cannot
+show it clearly, simplify the comparison or state the visualization limit instead of shipping an
+obscured stand-in. A schematic detached specimen is an explicit exception to the no-floating-
+**appliance** rule: label it as detached/schematic in narration or visible text, keep it outside
+enamel, and never imply it is delivering force to teeth.
 
 ### Morph speed
 
@@ -471,6 +493,12 @@ Each `lines[]` entry is one TTS unit and one narration beat. Write for a calm cl
 - Avoid symbols, abbreviations and diacritics that TTS mangles. Write `T-A-D` or, better,
   `mini-implant`; write `Class One`, not `Class I`.
 - Present tense, no stage directions, no "as you can see", no "this video shows".
+- **No disclaimers in the narration.** Never say the animation is schematic, illustrative, "not a
+  biological prediction", "not a patient-specific case", or any similar hedge. The scenario metadata
+  and the teaching framing carry that; the spoken lines state the mechanism and the clinical point
+  directly. If a visual genuinely cannot show something faithfully, fix the shot instead of talking
+  around it — or state the one real clinical fact plainly ("the overlay and base share the slot")
+  without a blanket disclaimer wrapped around it.
 - Name the mechanism, then the effect: *"Each chain runs from the screw head to the wire …
  pulling up and back."*
 - The picture already carries the credits watermark, so the voice-over does not need to say the
@@ -479,6 +507,69 @@ Each `lines[]` entry is one TTS unit and one narration beat. Write for a calm cl
   they are intended for clinicians, not academics, so keep the vocabulary professional yet not
   too complicated. It's ok to use common dental vocabularly such as posterior, anterior, mesial
   distal, tooth names, naming auxillaries, tooth anatomy..etc.
+
+### Presenting the reel — one argument, not a list of facts
+
+The narration is a short lecture, not a slideshow of captions. Before writing a single line,
+write the argument of the reel in one sentence ("the prescription replaces the three bend
+orders, but only a rectangular wire can express it") and make every shot serve that sentence.
+
+- **Open on the case, not on the topic.** The first two seconds show the clinical problem; the
+  thesis line lands right after it, so the viewer knows what question the video answers.
+- **Build one spine and hang the shots on it:** problem → thesis → mechanism (one beat per
+  order or per trap) → payoff → closing couplet. Each beat must advance the spine; a line that
+  could be deleted without breaking the chain is decoration — cut it or merge it.
+- **Announce, show, pay off.** Name a mechanism in words just before (or as) the picture shows
+  it acting, and let the last shot restate the thesis in one short line.
+- **Give a trap its three signals and its hinge.** The failed attempt is judged in words, on
+  screen and in the mix (§5 Verdicts); the hinge line ("Here is the fix…") opens the next beat
+  *before* the technique is described — never in the same breath as the failure.
+- **End on the thesis, not on a summary.** The last two lines work as a couplet: the evidence
+  ("One unbent rectangular wire delivered every ideal position.") and the verdict ("The
+  prescription did the work.").
+- **Write the whole script before timing it.** Draft the lines as continuous prose first, then
+  split them into `lines[]` entries and solve the `at` values — splitting first is how staccato
+  scripts happen.
+
+### Flow — connect every sentence to the previous one
+
+The narrator reads the lines in sequence, so the script must read as continuous prose when the
+shot boundaries are ignored. The failure mode is staccato — a stack of subject-label sentences
+("Second-order tip. Third-order torque.") that each restart the topic and force the listener to
+re-orient on every cut.
+
+- **The read-through test.** Strip the shot boundaries and read the lines back to back. If it
+  sounds like bullet points, rewrite until each line is understandable *because of* the line
+  before it.
+- **Pick up a dangling thread.** Open a line with something the previous line established:
+  "This arch still carries all three…", "On top of that, the canines tip mesially…", "Third
+  order works the same way."
+- **Connectives are cheap; restarting the subject is not.** Chain thoughts with "so / but /
+  once / that is why / here is the fix". Do not open consecutive lines with the same
+  grammatical subject ("The wire engages… The wire delivers…").
+- **Shorthand is earned.** Introduce a term in full once ("the upper lateral incisors"), then
+  you may say "the laterals". Never compress before the full form has been said.
+- **Enumerations must mirror.** If the hook lists the three orders, the mechanism line may
+  mirror them ("base thickness for prominence, angulated slots for tip, inclined walls for
+  torque") — parallel structure is flow, not repetition.
+- **One breath per line, one thought per pair.** A line is a TTS unit, but a thought may span
+  two lines: "The fix is to seat a rectangular wire." → "Filling the slot loads the built-in
+  tip couple, which uprights the canines and brings the roots parallel."
+- **Pay off the callbacks.** A detail planted early ("at every visit", "three bends per tooth")
+  should return at the finish ("hours at the bench become minutes"). The closing couplet earns
+  the opening.
+- **Budget for the flow.** Connected prose runs ~10 % longer than a label script; spend shot
+  seconds on the connectives — do not compress them out to save time, and re-check pacing after
+  any line change (the narrator measures real TTS, not the estimate).
+
+**Before / after** (both from `reels/straight-wire-prescription.reel.mjs`):
+
+| ❌ Staccato | ✅ Chained |
+| --- | --- |
+| "The canines tip mesially, and the centrals stand retroclined." · "Second-order tip. Third-order torque." | "On top of that, the canines tip mesially, and the central incisors lean back into the palate." |
+| "Here is the fix: seat a rectangular wire into the angulated slots." · "The built-in tip couple uprights the canines and parallels the roots." | "The fix is to seat a rectangular wire." · "Filling the slot loads the built-in tip couple, which uprights the canines and brings the roots parallel." |
+
+The shipped example of the chained style is `reels/straight-wire-prescription.reel.mjs`.
 
 ### Pacing budget
 
@@ -502,6 +593,19 @@ a warning. A 15-word line needs 6.6 s under the checker (design for 6.8 s); a 19
 8.3 s (design for 8.4 s). Count with `wc -w`, never by eye — the difference between 14 and 15 words
 is a full re-render.
 
+**Estimate is not clearance.** The formula is only a lower-bound planning estimate. Technical
+terms and natural TTS tails can exceed it: in the NiTi reel a line that passed `reel:check` spoke
+for 8.76 seconds in an 8-second cue-to-cue window. For technical 15–20-word lines, start with
+roughly 9–11-second shots (or shorten the sentence); leave about 0.5–1 second beyond the measured
+take when revising. This is a planning buffer, not a guarantee about provider speech speed.
+
+After narration, use actual WAV duration and the **next cue start** (last cue: video end) as the
+hard window. A final MP4 and exit code 0 do not mean it fits: the current narrator logs overruns
+but still mixes them, and captions may end before overlapping speech does. Treat every overrun
+as a delivery blocker. Change the plan, rerun `reel:check`, render to regenerate the timeline,
+then narrate again; changing the plan alone does not update a rendered timeline. Recheck actual
+speech after every run because takes can vary. Never tail-trim or accelerate the audio to fit.
+
 Practical targets:
 
 | Shot type | Length | Narration |
@@ -513,163 +617,104 @@ Practical targets:
 | final hold | 6–8 s | 1 line |
 
 A 10–13 shot reel lands at **75–95 s** — long enough for narration, short enough to hold
-attention. Aim for **150–220 spoken words** total.
+attention. Aim for **150–220 spoken words** total. These are targets, not delivery gates: trim
+redundant narration first, but allow a slightly longer reel rather than clipping speech to hit 95 s.
 
 ---
 
-## 7. Voice-over + captions (Concat)
+## 7. Voice-over + captions (OpenRouter)
 
-`npm run reel:narrate -- <scenario-id>` automates exactly what the user used to do by hand:
+`npm run reel:narrate -- <scenario-id>` is the standard voice-over step. It needs no desktop app:
 
-1. Each narration line is synthesised by **Concat's local Kokoro TTS** and copied to
+1. The key is read from `openrouter.local` at the repo root (git-ignored), or from
+   `OPENROUTER_API_KEY` (the env var wins). The file may hold the bare key or
+   `OPENROUTER_API_KEY=...`.
+2. Each narration line is one request to OpenRouter's `/api/v1/audio/speech` endpoint, saved to
    `recordings/<id>/voice/cue-NN.wav`.
-2. Lead-in and tail silence are trimmed so a line starts on its timecode instead of drifting in.
-3. The caption file is re-timed to the **actual** speech and burned as ASS with real 1080×1920
+3. Only the lead-in is trimmed (−50 dB), so a line starts on its timecode; the raw TTS tail is
+   kept. The clip is resampled to 24 kHz mono.
+4. The caption file is re-timed to the **actual** speech and burned as ASS with real 1080×1920
    pixel geometry — 44 px Arial, auto-wrapped, 300 px above the bottom edge so Instagram's UI does
    not cover it.
-4. The clips are mixed over the silent reel at their cue timecodes, loudness-normalised to
-   −16 LUFS, and encoded with AAC stereo into `<id>-final.mp4`.
+5. The clips are mixed over the silent reel at their cue timecodes, the verdict stings are added,
+   the mix is loudness-normalised to −16 LUFS, and the result is encoded with AAC stereo into
+   `<id>-final.mp4`.
 
-**Voices** (Kokoro index, set with `--voice` or `narration.voice` in the plan):
+**Put the voice in the plan, not on the command line.** Every reel plan carries a `tts` block:
 
-| Index | Voice | Index | Voice |
-| --- | --- | --- | --- |
-| 0 | af_alloy | 11 | am_adam |
-| 1 | af_aoede | 12 | am_echo |
-| 2 | af_bella | 13 | am_eric |
-| 3 | af_heart | 14 | am_fenrir |
-| 4 | af_jessica | 15 | am_liam |
-| 5 | af_kore | **16** | **am_michael** (default) |
-| 6 | af_nicole | 17 | am_onyx |
-| 7 | af_nova | 18 | am_puck |
-| 8 | af_river | 19 | am_santa |
-| 9 | af_sarah | | |
-| 10 | af_sky | | |
+```js
+tts: {
+  model: 'heygen/heygen-voice-1-turbo:free',
+  voice: 'hugh',   // the one thing the provider must not choose
+  format: 'pcm'
+},
+```
+
+- **Always pin `voice`.** This is the difference between a narrator and a panel. A model asked
+  for a line without a voice ID may choose a different speaker per request; the reel then sounds
+  like a different person reading every sentence. Pin one provider voice ID and keep it for the
+  whole reel. (This is exactly what went wrong when the default voice was left unpinned.)
+- **Default: HeyGen Voice Turbo (free), voice `hugh`, PCM.** HeyGen publishes 24 preset IDs:
+  `nadine`, `tabitha`, `bram`, `gareth`, `noelle`, `meredith`, `sabrina`, `lucian`, `weston`,
+  `vincent`, `soren`, `elowen`, `jocelyn`, `marielle`, `corinne`, `kieran`, `hugh`, `ewan`,
+  `jonah`, `iona`, `cecily`, `simon`, `felicity`, `rory`. Use `--voice <id>` for a one-off
+  experiment; write the chosen ID into `tts.voice` before the next run.
+- **Format is provider-specific.** HeyGen serves `pcm` only (headerless 16-bit little-endian;
+  the content-type publishes rate/channels). Fish Audio can serve `mp3` or `pcm`. The narrator
+  handles both; most providers reject `wav`.
+- **A series keeps one `tts` block.** Change the voice per case only when the series calls for it;
+  never leave `voice` unset.
+- **Fish Audio needs an explicit voice too.** It was the original OpenRouter default, and its
+  per-request default voice is what made each sentence sound like a different person. Use it only
+  with a pinned Fish voice ID and `format: 'mp3'` (or pcm).
 
 Rules:
 
-- Keep `narration: { model: 'kokoro-82m-v1.0', voice: 16 }` in the plan so re-renders keep the
-  same voice. Change it per case if the tone calls for a different narrator, but stay consistent
-  across a series.
 - If the tool reports `cue N speaks for Xs but only Ys is free`, fix the plan (shorten the line or
   widen the shot) — do not time-stretch the audio by hand.
 - **Never tail-trim the TTS.** Trim the lead-in at −50 dB only, keep the raw TTS tail, and pad at
   most 0.05 s. Both the old two-sided −45 dB trim and the later 0.04 s tail window clipped final
   phonemes on some sentences; do not reintroduce any tail trim. If a natural tail overruns a cue
   window, move the next line or shorten the text — never the audio tail.
-- Concat writes only inside `/Users/<you>`, so its scratch project lives at
-  `~/Movies/ConcatReels/orthosim-tts-<scenario-id>` — **one project per scenario**. Only the WAVs
-  live there; every deliverable stays in `recordings/`. **Do not redirect it into the repo** —
-  Concat rejects it outright:
-  `project.create: /Volumes/... is outside where this API writes (/Users/ali) (refused)`.
-  A single shared project (`orthosim-tts`) is exactly what lets concurrent narrations delete or
-  copy each other's WAVs; do not use one.
-- A project can exist on disk while Concat has it **closed**, and `speech.speak` then fails with
-  `… is not open - open it first (notOpen)` even though auth succeeded. The client reopens it with
-  `project.open` (idempotent) before speaking, so a restart of Concat no longer breaks the run.
-- The narrator clears this scenario's stale `speech-*.wav` files and stale
-  `recordings/<id>/voice/cue-*.wav` before speaking, so the step needs **user-level write access to
-  `~/Movies/ConcatReels/`**. Under a workspace-only sandbox it dies with
-  `EPERM ... .orthosim-tts.lock` (or `speech-*.wav`) before any TTS runs — that is a permissions
-  failure, not a Concat failure.
-- Concat allows **one speech generation at a time**. The narrator takes
-  `~/Movies/ConcatReels/.orthosim-tts.lock` for every line and releases it as soon as that line's
-  `speech.done` arrives. Concurrent narrations therefore interleave *lines*, never jobs. If you
-  see `a speech generation is already running`, another client bypassed the lock (usually an
-  ad-hoc `speech.speak` or an old tool version) — wait for it or cancel it in Concat.
-- Each `speech.speak` reply carries a job id; the matching `speech.done` event carries the exact
-  file. The narrator uses that mapping, so a WAV from another run can never be copied into this
-  case even though all projects share one Concat process.
+- `--check-key` reads the key and makes one tiny TTS request without touching a recording. Use it
+  after editing `openrouter.local` or changing the model.
 - `--no-captions` renders the voice-over without burning text (useful if the user will style
   captions in their own editor).
+- The narrator holds `recordings/<id>/.reel.lock`. Different scenarios narrate in parallel (there
+  is no shared local speech engine); two runs for the same scenario queue. The output lock is
+  also why a failed run cannot leave a partial `final.mp4` at the deliverable path.
+- **Do not call the OpenRouter endpoint from a hand-written script while a reel is narrating.**
+  The narrator owns cue mapping, lead trim, caption re-timing and the mix.
+- The old Concat narrator is still available as `npm run reel:narrate:concat`
+  (`video-tools/narrate-reel.mjs`). It is legacy; do not use it for new work. Plans written for
+  it may still carry a `narration` block — that block is ignored. Migrate it to `tts` the next
+  time you edit the plan.
 
-### Why narration cannot jump between reels
+### If a cue fails
 
-A narrated reel is a mix of N independent TTS clips placed at N cue times. The only thing that
-keeps the clips attached to the right case is the job id:
-
-1. The narrator asks Concat for one line and receives `{ job: 'j123' }`.
-2. Concat later emits `speech.done { job: 'j123', file: '/…/speech-….wav' }`.
-3. The narrator copies **that** file to `recordings/<id>/voice/cue-NN.wav`.
-
-The old implementation instead snapshotted the project's `audio/` folder and took “the first WAV
-that appeared”. With two narrations running, the first new file could belong to the other case —
-so a line from reel B landed in reel A (and B could lose its own line because Concat rejected the
-second simultaneous job). The current pipeline removes both halves of that race: per-scenario
-projects + per-line TTS lock + job-id file mapping.
-
-If a line still sounds like it belongs to another case, check in this order:
-
-1. `reels/<id>.reel.mjs` — does its `scenario` equal the file name? (The loader now rejects a
-   mismatch, but an old timeline/`voice/` directory can survive a rename.)
-2. `CONCAT_TTS_PROJECT` — unset it, or make it scenario-specific. One shared project defeats the
-   isolation.
-3. `~/Movies/ConcatReels/.orthosim-tts.lock` — is a stale lock left by a killed run? The next
-   process reclaims it automatically; if it does not, delete the file.
-4. Re-run `npm run reel:narrate -- <id>`: it clears stale `voice/cue-*.wav` and regenerates the
-   captions, so the deliverable is rebuilt from the plan, not from old audio.
-
-### If the voice-over hangs
-
-`speech.speak` returns a job id rather than audio, so the narrator waits for the matching
-`speech.done`. `auth` now has a 15 s timeout and each speech job has a hard timeout (it is
-cancelled when it expires), so a stale session fails with a message instead of hanging forever.
-If another automation client still holds a session — a previous run that was killed mid-flight,
-or the Concat UI busy exporting — the socket connects and then the job never completes; the
-narrator reports the job timeout and exits.
-
-Diagnose in this order:
-
-1. Step output. **Never pipe these commands through `tail` while debugging** — the CLI writes
-   progress with a carriage return and `tail` buffers to exit, so a healthy render and a hung one
-   look identical. Redirect instead: `npm run reel:narrate -- <id> > /tmp/reel.log 2>&1`.
-2. `recordings/<id>/voice/` — created *immediately* before the first cue. No directory after a
-   minute means it hung on `auth` or `project.create`, not on speech synthesis.
-3. `~/Movies/ConcatReels/orthosim-tts-<id>/audio/` — no fresh `speech-*.wav` means TTS never ran
-   for this scenario. Also check whether `~/Movies/ConcatReels/.orthosim-tts.lock` is held by
-   another live narration (the run prints `waiting for Concat speech engine…`).
-
-Kill the run, wait a second, and ping the socket with a hard timeout. If `auth` answers in a few
-milliseconds the app is healthy and the session was stale: just run it again.
-
-```js
-// node /tmp/concat-ping.mjs   — run it from the repo root, no edits needed
-const { ConcatClient, concatEndpoint } = await import(
-  `${process.cwd()}/video-tools/lib/concat.mjs`
-);
-const client = await ConcatClient.connect({ ...concatEndpoint(), timeoutMs: 4000 });
-const models = await Promise.race([
-  client.call('models.list', {}),
-  new Promise((_, r) => setTimeout(() => r(new Error('models.list timed out')), 8000))
-]);
-console.log('auth ok ·', models.speech.length, 'speech models');
-process.exit(0);
-```
-
-### Driving Concat directly (optional MCP bridge)
-
-Concat’s “MCP server” on `127.0.0.1:7420` is not actually MCP — it is an auth-first, raw TCP
-JSON-RPC socket with custom methods and no `initialize`/`tools/list`. `video-tools/lib/concat.mjs`
-speaks it, and `video-tools/concat-mcp.mjs` bridges it to stdio MCP for agent tool use:
-
-| Tool | Use |
-| --- | --- |
-| `mcp__concat__concat_status` | is Concat up, which speech models are downloaded |
-| `mcp__concat__concat_speech` | one-off line → WAV + duration |
-| `mcp__concat__concat_models` / `concat_projects` | inspect the app |
-| `mcp__concat__concat_call` | any other method (`export.run`, `captions.*`, `edit.apply`, …) |
-
-Register it with the configuration-only bundle in `video-tools/dsh-mcp-bundle/`
-(`plugin_manager action: install_bundle`, target = that absolute directory, or **Plugins → Add
-plugin**). Installing it changes the DSH profile for every session, so only do it when the user
-asks for agent-level Concat tools. This is a convenience, **not** a dependency:
-`npm run reel:narrate` uses the same socket directly and works without any MCP registration.
+Each cue is one HTTP request with a hard 180 s timeout and up to four attempts (retry on 429/5xx
+and network errors; fail immediately on a 4xx such as a bad key or model). The run stops before
+writing a new final MP4, so the previous deliverable is not replaced by a partial mix. Check the
+key with `--check-key`, then the model/voice IDs, then the provider status page. A wrong
+`format` for the model returns a 400 with the supported formats in the message.
 
 ---
 
 ## 8. Review checklist before delivery
 
 - [ ] `npm run reel:check -- <id>` reports **plan OK** (zero pacing warnings).
+- [ ] Narrator output has **zero actual cue-overrun warnings and no unresolved voice-gate warnings**;
+      a successfully written MP4 is not enough. Confirm the rendered timeline matches the latest plan.
+- [ ] Inspect a final-video contact sheet plus full-resolution risky frames, including each repeated
+      view of the main subject. Check captions, subject visibility and meaningful before/after geometry.
+      Still frames cannot verify speech endings or voice consistency: review those in playback too.
+- [ ] Independent comparison cases are introduced audibly/visibly, not with a disclaimer sentence; a
+      detached material specimen is labelled as such in on-screen text. No numerical strain or
+      simulated crystal physics is implied by prescribed tooth displacement, and a detached specimen
+      is not presented as an active appliance.
+
+> Labelling a detached specimen is a factual caption, not a disclaimer — the narration itself still
+> avoids hedging (§6).
 - [ ] First 2 seconds already show the clinical problem — no intro, no logo, no rotation gimmick.
 - [ ] No shot sits on a full buccal view for more than ~3 s.
 - [ ] Every morph shot holds one fixed camera for its whole length.
@@ -695,6 +740,8 @@ asks for agent-level Concat tools. This is a convenience, **not** a dependency:
       model band at `centerY ≈ 0.46`).
 - [ ] Transcript timecodes line up with the shots when you scrub the video.
 - [ ] Every narration line ends cleanly — the raw TTS tail is preserved; there is no tail trim.
+- [ ] The plan pins one `tts.voice`; every cue is the same speaker, not the provider's default voice.
+- [ ] The OpenRouter key comes from `openrouter.local` / `OPENROUTER_API_KEY`, never from the repo.
 - [ ] If narrated: the voice starts exactly on each cue, no line is cut off, captions are legible
       and clear of Instagram's bottom UI, and the mix peaks below −1 dB. Measure it, don't trust it:
 
@@ -729,20 +776,17 @@ asks for agent-level Concat tools. This is a convenience, **not** a dependency:
 | the opening shot shows only the incisors | open on a 3/4 of both arches / the teeth the story is about, not the anterior close-up |
 | morph looks too fast | raise the shot `duration` (it slows the stage playback) |
 | black background | the tool paints the CSS gradient into the scene automatically; a custom `theme` needs a matching entry in `BACKDROPS` in `video-tools/lib/studio.mjs` |
-| `Concat's automation file was not found` | open the Concat app, or set `CONCAT_ADDRESS`/`CONCAT_TOKEN` |
-| `Concat did not produce audio` | Concat is busy or the Kokoro model was removed — check `models.list` / re-download in Concat |
+| `No OpenRouter API key` / `401` / `403` | put the key in `openrouter.local` at the repo root (git-ignored) or set `OPENROUTER_API_KEY`; verify with `npm run reel:narrate -- <id> --check-key` |
+| `404` / model not found | the free model slug may have changed; update `tts.model` from the model page |
+| `response_format "wav" is not supported` | set `tts.format` to `pcm` (HeyGen) or `mp3` (Fish Audio); the error lists the supported formats |
+| `429` / `5xx` from OpenRouter | the narrator retries with backoff; if it still fails, wait and re-run — do not bypass the script |
+| `voice ... not available` | use a voice ID published by the model; HeyGen's 24 IDs are listed in §7 |
+| every line sounds like a different person | the plan is missing `tts.voice`; pin one voice ID and re-run narrate |
+| narration loses the final letter | a tail trim is still active; remove it (lead trim only) in `narrate-openrouter.mjs`; if the natural tail overruns, move the next line (§7) |
+| `cue N speaks for ...` | shorten the line or widen the shot, then re-run narrate |
 | captions look enormous | you are burning an SRT directly; use the generated `.ass` (the narrator does this automatically) |
 | captions hidden behind Instagram UI | raise `marginV` in `buildAss` (default 300 px from the bottom) |
-| `narrate` hangs with no output at all | check whether it is queued on `.orthosim-tts.lock` (another narration); otherwise a stale Concat automation session — kill it, ping `auth` with a 4 s timeout, re-run (§7 "If the voice-over hangs") |
-| `no reply from Concat after 15s` on `auth` / `did not finish speech job …` | stale automation session or Concat busy exporting; ping `auth`, restart Concat if needed (§7) |
-| narration loses the final letter | a tail trim is still active; remove it entirely (lead trim only) in `narrate-reel.mjs`; if the natural tail overruns a cue, move the next line (§7) |
-| `speech.speak: … is not open - open it first (notOpen)` | the scratch project exists on disk but Concat has it closed; the client now reopens it — if it still fails, open the project once in Concat |
-| `a speech generation is already running` | another client bypassed the TTS lock (ad-hoc `speech.speak` or an old tool version). Wait for it, cancel it in Concat, or re-run through `npm run reel:narrate` so it queues |
-| narration line sounds like it belongs to another case | check the plan’s `scenario` vs its file name, and unset a shared `CONCAT_TTS_PROJECT`; then re-run narrate (§7 “Why narration cannot jump between reels”) |
-| `waiting for Concat speech engine…` with no progress | normal under concurrency: another narration holds `.orthosim-tts.lock`. If the owner is dead, the lock is reclaimed automatically; otherwise wait |
 | `Timed out after … waiting for recordings/<id>` | another render/narration of the **same** scenario is still running (or died holding the lock). Check `lsof`/the pid in `recordings/<id>/.reel.lock`; delete the lock only if no such process is alive |
-| `project.create: … is outside where this API writes (/Users/ali)` | Concat only writes under the home directory; do not point `CONCAT_TTS_PROJECT` into the repo |
-| `EPERM … speech-*.wav` or `.orthosim-tts.lock` under `~/Movies/ConcatReels` | the narrate step needs user-level write access to its scratch project and the TTS lock, not a repo-only sandbox |
 | render/narrate log shows nothing although the job is working | the output was piped through `tail`, which buffers to exit — redirect to a file instead |
 | a `still` shows the *pre-treatment* pose | `at: 0` is the incoming stage boundary; use `at ≈ duration − 0.1` for a result |
 | the close-up is mostly gingiva, arch running off both edges | you fitted a ¾ or frontal preset; only `upperOcclusal`/`lowerOcclusal` hide the other arch |
@@ -757,12 +801,13 @@ asks for agent-level Concat tools. This is a convenience, **not** a dependency:
 | `reels/<id>.reel.mjs` | the plan you author |
 | `reels/_template.reel.mjs` | commented starting point |
 | `video-tools/render-reel.mjs` | CLI: `npm run reel -- <id>` |
-| `video-tools/narrate-reel.mjs` | CLI: `npm run reel:narrate -- <id>` |
+| `video-tools/narrate-openrouter.mjs` | CLI: `npm run reel:narrate -- <id>` — OpenRouter TTS (default) |
+| `video-tools/narrate-reel.mjs` | legacy Concat narrator (`npm run reel:narrate:concat`) |
 | `video-tools/make-reel.mjs` | CLI: `npm run reel:full -- <id>` (both steps) |
-| `video-tools/lib/concat.mjs` | Concat local API client (TTS only; job-id → `speech.done` file mapping) |
-| `video-tools/lib/lock.mjs` | cross-process output + Concat TTS locks |
-| `video-tools/concat-mcp.mjs` | stdio MCP bridge for Concat (optional agent tools) |
-| `video-tools/dsh-mcp-bundle/` | one-patch DSH bundle that registers the bridge |
+| `video-tools/lib/wav.mjs` | WAV duration helper used by both narrators |
+| `video-tools/lib/concat.mjs` | legacy Concat client (not used by the default narrator) |
+| `video-tools/lib/lock.mjs` | cross-process output lock (the legacy Concat narrator also takes a TTS lock) |
+| `video-tools/concat-mcp.mjs` / `dsh-mcp-bundle/` | optional, legacy Concat MCP bridge |
 | `video-tools/lib/plan.mjs` | validation, timing, pacing warnings |
 | `video-tools/lib/studio.mjs` | Playwright driver: cinema mode, presets, 9:16 framing, frame export |
 | `video-tools/lib/ffmpeg.mjs` | frame pipe → watermark → verdict badges → H.264 |

@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /**
+ * Legacy Concat narrator — the default `npm run reel:narrate` now uses narrate-openrouter.mjs.
+ *
  * Narrate a rendered Reel with Concat's local Kokoro TTS, mix it under the picture and burn
  * the captions — one command.
  *
- *   npm run reel -- deep-bite-tad-anterior-intrusion         # picture + transcript first
- *   npm run reel:narrate -- deep-bite-tad-anterior-intrusion # voice-over + captions
+ *   npm run reel -- deep-bite-tad-anterior-intrusion                # picture + transcript first
+ *   npm run reel:narrate:concat -- deep-bite-tad-anterior-intrusion # voice-over + captions
  *
  * Requires the Concat app to be running (its automation API is on 127.0.0.1:7420 and the
  * address/token are read from Concat's own automation.json).
@@ -132,7 +134,7 @@ function parseArgs(argv) {
 }
 
 function usage() {
-  return `Usage: npm run reel:narrate -- <scenario-id> [options]
+  return `Usage: npm run reel:narrate:concat -- <scenario-id> [options]
 
 Generates the voice-over with Concat's Kokoro TTS, mixes it under the rendered Reel and burns
 the captions.

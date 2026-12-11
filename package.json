@@ -16,8 +16,10 @@
     "check": "npm run typecheck && npm run validate:scenarios",
     "reel": "node video-tools/render-reel.mjs",
     "reel:check": "node video-tools/render-reel.mjs --check",
-    "reel:narrate": "node video-tools/narrate-reel.mjs",
-    "reel:full": "node video-tools/make-reel.mjs"
+    "reel:narrate": "node video-tools/narrate-openrouter.mjs",
+    "reel:full": "node video-tools/make-reel.mjs",
+    "reel:narrate:openrouter": "node video-tools/narrate-openrouter.mjs",
+    "reel:narrate:concat": "node video-tools/narrate-reel.mjs"
   },
   "dependencies": {
     "three": "^0.174.0"

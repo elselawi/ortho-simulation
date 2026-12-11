@@ -7,6 +7,10 @@
  *
  * Validate before rendering:   npm run reel:check -- <scenario-id>
  * Render:                      npm run reel -- <scenario-id>
+ * Narrate:                     npm run reel:narrate -- <scenario-id>
+ *
+ * The voice-over uses OpenRouter. Put the API key in `openrouter.local` at the repo root
+ * (git-ignored) or set OPENROUTER_API_KEY.
  */
 export default {
   /** Module id from src/scenarios/<id>.ts (the `meta.id` field). */
@@ -18,8 +22,9 @@ export default {
   fadeIn: 0.8,
   fadeOut: 0.7,
 
-  /** Voice for `npm run reel:narrate` (Kokoro index: 0-10 female af_*, 11-19 male am_*). */
-  narration: { model: 'kokoro-82m-v1.0', voice: 16 },
+  /** Voice for `npm run reel:narrate` (OpenRouter TTS). Pin one provider voice — a model asked
+   *  for a line without a voice may choose a different speaker per request. */
+  tts: { model: 'heygen/heygen-voice-1-turbo:free', voice: 'hugh', format: 'pcm' },
 
   shots: [
     {

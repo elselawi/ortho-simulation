@@ -8,3 +8,6 @@ node_modules
 recordings/
 video-tools/browsers/
 video-tools/.tmp/
+
+# Local OpenRouter API key for reel narration (never commit)
+openrouter.local
