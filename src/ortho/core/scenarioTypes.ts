@@ -89,6 +89,16 @@ export type BracketSlotSize = '0.018' | '0.022';
 /** Vertical bracket height, either a clinical band or an explicit FA ratio. */
 export type BracketPlacement = 'apical' | 'mid' | 'coronal' | number;
 
+/** Differential added adhesive thickness beneath a bracket/tube bonding pad. */
+export interface ResinPadSpec {
+  /** Anatomical half, independent of arch or bracket inversion. */
+  raisedHalf: 'apical' | 'coronal';
+  /** Added separation at the raised pad edge in mm; 0..1.5 (visual geometry, not a clinical dose). */
+  thicknessMm: number;
+  /** Optional composite color; default warm ivory. */
+  color?: string;
+}
+
 export interface BracketOption {
   /** Hidden bracket for this tooth (debonded / unbracketed). */
   visible?: boolean;
@@ -102,6 +112,8 @@ export interface BracketOption {
    * the coronal-mesial wing. This is the physical "flip" of the flip-don't-switch technique.
    */
   inverted?: boolean;
+  /** Added resin wedge; the opposite pad edge stays seated. `false` removes it. */
+  resinPad?: ResinPadSpec | false;
   ligatureColor?: string;
 }
 
@@ -144,6 +156,17 @@ export interface WireLoopSpec {
   buccalClearance?: number;
 }
 
+/** Rounded, occlusally directed clearance step across consecutive wire nodes (a bypass span is allowed). */
+export interface WireClearanceBendSpec {
+  between: [string, string];
+  /** Positive plateau depth in mm: world -Y in the upper arch, +Y in the lower. */
+  depth: number;
+  /** Additional outward displacement at the plateau, in mm (default 0). */
+  buccalClearance?: number;
+  /** Fraction of the free span at each stepped transition, 0.05..0.4 (default 0.15). */
+  transitionFraction?: number;
+}
+
 export interface WireSpec {
   /** Required for `wires.extra` overlays; defaults to `upper` for the main pair. */
   arch?: ArchName;
@@ -157,6 +180,8 @@ export interface WireSpec {
   /** Explicit tooth sequence; `null`/omitted defaults to the 7-to-7 bracketed arch order. */
   teeth?: string[] | null;
   loops?: WireLoopSpec[];
+  /** Clearance step-downs; mutually exclusive with a closing loop on the same span. */
+  clearanceBends?: WireClearanceBendSpec[];
   reverseCurveOfSpee?: boolean | number;
   /** Segmented-wire overlays, each with its own tooth span. */
   segments?: WireSpec[];
@@ -179,6 +204,9 @@ export interface WiresSpec {
 export type AnchorSite =
   | 'slot'
   | 'bracket'
+  | 'mesialWing'
+  | 'distalWing'
+  | 'bothWings'
   | 'bracketHook'
   | 'gingivalHook'
   | 'auxTube'

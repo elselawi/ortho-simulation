@@ -142,6 +142,30 @@ function createBallHook(basePos: THREE.Vector3, mesialSign: number, material: TH
   return { group, tipPos };
 }
 
+/** Shared dimensions for actual twin heads and auxiliary engagement (bracket-local mm). */
+/** Existing pad dimensions/profile, shared with differential adhesive geometry. */
+export function bondingPadDimensions(toothSpec: ToothSpec) {
+  if (toothSpec.bracketType === 'molar_tube') return {
+    width: toothSpec.position === 6 ? 4.4 : 3.9, height: 3.1, curveK: 0.026, backZ: -0.03,
+  };
+  return {
+    width: toothSpec.type === 'incisor_lower' ? 2.65 : toothSpec.type === 'incisor_lateral' ? 2.95 : 3.40,
+    height: toothSpec.type === 'incisor_lower' ? 2.85 : 3.20,
+    curveK: toothSpec.type === 'canine' || toothSpec.type.startsWith('premolar') ? 0.042 : 0.026,
+    backZ: -0.03,
+  };
+}
+
+export function twinWingDimensions(toothSpec: ToothSpec, slotSize = '0.022') {
+  const slotHeight = BRACKET_SLOT_HEIGHTS[slotSize] ?? BRACKET_SLOT_HEIGHTS['0.022'];
+  const padW = toothSpec.type === 'incisor_lower' ? 2.65 : toothSpec.type === 'incisor_lateral' ? 2.95 : 3.40;
+  const padH = toothSpec.type === 'incisor_lower' ? 2.85 : 3.20;
+  const wingW = padW * 0.32;
+  const wingH = Math.max(0.72, (padH - slotHeight) * 0.44);
+  return { padW, padH, wingW, wingH, wingOffsetX: padW * 0.25,
+    wingCenterY: slotHeight * 0.5 + 0.05 + wingH * 0.5, slotHeight };
+}
+
 /**
  * Build a precision Twin Edgewise / MBT bracket with TRUE open labial 0.018" or 0.022" archwire slot.
  */
@@ -155,13 +179,8 @@ export function createTwinBracket(
   group.name = `bracket_${toothSpec.fdi}`;
 
   const slotKey = String(options.slotSize || '0.022').replace(/["'\s]/g, '');
-  const slotHeight = BRACKET_SLOT_HEIGHTS[slotKey] || BRACKET_SLOT_HEIGHTS['0.022'];
 
-  const isLowerIncisor = toothSpec.type === 'incisor_lower';
-  const isLateral = toothSpec.type === 'incisor_lateral';
-
-  const padW = isLowerIncisor ? 2.65 : isLateral ? 2.95 : 3.40;
-  const padH = isLowerIncisor ? 2.85 : 3.20;
+  const { padW, padH, wingW, wingH, wingOffsetX, wingCenterY } = twinWingDimensions(toothSpec, slotKey);
   const padD = 0.24;
 
   const steel = materials.stainlessSteel;
@@ -186,11 +205,7 @@ export function createTwinBracket(
 
   // 3) Horizontal slot walls & 4 tie-wings strictly ABOVE (+Y) and BELOW (-Y) the open horizontal slot!
   // Open horizontal slot spans y in [-slotHeight/2, +slotHeight/2], z in [0.56, 1.54] — 100% OPEN LABIALLY!
-  const halfSlot = slotHeight * 0.5;
-  const wingW = padW * 0.32;
-  const wingH = Math.max(0.72, (padH - slotHeight) * 0.44);
-  const wingOffsetX = padW * 0.25;
-  const wingCenterY = halfSlot + 0.05 + wingH * 0.5;
+  // Dimensions shared with semantic wing anchors; no tooth-frame approximations.
 
   // Neck connecting slot floor to each tie-wing head (leaves genuine ligature undercut!)
   const neckD = 0.48;
@@ -285,8 +300,8 @@ export function createMolarTube(
   group.name = `molar_tube_${toothSpec.fdi}`;
 
   const slotKey = String(options.slotSize || '0.022').replace(/["'\s]/g, '');
-  const slotHeight = BRACKET_SLOT_HEIGHTS[slotKey] || BRACKET_SLOT_HEIGHTS['0.022'];
 
+  const slotHeight = BRACKET_SLOT_HEIGHTS[slotKey] || BRACKET_SLOT_HEIGHTS['0.022'];
   const isFirstMolar = toothSpec.position === 6;
   const padW = isFirstMolar ? 4.4 : 3.9;
   const padH = 3.1;

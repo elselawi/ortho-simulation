@@ -122,8 +122,8 @@ function appendBracketCollar(
   const ringSegs = 24;
   const tubeSegs = 7;
   const baseIdx = positions.length / 3;
-  const tubeR = 0.24;
-  const tubeN = 0.19;
+  const tubeR = anchor.wingAttachment ? 0.16 : 0.24;
+  const tubeN = anchor.wingAttachment ? 0.13 : 0.19;
 
   const pCenter = new THREE.Vector3();
   const rOut = new THREE.Vector3();
@@ -137,7 +137,9 @@ function appendBracketCollar(
     const sx = Math.sign(ct) * Math.pow(Math.abs(ct), 0.52) * halfW;
     const sy = Math.sign(st) * Math.pow(Math.abs(st), 0.52) * halfH;
     // Slight labial arch over wire at left/right sides, seated snugly behind wing tips at top/bottom
-    const sz = -0.18 + 0.32 * Math.pow(Math.abs(ct), 1.8);
+    const sz = anchor.wingAttachment
+      ? -0.22 + 0.86 * Math.pow(Math.abs(ct), 6)
+      : -0.18 + 0.32 * Math.pow(Math.abs(ct), 1.8);
 
     pCenter
       .copy(center)
@@ -177,6 +179,17 @@ function appendBracketCollar(
   }
 }
 
+/** The visible chain meets the selected collar, never an unrelated slot center. */
+export function chainAttachmentEdge(anchor: AnchorFrame, toward: THREE.Vector3): THREE.Vector3 {
+  const point = anchor.position.clone().addScaledVector(anchor.normal, 0.64);
+  if (anchor.wingAttachment) {
+    const x = new THREE.Vector3().crossVectors(anchor.up, anchor.normal).normalize();
+    const sign = toward.clone().sub(anchor.position).dot(x) >= 0 ? 1 : -1;
+    point.addScaledVector(x, sign * anchor.wingAttachment.halfW);
+  }
+  return point;
+}
+
 export function createPowerChainAuxiliary(spec: PowerChainSpec, context: AuxContext) {
   const group = new THREE.Group();
   group.name = `aux_powerChain_${spec.id || 'anon'}`;
@@ -199,7 +212,7 @@ export function createPowerChainAuxiliary(spec: PowerChainSpec, context: AuxCont
     const resolved = anchorRefs
       .map((r) => context.anchorResolver.resolve(r))
       .filter((r): r is AnchorFrame => Boolean(r));
-    if (resolved.length < 2) {
+    if (resolved.length < 2 || resolved.length !== anchorRefs.length) {
       group.visible = false;
       return;
     }
@@ -219,9 +232,9 @@ export function createPowerChainAuxiliary(spec: PowerChainSpec, context: AuxCont
         positions,
         indices,
         r,
-        isToothBracket ? 1.48 : 0.95,
-        isToothBracket ? 1.24 : 0.95,
-        isTwinBracket ? -0.3 : 0.36
+        r.wingAttachment?.halfW ?? (isToothBracket ? 1.48 : 0.95),
+        r.wingAttachment?.halfH ?? (isToothBracket ? 1.24 : 0.95),
+        r.wingAttachment ? 0 : (isTwinBracket ? -0.3 : 0.36)
       );
     }
 
@@ -231,8 +244,8 @@ export function createPowerChainAuxiliary(spec: PowerChainSpec, context: AuxCont
       const rB = resolved[i + 1];
 
       // Sit the ribbon labial to the archwire (its lingual face clears the wire's front face)
-      const pA = rA.position.clone().addScaledVector(rA.normal, 0.64);
-      const pB = rB.position.clone().addScaledVector(rB.normal, 0.64);
+      const pA = chainAttachmentEdge(rA, rB.position);
+      const pB = chainAttachmentEdge(rB, rA.position);
       const chordDist = pA.distanceTo(pB);
       if (chordDist < 1.6) continue;
 
@@ -246,8 +259,8 @@ export function createPowerChainAuxiliary(spec: PowerChainSpec, context: AuxCont
       const totalSpan = spanCurve.getLength();
 
       // Trim cleanly to the outer edges of both bracket engagement collars!
-      const trimA = rA.toothFdi ? 1.38 : 0.85;
-      const trimB = rB.toothFdi ? 1.38 : 0.85;
+      const trimA = rA.wingAttachment ? 0 : (rA.toothFdi ? 1.38 : 0.85);
+      const trimB = rB.wingAttachment ? 0 : (rB.toothFdi ? 1.38 : 0.85);
       const activeSpan = Math.max(1.2, totalSpan - trimA - trimB);
 
       const tStart = Math.min(0.42, trimA / totalSpan);

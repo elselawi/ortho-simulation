@@ -17,8 +17,10 @@ import { createCrownGeometry, createRootGeometry, getToothSurfacePoint } from '.
 import {
   createTwinBracket,
   createMolarTube,
-  resolveBracketVRatio
+  resolveBracketVRatio,
+  bondingPadDimensions
 } from '../geometry/bracketGeometry.ts';
+import { createResinPadGeometry, resinPadTransform } from '../geometry/resinPadGeometry.ts';
 import { createGingivaGroup } from '../geometry/gingivaGeometry.ts';
 import { AnchorResolver } from './anchorResolver.ts';
 import {
@@ -37,6 +39,7 @@ import type {
   BracketConfig,
   BracketOption,
   BracketPlacement,
+  ResinPadSpec,
   ToothBracketOption,
   ToothPosePatch,
   WireSpec,
@@ -60,6 +63,7 @@ export interface ToothEntry {
   bracketPlacement: BracketPlacement;
   bracketHookOpt: boolean | string | undefined;
   bracketInverted: boolean;
+  bracketResinPad: ResinPadSpec | false;
   hasBracket: boolean;
   missing: boolean;
   currentDelta: ToothPosePatch;
@@ -227,6 +231,7 @@ export class DentalModel {
         bracketPlacement: 'mid',
         bracketHookOpt: undefined,
         bracketInverted: false,
+        bracketResinPad: false,
         hasBracket: spec.bracketed,
         missing: false,
         currentDelta: {},
@@ -268,20 +273,26 @@ export class DentalModel {
     const slotSize = String(opts.slotSize || entry.bracketSlotSize || this.state.bracketSlotSize).replace(/["'\s]/g, '');
     const placement = opts.placement !== undefined ? opts.placement : entry.bracketPlacement || this.state.bracketPlacement;
     const hookOpt = opts.hook !== undefined ? opts.hook : entry.bracketHookOpt;
-    const inverted = Boolean(opts.inverted);
+    const inverted = opts.inverted ?? entry.bracketInverted;
+    const resinPad = opts.resinPad !== undefined ? opts.resinPad : entry.bracketResinPad;
     const ligColor = opts.ligatureColor;
 
     const needsRebuild =
       !entry.bracketGroup ||
       entry.bracketSlotSize !== slotSize ||
       entry.bracketHookOpt !== hookOpt ||
-      entry.bracketInverted !== inverted;
+      entry.bracketInverted !== inverted ||
+      JSON.stringify(entry.bracketResinPad) !== JSON.stringify(resinPad);
 
     if (needsRebuild) {
       if (entry.bracketGroup) {
         group.remove(entry.bracketGroup);
         entry.bracketGroup.traverse((obj) => {
-          if (obj instanceof THREE.Mesh) obj.geometry.dispose();
+          if (obj instanceof THREE.Mesh) {
+            obj.geometry.dispose();
+            // Normal bracket materials are shared; only resin owns a private material.
+            if (obj.name === 'differential_resin_pad' && obj.material instanceof THREE.Material) obj.material.dispose();
+          }
         });
       }
       const bObj =
@@ -299,6 +310,21 @@ export class DentalModel {
       entry.bracketSlotSize = slotSize;
       entry.bracketHookOpt = hookOpt;
       entry.bracketInverted = inverted;
+      entry.bracketResinPad = resinPad ? { ...resinPad } : false;
+      if (resinPad && resinPad.thicknessMm > 0) {
+        const dim = bondingPadDimensions(spec);
+        const tilt = resinPadTransform(dim, resinPad);
+        // Metal may be inverted, but raisedHalf always refers to anatomical apical/coronal.
+        const geometry = createResinPadGeometry(dim, tilt);
+        if (inverted) geometry.rotateZ(Math.PI);
+        const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+          color: resinPad.color ?? '#efcf83', roughness: 0.64, metalness: 0,
+          side: THREE.DoubleSide,
+        }));
+        mesh.name = 'differential_resin_pad';
+        mesh.castShadow = true; mesh.receiveShadow = true;
+        entry.bracketGroup.add(mesh);
+      }
       group.add(entry.bracketGroup);
     } else if (ligColor && entry.ligatureMesh) {
       entry.ligatureMesh.material = this.materials.getElastomericMaterial(ligColor);
@@ -320,6 +346,12 @@ export class DentalModel {
     const yOrtho = new THREE.Vector3().crossVectors(zAxis, xAxis).normalize();
     const bMat = new THREE.Matrix4().makeBasis(xAxis, yOrtho, zAxis);
     bracketGroup.quaternion.setFromRotationMatrix(bMat);
+    if (resinPad && resinPad.thicknessMm > 0) {
+      const tilt = resinPadTransform(bondingPadDimensions(spec), resinPad);
+      const shift = new THREE.Vector3().setFromMatrixPosition(tilt).applyQuaternion(bracketGroup.quaternion);
+      bracketGroup.position.add(shift);
+      bracketGroup.quaternion.multiply(new THREE.Quaternion().setFromRotationMatrix(tilt));
+    }
     // A flipped bracket is the same bracket rotated 180° about its labiolingual axis. The slot
     // is symmetric and stays on the wire; the integral hook moves to the opposite occlusal/
     // gingival and mesial/distal wings.
@@ -391,6 +423,7 @@ export class DentalModel {
           options.bracket.slotSize !== undefined ||
           options.bracket.hook !== undefined ||
           options.bracket.inverted !== undefined ||
+          options.bracket.resinPad !== undefined ||
           options.bracket.ligatureColor !== undefined
         ) {
           this._mountBracket(entry, options.bracket);
@@ -423,7 +456,7 @@ export class DentalModel {
       entry.bracketHookOpt = undefined;
       entry.bracketInverted = false;
       if (entry.spec.bracketed) {
-        this._mountBracket(entry, { slotSize: '0.022', placement: 'mid' });
+        this._mountBracket(entry, { slotSize: '0.022', placement: 'mid', inverted: false, resinPad: false });
       }
       if (entry.ligatureMesh) {
         entry.ligatureMesh.material = this.materials.ligatureDefault;

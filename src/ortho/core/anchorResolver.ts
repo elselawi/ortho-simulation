@@ -16,6 +16,7 @@
 
 import * as THREE from 'three';
 import { resolveToothId } from './toothIds.ts';
+import { twinWingDimensions } from '../geometry/bracketGeometry.ts';
 import { getToothSurfacePoint } from '../geometry/toothGeometry.ts';
 import type { DentalModel } from './dentalModel.ts';
 import type { AnchorRef, AnchorRefShape, ArchName } from './scenarioTypes.ts';
@@ -30,6 +31,8 @@ export interface AnchorFrame {
   archGroup?: THREE.Group;
   /** FDI id when the anchor resolved on a specific tooth. */
   toothFdi?: string;
+  /** Explicit twin-wing collar dimensions; axes follow the actual bracket matrix. */
+  wingAttachment?: { selection: 'mesialWing' | 'distalWing' | 'bothWings'; halfW: number; halfH: number };
 }
 
 /** Lazy provider registered by TADs, hooks and buttons under a named id. */
@@ -186,10 +189,35 @@ export class AnchorResolver {
     const { spec, baseline, bracketAnchors, bracketGroup } = entry;
     let worldPos;
     let worldNormal = entry.getWorldDirection(new THREE.Vector3(0, 0, 1));
-    const worldUp = entry.getWorldDirection(new THREE.Vector3(0, 1, 0)); // occlusal
-    const worldTangent = entry.getWorldDirection(new THREE.Vector3(baseline.mesialSign, 0, 0)); // mesial
+    let worldUp = entry.getWorldDirection(new THREE.Vector3(0, 1, 0)); // occlusal
+    let worldTangent = entry.getWorldDirection(new THREE.Vector3(baseline.mesialSign, 0, 0)); // mesial
 
     const lowerSite = String(site).toLowerCase();
+
+    if (lowerSite === 'mesialwing' || lowerSite === 'distalwing' || lowerSite === 'bothwings') {
+      // Explicit wing sites never silently fall back to enamel/tubes or ignore offsets.
+      if (entry.missing || !entry.hasBracket || !bracketGroup || !bracketAnchors || spec.bracketType === 'molar_tube' || offset) return null;
+      bracketGroup.updateWorldMatrix(true, false);
+      const matrix = bracketGroup.matrixWorld;
+      const x = new THREE.Vector3(1, 0, 0).transformDirection(matrix);
+      const up = new THREE.Vector3(0, 1, 0).transformDirection(matrix);
+      const normal = new THREE.Vector3(0, 0, 1).transformDirection(matrix);
+      // Inversion swaps physical columns; select anatomical mesial/distal after the flip.
+      const mesial = x.dot(worldTangent) >= 0 ? 1 : -1;
+      const d = twinWingDimensions(spec, entry.bracketSlotSize);
+      const side = lowerSite === 'bothwings' ? 0 : (lowerSite === 'mesialwing' ? mesial : -mesial);
+      const position = bracketAnchors.slot.clone();
+      position.x += side * d.wingOffsetX;
+      position.applyMatrix4(matrix);
+      return { position, normal, up, tangent: x.clone().multiplyScalar(mesial),
+        arch: spec.arch, toothFdi: fdi, archGroup: this.model.getArchGroup(spec.arch),
+        wingAttachment: {
+          selection: lowerSite === 'mesialwing' ? 'mesialWing' : lowerSite === 'distalwing' ? 'distalWing' : 'bothWings',
+          halfW: (side === 0 ? d.wingOffsetX : 0) + d.wingW * 0.39 + 0.18,
+          halfH: d.wingCenterY + d.wingH * 0.36 + 0.18
+        }
+      };
+    }
 
     if (
       bracketGroup &&
@@ -215,6 +243,12 @@ export class AnchorResolver {
       const localPt = bracketAnchors[keyMap[lowerSite]] || bracketAnchors.slot;
       bracketGroup.updateWorldMatrix(true, false);
       worldPos = localPt.clone().applyMatrix4(bracketGroup.matrixWorld);
+      if (entry.bracketResinPad && entry.bracketResinPad.thicknessMm > 0) {
+        worldNormal = new THREE.Vector3(0, 0, 1).transformDirection(bracketGroup.matrixWorld);
+        const unflip = entry.bracketInverted ? -1 : 1;
+        worldUp = new THREE.Vector3(0, unflip, 0).transformDirection(bracketGroup.matrixWorld);
+        worldTangent = new THREE.Vector3(baseline.mesialSign * unflip, 0, 0).transformDirection(bracketGroup.matrixWorld);
+      }
     } else if (lowerSite === 'lingual' || lowerSite === 'palatal') {
       const surf = getToothSurfacePoint(spec, 'lingual', vRatio ?? 0.52, baseline.mesialSign);
       worldPos = entry.getWorldPoint(surf.position);

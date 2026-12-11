@@ -13,6 +13,7 @@ import type {
   ArchShift,
   ArchShifts,
   ToothBracketOption,
+  BracketOption,
   ArchShiftsPatch,
   AuxSpec,
   EasingName,
@@ -23,6 +24,14 @@ import type {
   ToothPosePatch,
   WiresSpec
 } from './scenarioTypes.ts';
+
+/** Hardware patches inherit options; debond/rebond toggles visibility without losing the prescription. */
+function mergeBracketOption(base: ToothBracketOption | undefined, patch: ToothBracketOption | undefined): BracketOption {
+  const previous = base && typeof base === 'object' ? base : { visible: base !== false };
+  if (patch === undefined) return { ...previous };
+  if (typeof patch === 'boolean') return { ...previous, visible: patch };
+  return { ...previous, ...patch, visible: patch.visible !== false };
+}
 
 /** Easing functions available to stages via `spec.easing`. */
 const EASINGS: Record<EasingName, (t: number) => number> = {
@@ -194,12 +203,21 @@ export class ScenarioEngine {
     for (const spec of ALL_TEETH) {
       const patch = setupTeeth[spec.fdi];
       initPoses[spec.fdi] = mergePose(emptyPose(), patch);
-      if (patch) {
-        toothMetaOptions[spec.fdi] = {
-          missing: patch.missing,
-          bracket: patch.bracket
-        };
-      }
+      // Complete snapshots make forward/backward/random seeks independent of live hardware.
+      const brackets = setup.brackets;
+      const defaultBracket: BracketOption = {
+        visible: spec.bracketed,
+        placement: (spec.arch === 'upper' ? brackets?.upperPlacement : brackets?.lowerPlacement) ?? brackets?.placement ?? 'mid',
+        slotSize: brackets?.slotSize ?? '0.022',
+        hook: spec.hasIntegralHook,
+        inverted: false,
+        resinPad: false,
+        ligatureColor: brackets?.ligatureColor,
+      };
+      toothMetaOptions[spec.fdi] = {
+        missing: patch?.missing ?? false,
+        bracket: mergeBracketOption(defaultBracket, patch?.bracket),
+      };
     }
 
     const initArchShifts = mergeArchShifts(
@@ -248,6 +266,7 @@ export class ScenarioEngine {
       let prevArchShifts = initArchShifts;
       let prevWires = defaultWires;
       let prevAux = defaultAux;
+      let prevMetaOpts = toothMetaOptions;
       let cursor = 0;
 
       for (let i = 0; i < rawStages.length; i++) {
@@ -282,13 +301,13 @@ export class ScenarioEngine {
             : [])
         ];
 
-        const stageMetaOpts = { ...toothMetaOptions };
+        const stageMetaOpts = { ...prevMetaOpts };
         for (const [fdi, patch] of Object.entries(normalizedPatch)) {
           if (patch.missing !== undefined || patch.bracket !== undefined) {
             stageMetaOpts[fdi] = {
               ...(stageMetaOpts[fdi] || {}),
               ...(patch.missing !== undefined ? { missing: patch.missing } : {}),
-              ...(patch.bracket !== undefined ? { bracket: patch.bracket } : {})
+              ...(patch.bracket !== undefined ? { bracket: mergeBracketOption(stageMetaOpts[fdi]?.bracket, patch.bracket) } : {})
             };
           }
         }
@@ -318,6 +337,7 @@ export class ScenarioEngine {
         prevArchShifts = nextArchShifts;
         prevWires = stageWires;
         prevAux = stageAux;
+        prevMetaOpts = stageMetaOpts;
         cursor += dur;
       }
       this.totalDuration = cursor;
