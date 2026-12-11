@@ -144,12 +144,54 @@ wires: {
   debond stage) and leaves the geometry active.
 - **Loop styles:** `t-loop` (default), `teardrop`, or a custom string (rendered as the T-loop
   shape). `between` must name two adjacent teeth.
-- **`reverseCurveOfSpee`:** `true` uses a depth of 1; a number sets the depth. The rendered
-  mid-arch offset is 40% of that value, so `2.2` draws about 0.9 mm.
+- **`reverseCurveOfSpee`:** `true` uses a depth of 1; a number sets the depth. The wire stays
+  seated in every slot; the bend reads as a bow **between** the brackets, peaking mid-arch at
+  ~18% of the depth (so `2.2` bows about 0.4 mm and never unseats from a bracket).
+- **`clearanceBends`:** true rounded occlusal step-downs, distinct from gingival closing loops.
+  Example: `clearanceBends: [{ between: ['14','12'], depth: 3, buccalClearance: 2 }]`
+  on a base wire whose explicit `teeth` list omits `13`. The pair must be consecutive **wire
+  nodes** (not necessarily adjacent anatomical teeth), in either order. Endpoints remain seated;
+  a long plateau steps occlusally by `depth` mm (upper world −Y, lower +Y), with radiused corners.
+  Optional `buccalClearance` adds an outward horizontal plateau offset (default 0);
+  `transitionFraction` places each transition along the free bracket-edge span (default 0.15,
+  range 0.05–0.4). Positive finite depth is required; buccal clearance must be nonnegative.
+  Do not put both a clearance bend and a closing loop on the same span. Available on main and
+  `extra` wires. This is a prescribed geometric bend, not automatic collision avoidance: visually
+  inspect the entire tooth trajectory and opposing arch. Keep any coil/auxiliary routing consistent
+  with the bend; an open coil on a straight span is not automatically a space-holding appliance on
+  a deep stepped span. The bend is not a T-loop and must not be labeled as one.
 - **`extra`:** overlay or segmented wire; `arch` is required.
 - **`segments`** exists on `WireSpec` but the current engine does not consume it. Use `extra` for
   segmented wires.
 - **Define both arches when a stage changes wires** (see the replacement rule above).
+
+---
+
+### Teaching comparisons and material-behavior limits
+
+Not every lesson is a longitudinal treatment case. For independent safe/unsafe examples:
+
+- State **independent comparisons, not a treatment sequence** in the scenario description. Also
+  announce the switch in narration or a visible caption (e.g. “In a separate severe case…”).
+  `resetToIdeal` resets target poses; it does not make the incoming interpolation a clinical event.
+  Use endpoint stills for comparison panels, not morphs that look like relapse or instant injury.
+- The viewer prescribes tooth poses and draws wire geometry/qualitative force arrows. Do not infer
+  numerical wire strain from millimetres of tooth displacement, or imply it computes stress-induced
+  phase transitions, yielding, crystal slip, residual set, chewing damage or biological response.
+- Qualify material limits by product and conditions. For example, an approximate NiTi recoverable
+  strain range is not a universal safe bracket-engagement threshold. Permanent set compromises
+  predictable recovery; it does not establish total loss of every shape-memory property throughout
+  the wire. Plateau completion alone does not prove plastic slip.
+- If the DSL cannot depict the mechanism faithfully, explain it conceptually or label a separate
+  schematic specimen **on screen or in narration**. Inspect any reused auxiliary factory first:
+  a cantilever may add helices/bows even when used as a drawing primitive. Such artifacts must not
+  be mistaken for a real unloaded archwire or prescribed appliance. Prefer an honest limitation to
+  a misleading stand-in; extending the engine still requires explicit user authorization.
+- Types and validation do not prove every optional field is rendered. Verify the consumer and a
+  probe frame before relying on color, radius, offsets or other appearance fields for a key cue.
+- To bypass a bracket deliberately, supply an explicit ordered wire `teeth` list excluding that
+  tooth. `bracket: false` removes the attachment, not the tooth; `missing: true` is an extraction,
+  not a way to make a wire span visible. Check bypass spans for enamel intersections.
 
 ---
 

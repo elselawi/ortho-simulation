@@ -36,10 +36,22 @@ axes, and wrong field types before the viewer opens.
    `references/reel-video-workflow.md` and work from `reels/<id>.reel.mjs`. Never hand-record the
    screen, and never modify the engine to make a shot easier. A plan **must** be named after its
    scenario (`reels/<scenario-id>.reel.mjs`) and its `scenario` field must match; never copy a
-   plan from another case and leave the old id. Several agents may render different cases at
-   once — the pipeline locks `recordings/<id>/`, uses a per-scenario Concat project, and serialises
-   Concat speech on `~/Movies/ConcatReels/.orthosim-tts.lock`. Do not share one
-   `CONCAT_TTS_PROJECT` or call `speech.speak` directly while a reel is narrating.
+   plan from another case and leave the old id. Voice-over is always generated through
+   **OpenRouter** (`npm run reel:narrate`), never a local TTS app. The key lives in the git-ignored
+   `openrouter.local` at the repo root (or `OPENROUTER_API_KEY`); every plan pins one provider
+   voice in its `tts` block so all cues use the same speaker. Several agents may render different
+   cases at once — the pipeline locks `recordings/<id>/`, so different scenarios run in parallel
+   and two runs for the same scenario queue. Do not call the OpenRouter TTS endpoint directly
+   while a reel is narrating; use `npm run reel:narrate` / `npm run reel:full`.
+6. **Separate animation from physical prediction.** Prescribed poses and force arrows are not a
+   stress/strain, crystal-phase, plasticity or biological-response solver. For material-behavior
+   lessons, read the teaching-comparison guidance in `references/scenario-structure.md`. Identify
+   independent examples aloud/in captions, and label schematic specimens in the reel itself—not
+   only in metadata. Do not disguise an appliance graphic as a faithful damaged-wire simulation.
+7. **Delivery needs visual and audio gates, not just exit code 0.** Create and validate the scenario
+   before launching `reel:check`. Probe risky shots before a full render. Inspect final frames for
+   subject visibility, then require zero actual narration-overrun and unresolved voice-gate warnings.
+   A successful narrator process can still write overlapping speech; see the reel reference.
 
 ---
 
@@ -132,5 +144,5 @@ Read only the file that matches the task.
 | Anchor formats and the clinically important fields for all 19 auxiliaries (the types file has every optional field) | `references/auxiliaries-catalog.md` |
 | Clinical blueprints and typical presenting deltas (Class II, extraction, crowding, deep/open bite, crossbite, impacted canine, Class III) | `references/biomechanics-recipes.md` |
 | Working, type-checked drop-in module | `references/scenario-template.ts` |
-| Turning a reviewed case into a 9:16 reel with transcript and optional voice-over | `references/reel-video-workflow.md` |
+| Turning a reviewed case into a 9:16 reel with transcript and OpenRouter voice-over | `references/reel-video-workflow.md` |
 | Authoritative field names, enums, and required shapes | `src/ortho/core/scenarioTypes.ts` |

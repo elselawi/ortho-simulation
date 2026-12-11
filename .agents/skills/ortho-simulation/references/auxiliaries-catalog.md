@@ -149,6 +149,14 @@ Two anchors draw a line; three or four create a triangle or box. Also accepts `f
 }
 ```
 
+Explicit twin-bracket engagement uses `{ tooth: '12', site: 'mesialWing' }`,
+`'distalWing'`, or `'bothWings'` in `anchors`. These sites use the live bracket matrix
+and the same dimensions as its physical heads; they follow bracket tilt/inversion and
+render a selected wing-pair collar (or full wrap), with connected span endpoints.
+Do not add `offset`: wing sites reject offsets, missing/unbracketed teeth, and molar
+tubes rather than silently falling back to enamel. Plain tooth/slot anchors retain
+the legacy appearance. Wing selection describes attachment geometry, not a force solver.
+
 ### G. NiTi Closed-Coil Spring (`closingCoil`)
 
 ```js
@@ -251,6 +259,13 @@ Styles: `'short' | 'shortFigure8' | 'figure8' | 'laceback' | 'kobayashi'`. `plac
 ```
 
 Optional `replaceElastomeric` (default true).
+
+The cushion fills the open slot channel BEHIND the archwire on the chosen wing and registers a
+wire bow (scaled from `thickness`) in the shared deflection registry, so the `DynamicArchwire`
+sweeps the wire riding labially OVER the cushion instead of seating in that slot — the visible
+deflection is the fulcrum of the first-order rotational couple (wedge pushes the prominent wing
+lingualward; the rigid 0.010" SS O-tie ligating the bracket pushes the opposite wing labialward).
+The bow clears automatically when the wedge is disposed.
 
 ### N. Archwire Stop / Gurin Lock / Sleeve (`wireStop`)
 

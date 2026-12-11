@@ -74,7 +74,7 @@ stages.
 | `intrusion` | mm | Apically into bone | Occlusally |
 | `tip` | deg | Crown mesial, root distal (Andrews Key II) | Crown distal, root mesial |
 | `torque` | deg | Crown labial/buccal, root lingual/palatal (Andrews Key III) | Crown lingual/palatal, root buccal |
-| `rotation` | deg | Mesial-out (mesiobuccal) around the long axis | Distal-out |
+| `rotation` | deg | Mesial-out (mesiobuccal) around the long axis — the same sense on both arches | Distal-out (negative rotation) |
 | `centerOfRotation` | enum / mm | See §3 | See §3 |
 | `missing` | boolean | `true` removes the tooth and heals the ridge | `false` (default) |
 | `bracket` | boolean / object | `true` rebonds; object remounts with options | `false` debonds |
@@ -142,6 +142,39 @@ setup: {
 Precedence: per-tooth `bracket` > `upperPlacement` / `lowerPlacement` > `placement` > engine default.
 Setting `hook: false` removes a tooth's integral hook; `hook: true` forces one even where the stock
 bracket has none.
+
+### Differential resin beneath a bracket pad
+
+```ts
+teeth: {
+  '11': { bracket: { resinPad: {
+    raisedHalf: 'apical', // 'apical' | 'coronal', anatomical even on inverted brackets
+    thicknessMm: 0.45,   // added raised-edge separation; illustrative, not a clinical dose
+    color: '#e3ae55'     // optional six-digit hex; defaults to warm ivory
+  } } }
+}
+```
+
+`thicknessMm` must be finite and in 0..1.5 mm. Zero produces no added wedge;
+`resinPad: false` removes it. The rigid metal bracket (slot, wings, ligature and hook)
+rotates about the opposite pad edge, with a contoured resin volume beneath it.
+Local +Y is crownward in both arches: raising the apical half inclines the slot
+coronally; raising the coronal half inclines it apically. Bracket-site anchor positions
+and directions use the mounted tilted frame, so the wire still enters the slot.
+The existing no-resin bracket geometry is unchanged.
+
+Bracket object patches inherit previous options; `bracket: false` / `true` hide/rebond
+without losing them. Hardware is snapshotted at stage boundaries, so random/backward
+seeking restores the correct wedge and bracket visibility. `resetToIdeal` resets poses,
+not inherited hardware; clear the wedge explicitly when needed.
+
+This is visualization, not an adhesive-contact, wire-torsion or biological solver.
+The original adapted pad surface approximates enamel; no adhesive flow or curing
+physics is calculated. Wire cross-sectional stress and torque expression are not
+solved, and added resin does not automatically translate the tooth lingually: prescribe
+any teaching movement in `teeth` and explain that its amount is illustrative. In finishing,
+account for the possible small lingual in-out change at a fixed wire path, slot play,
+ligation, stiffness and the alveolar envelope.
 
 ---
 
