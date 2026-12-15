@@ -61,6 +61,13 @@ export function createTorquingSpringAuxiliary(spec: TorquingSpringSpec, context:
   pivot.add(springMesh);
 
   let builtKey: string | null = null;
+  const terminalMeshes = (spec.cinchBack ?? []).map(() => {
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+    group.add(mesh);
+    return mesh;
+  });
+  const terminalKeys: string[] = [];
+  let tailPoints: THREE.Vector3[] = [];
 
   function buildGeometry(
     armSignX: number,
@@ -71,7 +78,7 @@ export function createTorquingSpringAuxiliary(spec: TorquingSpringSpec, context:
     midZ: number
   ) {
     // Quantize surface contacts slightly so geometry only rebuilds when tooth/bracket moves meaningfully
-    const key = `${style}_${direction}_${armSignX}_${padW.toFixed(2)}_${contactY.toFixed(2)}_${contactZ.toFixed(2)}`;
+    const key = `${style}_${direction}_${armSignX}_${padW.toFixed(2)}_${contactY.toFixed(2)}_${contactZ.toFixed(2)}_${midY.toFixed(2)}_${midZ.toFixed(2)}_${tailPoints.map(p => p.toArray().map(v => v.toFixed(2)).join(',')).join(';')}`;
     if (builtKey === key) return;
     builtKey = key;
 
@@ -115,7 +122,10 @@ export function createTorquingSpringAuxiliary(spec: TorquingSpringSpec, context:
       const vZ = new THREE.Vector3(0, 0, 1);
 
       // Left outer stabilizing leg resting cleanly along the labial face of the archwire
-      pts.push(new THREE.Vector3(-coilX - 1.55, 0.05, 0.44));
+      if (tailPoints[0]) {
+        pts.push(tailPoints[0].clone());
+        pts.push(tailPoints[0].clone().lerp(new THREE.Vector3(-coilX - 0.78, 0.04, 0.46), 0.5));
+      } else pts.push(new THREE.Vector3(-coilX - 1.55, 0.05, 0.44));
       pts.push(new THREE.Vector3(-coilX - 0.78, 0.04, 0.46));
 
       // Left helical torsion coil around the archwire
@@ -164,7 +174,10 @@ export function createTorquingSpringAuxiliary(spec: TorquingSpringSpec, context:
 
       // Right outer stabilizing leg resting cleanly along the archwire
       pts.push(new THREE.Vector3(coilX + 0.78, 0.04, 0.46));
-      pts.push(new THREE.Vector3(coilX + 1.55, 0.05, 0.44));
+      if (tailPoints[1]) {
+        pts.push(new THREE.Vector3(coilX + 0.78, 0.04, 0.46).lerp(tailPoints[1], 0.5));
+        pts.push(tailPoints[1].clone());
+      } else pts.push(new THREE.Vector3(coilX + 1.55, 0.05, 0.44));
     }
 
     const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.45);
@@ -235,6 +248,38 @@ export function createTorquingSpringAuxiliary(spec: TorquingSpringSpec, context:
     const midY = relMid.dot(yOrtho);
     const midZ = relMid.dot(zAxis);
 
+    // Resolve both braces in the live target frame; do not rotate neighboring supports
+    // with the target crown. Ordering by local X handles either arch/quadrant.
+    tailPoints = (spec.adjacentTeeth ?? []).flatMap(tooth => {
+      const support = context.anchorResolver.resolveToothSite(tooth, 'slot');
+      if (!support) return [];
+      const rel = support.position.clone().addScaledVector(support.normal, wireRadius + 0.08).sub(r.position);
+      return [new THREE.Vector3(rel.dot(xAxis), rel.dot(yOrtho), rel.dot(zAxis))];
+    }).sort((a, b) => a.x - b.x);
+
+    // Terminal bends are a separate part of the base archwire, not spring tails
+    // or a crimp stop. Route distal to each terminal molar slot, then gingivally.
+    terminalMeshes.forEach((mesh, i) => {
+      const tooth = spec.cinchBack?.[i];
+      const slot = tooth ? context.anchorResolver.resolveToothSite(tooth, 'slot') : null;
+      mesh.visible = !!slot;
+      if (!slot) return;
+      const distal = slot.tangent.clone().normalize().negate();
+      const end = slot.position.clone().addScaledVector(distal, 3.2);
+      const points = [
+        slot.position.clone(),
+        slot.position.clone().addScaledVector(distal, 2.7),
+        end,
+        end.clone().addScaledVector(slot.up, -0.7),
+        end.clone().addScaledVector(slot.up, -1.6).addScaledVector(distal, -0.35),
+      ];
+      const terminalKey = points.map(p => p.toArray().map(v => v.toFixed(3)).join(',')).join(';');
+      if (terminalKeys[i] === terminalKey) return;
+      terminalKeys[i] = terminalKey;
+      const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
+      mesh.geometry.dispose();
+      mesh.geometry = new THREE.TubeGeometry(curve, 32, wireRadius, 8, false);
+    });
     buildGeometry(armDirSign, padW, contactY, contactZ, midY, midZ);
 
     const mat4 = new THREE.Matrix4().makeBasis(xAxis, yOrtho, zAxis);
@@ -250,6 +295,7 @@ export function createTorquingSpringAuxiliary(spec: TorquingSpringSpec, context:
     update,
     dispose() {
       springMesh.geometry.dispose();
+      terminalMeshes.forEach(mesh => mesh.geometry.dispose());
     }
   };
 }

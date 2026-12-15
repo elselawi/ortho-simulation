@@ -548,6 +548,10 @@ export interface TorquingSpringSpec extends AuxBase {
    * For 'uprighting': 'mesialRoot' or 'distalRoot'.
    */
   direction?: 'palatalRoot' | 'labialRoot' | 'mesialRoot' | 'distalRoot';
+  /** Warren lateral tails brace these two neighboring bracket slots. */
+  adjacentTeeth?: [string, string];
+  /** Illustrative archwire terminal cinch-backs at these molar tubes (Warren only). */
+  cinchBack?: [string, string];
   alloy?: WireAlloy | string;
   wireRadius?: number;
 }

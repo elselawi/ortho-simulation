@@ -287,6 +287,13 @@ Styles: `'crimpable' | 'gurin' | 'sleeve'`. A Gurin lock with `id` registers a n
 
 `style`: `'warren' | 'uprighting'`. `direction`: `'palatalRoot' | 'labialRoot'` for Warren;
 `'mesialRoot' | 'distalRoot'` for uprighting.
+Warren `adjacentTeeth: ['12', '21']` extends the two lateral tails to brace those
+live neighboring bracket slots rather than leaving short free ends. The tails update
+independently of the target crown's inclination. `cinchBack: ['17', '27']` draws
+SS archwire terminal bends distal to those molar slots (schematic anti-sliding restraint,
+not a solved archwire constraint); match the base wire radius with `wireRadius`.
+Incisal paddle (`labialRoot`) and gingival paddle (`palatalRoot`) sample the actual
+enamel surface. Poses and arrows are prescribed; no spring force is calculated.
 
 ### P. Surgical Traction Chain (`tractionChain`)
 
