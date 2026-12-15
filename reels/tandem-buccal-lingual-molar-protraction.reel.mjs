@@ -95,7 +95,7 @@ export default {
       label: 'Buccal-only pull — the molar rotates mesiolingually',
       stage: 2,
       motion: 'morph',
-      duration: 10.2,
+      duration: 10.5,
       camera: {
         preset: 'lowerOcclusal',
         fit: 'lowerRight',
@@ -117,7 +117,7 @@ export default {
       label: 'Verdict — uncontrolled inward rotation',
       stage: 2,
       at: 5.3,
-      duration: 10,
+      duration: 10.3,
       camera: {
         preset: 'lowerOcclusal',
         fit: 'lowerRight',
@@ -229,7 +229,7 @@ export default {
       label: 'Result — first molar advances into the extraction space',
       stage: 5,
       at: 5.3,
-      duration: 8.8,
+      duration: 9,
       camera: {
         preset: 'lowerOcclusal',
         fit: 'lowerRight',
