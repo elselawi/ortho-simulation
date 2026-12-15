@@ -9,8 +9,8 @@
  * Render:                      npm run reel -- <scenario-id>
  * Narrate:                     npm run reel:narrate -- <scenario-id>
  *
- * The voice-over uses OpenRouter. Put the API key in `openrouter.local` at the repo root
- * (git-ignored) or set OPENROUTER_API_KEY.
+ * The voice-over uses direct Fish Audio by default (key in `fish.local` or FISH_API_KEY).
+ * OpenRouter/HeyGen remains the fallback (key in `openrouter.local` or OPENROUTER_API_KEY).
  */
 export default {
   /** Module id from src/scenarios/<id>.ts (the `meta.id` field). */
@@ -22,9 +22,26 @@ export default {
   fadeIn: 0.8,
   fadeOut: 0.7,
 
-  /** Voice for `npm run reel:narrate` (OpenRouter TTS). Pin one provider voice — a model asked
-   *  for a line without a voice may choose a different speaker per request. */
-  tts: { model: 'heygen/heygen-voice-1-turbo:free', voice: 'hugh', format: 'pcm' },
+  /** Voice-over (Fish Audio is the default). Pin one provider voice — a model asked for a line
+   *  without a voice may choose a different speaker per request.
+   *
+   *  Default Fish voice (same for every future reel):
+   *    provider 'fish', model 's3-pro-free', voice 'd66f7b7c41464e968598bc2f7ba65987', mp3.
+   *  Key: fish.local at the repo root, or FISH_API_KEY.
+   *
+   *  HeyGen fallback (only when Fish is unavailable):
+   *    tts: { provider: 'openrouter', model: 'heygen/heygen-voice-1-turbo:free',
+   *           voice: 'hugh', format: 'pcm' }
+   *  Key: openrouter.local, or OPENROUTER_API_KEY. You can also run
+   *    npm run reel:narrate -- <id> --provider openrouter
+   *  to switch providers without editing this plan.
+   */
+  tts: {
+    provider: 'fish',
+    model: 's3-pro-free',
+    voice: 'd66f7b7c41464e968598bc2f7ba65987',
+    format: 'mp3'
+  },
 
   shots: [
     {

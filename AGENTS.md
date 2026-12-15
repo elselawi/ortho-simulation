@@ -18,13 +18,22 @@ Several agents may work in this workspace at the same time. Keep each case isola
   `scenario` field must equal that id. Never copy another case's plan and leave the old `scenario`
   in place: the renderer writes to `recordings/<scenario>/` and would overwrite that case's video,
   narration and timeline.
-- **Voice-over is always OpenRouter, with one pinned voice per plan.** The key lives in the
-  git-ignored `openrouter.local` at the repo root (or `OPENROUTER_API_KEY`); never commit it. Every
-  plan must set `tts: { model, voice, format }` — an unpinned `voice` lets the provider pick a
-  different speaker for every line.
-- **Do not call the OpenRouter TTS endpoint directly** while a reel is narrating. Use
-  `npm run reel:narrate` / `npm run reel:full`; they own cue timing, lead-in trim, caption
+- **Voice-over defaults to Fish Audio, with one pinned voice per plan.** Default: direct Fish
+  `/v1/tts`, model `s3-pro-free`, voice `d66f7b7c41464e968598bc2f7ba65987`, mp3. The key lives in
+  the git-ignored `fish.local` at the repo root (or `FISH_API_KEY`); never commit it. Every new
+  plan should pin `tts: { provider: 'fish', model, voice, format }`; omitting `tts` uses this
+  default. OpenRouter/HeyGen is the fallback: `tts.provider: 'openrouter'` or
+  `npm run reel:narrate -- <id> --provider openrouter`, with its key in `openrouter.local` /
+  `OPENROUTER_API_KEY`. A missing Fish key falls back automatically only when an OpenRouter key
+  exists; a runtime Fish failure must be re-run explicitly with the fallback so voices never mix.
+- **Do not call the Fish Audio or OpenRouter TTS endpoints directly** while a reel is narrating.
+  Use `npm run reel:narrate` / `npm run reel:full`; they own cue timing, lead-in trim, caption
   re-timing and the mix.
+- **Arabic reels use a separate caption path.** When the user supplies their own Arabic
+  transcript, follow
+  `.agents/skills/ortho-simulation/references/arabic-narration-and-captions.md`: keep their
+  wording and dialect, keep dental jargon in English, and burn RTL captions with
+  `video-tools/arabic-captions.py` — the local libass build has no bidi reordering.
 - Renders and narrations take `recordings/<id>/.reel.lock`, so two runs for the *same* scenario
   queue instead of interleaving. Different scenarios run in parallel (there is no shared local
   TTS engine).

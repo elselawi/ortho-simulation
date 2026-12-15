@@ -18,7 +18,7 @@ recordings/<scenario-id>/
 ├── <scenario-id>-reel.transcript.md  narration script with exact timecodes  ← deliverable
 ├── <scenario-id>-reel.srt            the same narration split into caption cues
 ├── <scenario-id>-reel.timeline.json  shots + cues, machine readable
-├── <scenario-id>-final.mp4           voice-over + burned captions (OpenRouter TTS)
+├── <scenario-id>-final.mp4           voice-over + burned captions (Fish Audio TTS; HeyGen fallback)
 ├── <scenario-id>-reel.ass            caption track burned into the final (real pixel geometry)
 └── voice/cue-01.wav …                one TTS clip per narration line
 ```
@@ -27,8 +27,9 @@ Every timecode in the transcript is exact because the renderer produces a fixed 
 frames per shot (frame *n* is always at `n / fps` seconds).
 
 The **silent** reel + transcript are the core deliverable: they are what the user reviews and
-what any editor can be built from. The OpenRouter TTS step (`npm run reel:narrate`) turns
-them into a finished voice-over video without leaving the repo.
+what any editor can be built from. The Fish Audio TTS step (`npm run reel:narrate`) turns
+them into a finished voice-over video without leaving the repo. OpenRouter/HeyGen remains the
+fallback when Fish Audio is unavailable.
 
 ---
 
@@ -53,11 +54,15 @@ them into a finished voice-over video without leaving the repo.
    the same id. Copy `reels/_template.reel.mjs` if not; the renderer rejects a plan whose file
    name and `scenario` disagree (see “One plan, one scenario” below).
 
-4. For the voice-over step: an OpenRouter API key in `openrouter.local` at the repo root
-   (git-ignored). The file holds either the bare key or `OPENROUTER_API_KEY=...`; the environment
-   variable wins when both are set. No desktop app, local TTS engine, or write access outside the
-   repo is needed. Verify the key with
+4. For the voice-over step: a Fish Audio API key in `fish.local` at the repo root (git-ignored).
+   The file holds either the bare key or `FISH_API_KEY=...`; the environment variable wins when
+   both are set. The default model is `s3-pro-free`, the pinned voice is
+   `d66f7b7c41464e968598bc2f7ba65987`, and the format is mp3. Verify with
    `npm run reel:narrate -- <scenario-id> --check-key`.
+   The OpenRouter/HeyGen fallback uses `openrouter.local` or `OPENROUTER_API_KEY` and is selected
+   with `--provider openrouter` (or `tts.provider: 'openrouter'`). A missing Fish key falls back
+   automatically only if an OpenRouter key exists; a runtime Fish failure stops the run and must be
+   re-run explicitly with the fallback so the voice never changes mid-reel.
 
 ---
 
@@ -72,7 +77,8 @@ them into a finished voice-over video without leaving the repo.
 2. If scenario and reel authoring run in parallel, agree on one id and a stage table: **index, id,
    duration, endpoint pose, wire/auxiliary state, comparison versus longitudinal movement**. The
    scenario author must send a file-ready signal before the integrator launches `reel:check`.
-3. Verify the OpenRouter key via `--check-key` without printing the secret. Keep the pinned voice.
+3. Verify the Fish Audio key via `--check-key` without printing the secret. Keep the pinned voice.
+   Use `--provider openrouter --check-key` only when testing the HeyGen fallback.
 4. Probe every risky shot with Appendix A before the full render: floating/schematic specimens,
    unsupported posterior spans, bypass wires, tight close-ups and any view change during an
    explanation. Reproduce the previous-shot seed pose; metadata alone cannot prove visibility.
@@ -84,7 +90,7 @@ npm run reel:check -- <scenario-id>
 # 2. render (~35 fps of capture, then one ffmpeg pass; a 90 s reel ≈ 80 s)
 npm run reel -- <scenario-id>
 
-# 3. voice-over + burned captions via OpenRouter TTS (one pinned voice per plan)
+# 3. voice-over + burned captions via Fish Audio (one pinned voice per plan; HeyGen fallback)
 npm run reel:narrate -- <scenario-id>
 ```
 
@@ -97,9 +103,13 @@ finishes first, mid-capture in the other. Never leave a stray dev server running
 tool handles it.
 
 Optional flags: `--out <path>`, `--no-watermark`, `--base-url <url>`, `--quality <0..1>`
-for the picture; `--voice <id>`, `--model <id>`, `--format <mp3|pcm>`, `--instructions <text>`,
-`--no-captions`, `--out`, `--check-key` for the narration. The plan's `tts` block is the
-permanent record; flags are for experiments.
+for the picture; `--provider fish|openrouter`, `--voice <id>`, `--model <id>`,
+`--format <mp3|pcm>`, `--instructions <text>`, `--no-captions`, `--out`, `--check-key` for the
+narration. The plan's `tts` block is the permanent record; flags are for experiments.
+
+Arabic reels do **not** use the narrator's ASS caption burn. Follow
+`references/arabic-narration-and-captions.md`: narrate with `--no-captions`, then overlay RTL
+captions with `video-tools/arabic-captions.py`.
 
 Then watch the result and iterate on the **plan** — never by hand-recording the screen. A plan
 change plus a re-render takes about 80 seconds.
@@ -108,8 +118,9 @@ change plus a re-render takes about 80 seconds.
 
 ## 4. Writing the reel plan
 
-A plan is a plain ES module. The full commented reference is `reels/_template.reel.mjs`; the
-shipped example is `reels/deep-bite-tad-anterior-intrusion.reel.mjs`.
+A plan is a plain ES module. The full commented reference is `reels/_template.reel.mjs`; a
+complete Fish Audio example (with an Arabic variant) is
+`reels/canine-hook-elastic-rotation-tie.reel.mjs`.
 
 ### One plan, one scenario — concurrent agents
 
@@ -126,8 +137,9 @@ them per scenario; the rules below are what make that safe:
 - The plan's `tts` block pins **one provider voice**. Every cue is generated with that same
   voice ID; never leave `voice` to the provider default — some models choose a different speaker
   per request, which makes one reel sound like several people.
-- Each cue is one OpenRouter request written to `recordings/<id>/voice/cue-NN.wav`. The cue text
-  and index come from the rendered timeline, so a line cannot drift onto another case.
+- Each cue is one Fish Audio request (or one OpenRouter request when the HeyGen fallback is
+  selected) written to `recordings/<id>/voice/cue-NN.wav`. The cue text and index come from the
+  rendered timeline, so a line cannot drift onto another case.
 - Capture pages block Vite's HMR socket, so another agent's scenario edit cannot reload the page
   mid-take.
 
@@ -138,8 +150,17 @@ export default {
   fps: 30,
   width: 1080,      // fixed: 9:16 only
   height: 1920,
-  // Voice-over (OpenRouter). Pin one voice — never leave it to the provider default.
-  tts: { model: 'heygen/heygen-voice-1-turbo:free', voice: 'hugh', format: 'pcm' },
+  // Voice-over defaults to Fish Audio. Pin one voice — never leave it to the provider default.
+  // This is the same pinned Fish voice for every new reel.
+  tts: {
+    provider: 'fish',
+    model: 's3-pro-free',
+    voice: 'd66f7b7c41464e968598bc2f7ba65987',
+    format: 'mp3'
+  },
+  // Fallback (only when Fish is unavailable):
+  // tts: { provider: 'openrouter', model: 'heygen/heygen-voice-1-turbo:free',
+  //        voice: 'hugh', format: 'pcm' },
   shots: [ /* ... */ ]
 };
 ```
@@ -622,53 +643,97 @@ redundant narration first, but allow a slightly longer reel rather than clipping
 
 ---
 
-## 7. Voice-over + captions (OpenRouter)
+## 7. Voice-over + captions (Fish Audio; HeyGen fallback)
 
-`npm run reel:narrate -- <scenario-id>` is the standard voice-over step. It needs no desktop app:
+`npm run reel:narrate -- <scenario-id>` is the standard voice-over step. It needs no desktop app
+and no local TTS engine.
 
-1. The key is read from `openrouter.local` at the repo root (git-ignored), or from
-   `OPENROUTER_API_KEY` (the env var wins). The file may hold the bare key or
-   `OPENROUTER_API_KEY=...`.
-2. Each narration line is one request to OpenRouter's `/api/v1/audio/speech` endpoint, saved to
-   `recordings/<id>/voice/cue-NN.wav`.
+### Default: direct Fish Audio
+
+1. The key is read from `fish.local` at the repo root (git-ignored), or from `FISH_API_KEY` (the
+   environment variable wins). The file may hold the bare key or `FISH_API_KEY=...`.
+2. Each narration line is one request to Fish Audio's `/v1/tts` endpoint. The model travels in the
+   `model` header (`s3-pro-free`) and the voice as `reference_id`; the response is mp3. The take is
+   written to `recordings/<id>/voice/cue-NN.wav` after lead trim.
 3. Only the lead-in is trimmed (−50 dB), so a line starts on its timecode; the raw TTS tail is
    kept. The clip is resampled to 24 kHz mono.
 4. The caption file is re-timed to the **actual** speech and burned as ASS with real 1080×1920
    pixel geometry — 44 px Arial, auto-wrapped, 300 px above the bottom edge so Instagram's UI does
-   not cover it.
+   not cover it. (English/default path; Arabic uses the PNG overlay in the Arabic subsection.)
 5. The clips are mixed over the silent reel at their cue timecodes, the verdict stings are added,
    the mix is loudness-normalised to −16 LUFS, and the result is encoded with AAC stereo into
    `<id>-final.mp4`.
 
-**Put the voice in the plan, not on the command line.** Every reel plan carries a `tts` block:
+### Plan block — pin the Fish voice
 
 ```js
 tts: {
-  model: 'heygen/heygen-voice-1-turbo:free',
-  voice: 'hugh',   // the one thing the provider must not choose
-  format: 'pcm'
+  provider: 'fish',
+  model: 's3-pro-free',
+  voice: 'd66f7b7c41464e968598bc2f7ba65987',
+  format: 'mp3'
 },
 ```
 
 - **Always pin `voice`.** This is the difference between a narrator and a panel. A model asked
   for a line without a voice ID may choose a different speaker per request; the reel then sounds
-  like a different person reading every sentence. Pin one provider voice ID and keep it for the
-  whole reel. (This is exactly what went wrong when the default voice was left unpinned.)
-- **Default: HeyGen Voice Turbo (free), voice `hugh`, PCM.** HeyGen publishes 24 preset IDs:
-  `nadine`, `tabitha`, `bram`, `gareth`, `noelle`, `meredith`, `sabrina`, `lucian`, `weston`,
-  `vincent`, `soren`, `elowen`, `jocelyn`, `marielle`, `corinne`, `kieran`, `hugh`, `ewan`,
-  `jonah`, `iona`, `cecily`, `simon`, `felicity`, `rory`. Use `--voice <id>` for a one-off
-  experiment; write the chosen ID into `tts.voice` before the next run.
-- **Format is provider-specific.** HeyGen serves `pcm` only (headerless 16-bit little-endian;
-  the content-type publishes rate/channels). Fish Audio can serve `mp3` or `pcm`. The narrator
-  handles both; most providers reject `wav`.
+  like a different person reading every sentence. Keep this one Fish voice for every new reel.
+- **The pinned voice is `d66f7b7c41464e968598bc2f7ba65987`**, model `s3-pro-free`, format `mp3`.
+  Plans that omit `tts` inherit the same default; the template carries it explicitly.
+- **Format is provider-specific.** Direct Fish Audio uses `mp3` (keep it); HeyGen serves `pcm` only
+  (headerless 16-bit little-endian; the content-type publishes rate/channels). The narrator handles
+  both; most providers reject `wav`.
 - **A series keeps one `tts` block.** Change the voice per case only when the series calls for it;
   never leave `voice` unset.
-- **Fish Audio needs an explicit voice too.** It was the original OpenRouter default, and its
-  per-request default voice is what made each sentence sound like a different person. Use it only
-  with a pinned Fish voice ID and `format: 'mp3'` (or pcm).
 
-Rules:
+### HeyGen fallback (OpenRouter)
+
+OpenRouter/HeyGen is retained as the fallback, not the default. Select it in the plan:
+
+```js
+tts: {
+  provider: 'openrouter',
+  model: 'heygen/heygen-voice-1-turbo:free',
+  voice: 'hugh',
+  format: 'pcm'
+},
+```
+
+or on the command line:
+
+```bash
+npm run reel:narrate -- <scenario-id> --provider openrouter
+# shorthand:
+npm run reel:narrate:openrouter -- <scenario-id>
+# explicit Fish:
+npm run reel:narrate:fish -- <scenario-id>
+```
+
+- Key: `openrouter.local` at the repo root (or `OPENROUTER_API_KEY`).
+- The key check is `npm run reel:narrate -- <id> --provider openrouter --check-key`.
+- A missing Fish key falls back automatically to HeyGen **only** when an OpenRouter key exists,
+  and the narrator logs the switch. A runtime Fish failure (401/402/403) stops the run; re-run with
+  the explicit fallback rather than mixing voices mid-reel.
+- Legacy `narration`-only plans and plans whose `tts.model` begins with `heygen/` or
+  `fish-audio/` keep the old OpenRouter behavior for backward compatibility.
+- HeyGen publishes 24 preset IDs: `nadine`, `tabitha`, `bram`, `gareth`, `noelle`, `meredith`,
+  `sabrina`, `lucian`, `weston`, `vincent`, `soren`, `elowen`, `jocelyn`, `marielle`, `corinne`,
+  `kieran`, `hugh`, `ewan`, `jonah`, `iona`, `cecily`, `simon`, `felicity`, `rory`. Use
+  `--voice <id>` for a one-off experiment; write the chosen ID into `tts.voice` before the next
+  run.
+
+### Arabic reels
+
+Arabic needs a different caption path. The repo's libass build does not reorder RTL text, so an
+ASS burn puts the Arabic sentence backwards. For Arabic:
+
+1. Narrate with `--no-captions` (the Fish take is still generated, the SRT is still re-timed).
+2. Overlay RTL captions with `video-tools/arabic-captions.py` (Pillow + `arabic-reshaper` +
+   `python-bidi` + Arial, then an ffmpeg `overlay` chain).
+3. Read `references/arabic-narration-and-captions.md` for the full workflow, timing checks,
+   English dental terms, font choice, and the one-line-change procedure.
+
+### Rules
 
 - If the tool reports `cue N speaks for Xs but only Ys is free`, fix the plan (shorten the line or
   widen the shot) — do not time-stretch the audio by hand.
@@ -676,19 +741,16 @@ Rules:
   most 0.05 s. Both the old two-sided −45 dB trim and the later 0.04 s tail window clipped final
   phonemes on some sentences; do not reintroduce any tail trim. If a natural tail overruns a cue
   window, move the next line or shorten the text — never the audio tail.
-- `--check-key` reads the key and makes one tiny TTS request without touching a recording. Use it
-  after editing `openrouter.local` or changing the model.
-- `--no-captions` renders the voice-over without burning text (useful if the user will style
-  captions in their own editor).
+- `--check-key` reads the active provider key and makes one tiny TTS request without touching a
+  recording. It defaults to Fish; use `--provider openrouter --check-key` for the fallback. Use it
+  after editing `fish.local` / `openrouter.local` or changing the model.
+- `--no-captions` renders the voice-over without burning text (required for the Arabic overlay
+  path, and useful if the user will style captions in their own editor).
 - The narrator holds `recordings/<id>/.reel.lock`. Different scenarios narrate in parallel (there
   is no shared local speech engine); two runs for the same scenario queue. The output lock is
   also why a failed run cannot leave a partial `final.mp4` at the deliverable path.
-- **Do not call the OpenRouter endpoint from a hand-written script while a reel is narrating.**
-  The narrator owns cue mapping, lead trim, caption re-timing and the mix.
-- The old Concat narrator is still available as `npm run reel:narrate:concat`
-  (`video-tools/narrate-reel.mjs`). It is legacy; do not use it for new work. Plans written for
-  it may still carry a `narration` block — that block is ignored. Migrate it to `tts` the next
-  time you edit the plan.
+- **Do not call the Fish Audio or OpenRouter TTS endpoint from a hand-written script while a reel
+  is narrating.** The narrator owns cue mapping, lead trim, caption re-timing and the mix.
 
 ### If a cue fails
 
@@ -720,7 +782,9 @@ key with `--check-key`, then the model/voice IDs, then the provider status page.
 - [ ] Every morph shot holds one fixed camera for its whole length.
 - [ ] Every "result" still sits **immediately after** the morph of its own stage, so it is both
       framed and continuous (see "Framing follows the previous shot").
-- [ ] Every narration line satisfies `duration ≥ at + words / 2.4 + 0.5`.
+- [ ] Every narration line satisfies `duration ≥ at + words / 2.4 + 0.5`. For Arabic, use the
+      **measured** Fish take plus ~0.5 s (see the Arabic reference); the English word estimate is
+      only a lower bound.
 - [ ] Every wrong attempt is judged three ways — spoken verdict, coloured `tag`, sound sting (the
       sting arrives with the narrator pass) — and the hinge line ("here is the correct way") lands
       *before* the technique is described.
@@ -741,7 +805,10 @@ key with `--check-key`, then the model/voice IDs, then the provider status page.
 - [ ] Transcript timecodes line up with the shots when you scrub the video.
 - [ ] Every narration line ends cleanly — the raw TTS tail is preserved; there is no tail trim.
 - [ ] The plan pins one `tts.voice`; every cue is the same speaker, not the provider's default voice.
-- [ ] The OpenRouter key comes from `openrouter.local` / `OPENROUTER_API_KEY`, never from the repo.
+- [ ] The Fish Audio key comes from `fish.local` / `FISH_API_KEY`; the HeyGen fallback key, if
+      used, comes from `openrouter.local` / `OPENROUTER_API_KEY`. Neither key belongs in the repo.
+- [ ] For Arabic: the user's transcript, the RTL caption overlay and the English dental terms
+      follow `references/arabic-narration-and-captions.md`; do not ship the narrator's Arabic ASS.
 - [ ] If narrated: the voice starts exactly on each cue, no line is cut off, captions are legible
       and clear of Instagram's bottom UI, and the mix peaks below −1 dB. Measure it, don't trust it:
 
@@ -776,11 +843,16 @@ key with `--check-key`, then the model/voice IDs, then the provider status page.
 | the opening shot shows only the incisors | open on a 3/4 of both arches / the teeth the story is about, not the anterior close-up |
 | morph looks too fast | raise the shot `duration` (it slows the stage playback) |
 | black background | the tool paints the CSS gradient into the scene automatically; a custom `theme` needs a matching entry in `BACKDROPS` in `video-tools/lib/studio.mjs` |
-| `No OpenRouter API key` / `401` / `403` | put the key in `openrouter.local` at the repo root (git-ignored) or set `OPENROUTER_API_KEY`; verify with `npm run reel:narrate -- <id> --check-key` |
+| `No Fish Audio key` | put it in `fish.local` at the repo root (git-ignored) or set `FISH_API_KEY`; verify with `npm run reel:narrate -- <id> --check-key`. If an OpenRouter key exists, the narrator falls back to HeyGen automatically. |
+| Fish `401` / `402` / `403` | check `fish.local` / `FISH_API_KEY`; re-run with `--provider openrouter` only as the documented fallback — do not mix voices mid-reel |
+| `No OpenRouter API key` (fallback) | put it in `openrouter.local` or set `OPENROUTER_API_KEY`; verify with `--provider openrouter --check-key` |
 | `404` / model not found | the free model slug may have changed; update `tts.model` from the model page |
-| `response_format "wav" is not supported` | set `tts.format` to `pcm` (HeyGen) or `mp3` (Fish Audio); the error lists the supported formats |
-| `429` / `5xx` from OpenRouter | the narrator retries with backoff; if it still fails, wait and re-run — do not bypass the script |
-| `voice ... not available` | use a voice ID published by the model; HeyGen's 24 IDs are listed in §7 |
+| `response_format "wav" is not supported` / bad Fish format | set `tts.format` to `mp3` for direct Fish Audio or `pcm` for the HeyGen fallback; the error lists the supported formats |
+| `429` / `5xx` from Fish Audio or OpenRouter | the narrator retries with backoff; if it still fails, wait and re-run — do not bypass the script |
+| Arabic caption reads right-to-left backwards | libass has no bidi; use `video-tools/arabic-captions.py`, not the ASS burn (see the Arabic reference) |
+| Arabic/Latin terms appear as boxes | use Arial in `arabic-captions.py`; Geeza Pro / SF Arabic lack Latin in this build |
+| Arabic line overruns its cue | measure the raw Fish mp3, move the next cue later or extend the shot, re-render the timeline (Arabic reference §3) |
+| `voice ... not available` | use the pinned Fish voice `d66f7b7c41464e968598bc2f7ba65987`; for the fallback use a HeyGen ID listed in §7 |
 | every line sounds like a different person | the plan is missing `tts.voice`; pin one voice ID and re-run narrate |
 | narration loses the final letter | a tail trim is still active; remove it (lead trim only) in `narrate-openrouter.mjs`; if the natural tail overruns, move the next line (§7) |
 | `cue N speaks for ...` | shorten the line or widen the shot, then re-run narrate |
@@ -799,9 +871,11 @@ key with `--check-key`, then the model/voice IDs, then the provider status page.
 | Path | Role |
 | --- | --- |
 | `reels/<id>.reel.mjs` | the plan you author |
-| `reels/_template.reel.mjs` | commented starting point |
+| `reels/_template.reel.mjs` | commented starting point (pins the Fish default voice) |
 | `video-tools/render-reel.mjs` | CLI: `npm run reel -- <id>` |
-| `video-tools/narrate-openrouter.mjs` | CLI: `npm run reel:narrate -- <id>` — OpenRouter TTS (default) |
+| `video-tools/narrate-openrouter.mjs` | CLI: `npm run reel:narrate -- <id>` — Fish Audio TTS default, OpenRouter/HeyGen fallback |
+| `video-tools/arabic-captions.py` | RTL Arabic caption overlay (Pillow + arabic-reshaper + bidi) |
+| `references/arabic-narration-and-captions.md` | Arabic transcript, timing and RTL caption workflow |
 | `video-tools/narrate-reel.mjs` | legacy Concat narrator (`npm run reel:narrate:concat`) |
 | `video-tools/make-reel.mjs` | CLI: `npm run reel:full -- <id>` (both steps) |
 | `video-tools/lib/wav.mjs` | WAV duration helper used by both narrators |
@@ -813,6 +887,7 @@ key with `--check-key`, then the model/voice IDs, then the provider status page.
 | `video-tools/lib/ffmpeg.mjs` | frame pipe → watermark → verdict badges → H.264 |
 | `video-tools/lib/transcript.mjs` | transcript.md / .srt / .ass / .timeline.json |
 | `video-tools/watermark/` | watermark layers + regenerator |
+| `fish.local` / `openrouter.local` | git-ignored API keys; Fish is the default, OpenRouter the fallback |
 | `recordings/<id>/` | outputs (git-ignored); `.reel.lock` serialises same-scenario runs |
 
 Implementation notes live in `video-tools/README.md`.

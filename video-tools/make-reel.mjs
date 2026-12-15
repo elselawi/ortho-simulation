@@ -8,9 +8,9 @@
  *   npm run reel     -- <id>
  *   npm run reel:narrate -- <id>
  *
- * The second half uses OpenRouter TTS. It reads the key from `openrouter.local` at the repo
- * root (git-ignored) or from OPENROUTER_API_KEY. If narration fails, the silent reel and
- * transcript are still produced, and the command exits with a clear message.
+ * The second half defaults to Fish Audio (key in `fish.local` or FISH_API_KEY). OpenRouter/HeyGen
+ * is the fallback (key in `openrouter.local` or OPENROUTER_API_KEY). If narration fails, the silent
+ * reel and transcript are still produced, and the command exits with a clear message.
  */
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
@@ -22,7 +22,7 @@ const args = process.argv.slice(2);
 if (args.includes('--help') || args.includes('-h') || args.length === 0) {
   process.stdout.write(
     'Usage: npm run reel:full -- <scenario-id> [render options]\n\n' +
-      'Runs the silent render first, then the OpenRouter voice-over + captions.\n'
+      'Runs the silent render first, then the Fish Audio voice-over + captions (HeyGen fallback).\n'
   );
   process.exit(args.length === 0 ? 1 : 0);
 }
@@ -41,8 +41,9 @@ const narrateStatus = run('narrate-openrouter.mjs', [target]);
 if (narrateStatus !== 0) {
   process.stderr.write(
     '\nThe silent reel + transcript are done; the voice-over step failed.\n' +
-      'Put the OpenRouter key in openrouter.local at the repo root (or set OPENROUTER_API_KEY) ' +
-      'and re-run: npm run reel:narrate -- <scenario-id>\n'
+      'Put the Fish Audio key in fish.local at the repo root (or set FISH_API_KEY) and re-run: ' +
+      'npm run reel:narrate -- <scenario-id>. To use the HeyGen fallback explicitly: ' +
+      'npm run reel:narrate -- <scenario-id> --provider openrouter\n'
   );
 }
 process.exit(narrateStatus);

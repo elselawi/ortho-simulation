@@ -36,13 +36,17 @@ axes, and wrong field types before the viewer opens.
    `references/reel-video-workflow.md` and work from `reels/<id>.reel.mjs`. Never hand-record the
    screen, and never modify the engine to make a shot easier. A plan **must** be named after its
    scenario (`reels/<scenario-id>.reel.mjs`) and its `scenario` field must match; never copy a
-   plan from another case and leave the old id. Voice-over is always generated through
-   **OpenRouter** (`npm run reel:narrate`), never a local TTS app. The key lives in the git-ignored
-   `openrouter.local` at the repo root (or `OPENROUTER_API_KEY`); every plan pins one provider
-   voice in its `tts` block so all cues use the same speaker. Several agents may render different
-   cases at once — the pipeline locks `recordings/<id>/`, so different scenarios run in parallel
-   and two runs for the same scenario queue. Do not call the OpenRouter TTS endpoint directly
-   while a reel is narrating; use `npm run reel:narrate` / `npm run reel:full`.
+   plan from another case and leave the old id. Voice-over defaults to **Fish Audio**
+   (`npm run reel:narrate`): direct `/v1/tts`, model `s3-pro-free`, voice
+   `d66f7b7c41464e968598bc2f7ba65987`, mp3. The key lives in the git-ignored `fish.local` at
+   the repo root (or `FISH_API_KEY`); every new plan should pin the provider voice in its `tts`
+   block so all cues use the same speaker. **OpenRouter/HeyGen is the fallback**:
+   `tts.provider: 'openrouter'` / `--provider openrouter`, key in `openrouter.local` or
+   `OPENROUTER_API_KEY`; a missing Fish key falls back automatically only when an OpenRouter key
+   exists. Several agents may render different cases at once — the pipeline locks
+   `recordings/<id>/`, so different scenarios run in parallel and two runs for the same scenario
+   queue. Do not call either TTS endpoint directly while a reel is narrating; use
+   `npm run reel:narrate` / `npm run reel:full`.
 6. **Separate animation from physical prediction.** Prescribed poses and force arrows are not a
    stress/strain, crystal-phase, plasticity or biological-response solver. For material-behavior
    lessons, read the teaching-comparison guidance in `references/scenario-structure.md`. Identify
@@ -52,6 +56,8 @@ axes, and wrong field types before the viewer opens.
    before launching `reel:check`. Probe risky shots before a full render. Inspect final frames for
    subject visibility, then require zero actual narration-overrun and unresolved voice-gate warnings.
    A successful narrator process can still write overlapping speech; see the reel reference.
+   Arabic reels additionally require the RTL-caption and measured-timing checks in
+   `references/arabic-narration-and-captions.md`.
 
 ---
 
@@ -144,5 +150,6 @@ Read only the file that matches the task.
 | Anchor formats and the clinically important fields for all 19 auxiliaries (the types file has every optional field) | `references/auxiliaries-catalog.md` |
 | Clinical blueprints and typical presenting deltas (Class II, extraction, crowding, deep/open bite, crossbite, impacted canine, Class III) | `references/biomechanics-recipes.md` |
 | Working, type-checked drop-in module | `references/scenario-template.ts` |
-| Turning a reviewed case into a 9:16 reel with transcript and OpenRouter voice-over | `references/reel-video-workflow.md` |
+| Turning a reviewed case into a 9:16 reel with transcript and Fish Audio voice-over (HeyGen fallback) | `references/reel-video-workflow.md` |
+| Arabic narration, RTL captions, user-supplied Arabic transcript, English dental terms | `references/arabic-narration-and-captions.md` |
 | Authoritative field names, enums, and required shapes | `src/ortho/core/scenarioTypes.ts` |

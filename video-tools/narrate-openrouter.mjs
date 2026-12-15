@@ -1,22 +1,29 @@
 #!/usr/bin/env node
 /**
- * Narrate a rendered Reel with an OpenRouter text-to-speech model, mix it under the picture and
- * burn the captions. This is the default narrator: `npm run reel:narrate`.
+ * Narrate a rendered Reel with Fish Audio by default, mix it under the picture and burn the
+ * captions. This is the default narrator: `npm run reel:narrate`.
  *
  *   npm run reel:narrate -- <scenario-id>
  *
- * The OpenRouter key is read from `openrouter.local` at the repo root (git-ignored) or from the
- * `OPENROUTER_API_KEY` environment variable, which wins when both are present. The picture must
- * already exist (`npm run reel -- <scenario-id>`); this step only replaces the voice-over and
- * the captions.
+ * The default provider is direct Fish Audio (`/v1/tts`), model `s3-pro-free`, voice
+ * `d66f7b7c41464e968598bc2f7ba65987`, mp3. The key is read from `fish.local` at the repo root
+ * (git-ignored) or `FISH_API_KEY`. The model travels in the `model` request header and the voice
+ * as `reference_id`, matching Fish's API.
  *
- * The plan pins one provider voice in its `tts` block:
+ * OpenRouter/HeyGen remains the fallback. Select it with `--provider openrouter` or
+ * `tts.provider: 'openrouter'`; its key lives in `openrouter.local` or `OPENROUTER_API_KEY`.
+ * If no Fish key is available but an OpenRouter key is, the narrator automatically falls back to
+ * HeyGen Voice Turbo (`hugh`, PCM) and logs the switch. A runtime Fish failure does not switch
+ * mid-reel (that would mix voices); re-run with `--provider openrouter` as the fallback.
  *
- *   tts: { model: 'heygen/heygen-voice-1-turbo:free', voice: 'hugh', format: 'pcm' }
+ * The plan pins the provider voice in its `tts` block. Omit `tts` to use the Fish default; new
+ * plans should pin the default explicitly:
  *
- * Defaults are HeyGen Voice Turbo (free), one fixed male voice and PCM. Always pin `voice`:
- * a TTS model asked for a line without a voice can choose a different speaker per request,
- * which makes a reel sound like a panel instead of a narrator. The narrator handles HeyGen's
+ *   tts: { provider: 'fish', model: 's3-pro-free', voice: '28aeea...', format: 'mp3' }
+ *
+ * Legacy `narration`-only plans and plans whose `tts.model` begins with `heygen/` or
+ * `fish-audio/` keep the old OpenRouter behavior. Always pin `voice`: a TTS model asked for a
+ * line without a voice can choose a different speaker per request. The narrator handles HeyGen's
  * headerless 16-bit PCM and providers that return mp3.
  *
  * Pinning the voice is necessary but not sufficient: free-tier endpoints occasionally render
@@ -25,13 +32,14 @@
  * take and re-draws outliers until the whole reel sits in one narrator's register (see
  * VOICE_GATE below); remaining outliers are reported, never silently shipped.
  *
- *   --model <id>          TTS model (default: plan.tts.model, else HeyGen Voice Turbo)
- *   --voice <id>          provider voice id (default: plan.tts.voice, else hugh for HeyGen)
+ *   --provider <id>       fish (default) | openrouter (HeyGen fallback)
+ *   --model <id>          TTS model (default: Fish s3-pro-free; fallback HeyGen Voice Turbo)
+ *   --voice <id>          provider voice id (default: the pinned Fish voice; fallback hugh)
  *   --format <mp3|pcm>    output codec the provider supports (default: plan.tts.format)
- *   --instructions <text> optional delivery direction (Fish Audio: bracketed direction)
+ *   --instructions <text> optional delivery direction (OpenRouter models; direct Fish ignores it)
  *   --out <path>          override the output mp4
  *   --no-captions         skip burning captions
- *   --check-key           load the key from openrouter.local and make one tiny TTS request
+ *   --check-key           load the active provider key and make one tiny TTS request
  */
 import { execFileSync } from 'node:child_process';
 import {
@@ -63,10 +71,15 @@ const ANSI = {
   reset: '\u001b[0m'
 };
 
+const DEFAULT_PROVIDER = 'fish';
 const DEFAULT_MODEL = 'heygen/heygen-voice-1-turbo:free';
 const DEFAULT_VOICE = 'hugh';
 const DEFAULT_FORMAT = 'pcm';
 const SPEECH_URL = 'https://openrouter.ai/api/v1/audio/speech';
+const FISH_SPEECH_URL = 'https://api.fish.audio/v1/tts';
+const DEFAULT_FISH_MODEL = 's3-pro-free';
+const DEFAULT_FISH_VOICE = 'd66f7b7c41464e968598bc2f7ba65987';
+const DEFAULT_FISH_FORMAT = 'mp3';
 
 /**
  * Voice-consistency gate. The opening of each take is the comparable region (sentence-final
@@ -91,6 +104,7 @@ const STING_NOTES = {
 function parseArgs(argv) {
   const opts = {
     target: null,
+    provider: null,
     model: null,
     voice: null,
     format: null,
@@ -101,7 +115,8 @@ function parseArgs(argv) {
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--model') opts.model = argv[++i];
+    if (arg === '--provider') opts.provider = argv[++i];
+    else if (arg === '--model') opts.model = argv[++i];
     else if (arg === '--voice') opts.voice = argv[++i];
     else if (arg === '--format') opts.format = argv[++i];
     else if (arg === '--instructions') opts.instructions = argv[++i];
@@ -119,18 +134,20 @@ function parseArgs(argv) {
 function usage() {
   return `Usage: npm run reel:narrate -- <scenario-id> [options]
 
-Reads the OpenRouter key from openrouter.local at the repo root (git-ignored), or from
-OPENROUTER_API_KEY. The picture (recordings/<id>/<id>-reel.mp4) and its timeline must already
-be rendered.
+Reads the Fish Audio key from fish.local (or FISH_API_KEY) by default. OpenRouter/HeyGen is the
+fallback: pass --provider openrouter to use openrouter.local (or OPENROUTER_API_KEY) with
+HeyGen Voice Turbo. The picture (recordings/<id>/<id>-reel.mp4) and its timeline must already be
+rendered.
 
 Options:
-  --model <id>          TTS model (default ${DEFAULT_MODEL}, or plan.tts.model)
-  --voice <id>          provider voice id (default ${DEFAULT_VOICE} for HeyGen, else the plan)
+  --provider <id>       fish (default) | openrouter (HeyGen fallback)
+  --model <id>          TTS model (default ${DEFAULT_FISH_MODEL}; fallback ${DEFAULT_MODEL})
+  --voice <id>          provider voice id (default ${DEFAULT_FISH_VOICE}; fallback ${DEFAULT_VOICE})
   --format <mp3|pcm>    output codec the provider supports (default: plan.tts.format)
-  --instructions <text> optional delivery direction (Fish Audio: bracketed direction)
+  --instructions <text> optional delivery direction (OpenRouter models; direct Fish ignores it)
   --out <path>          override the output mp4
   --no-captions         skip burning captions
-  --check-key           load the key and make one tiny TTS request, then exit
+  --check-key           load the active key and make one tiny TTS request, then exit
 `;
 }
 
@@ -141,11 +158,12 @@ function writeAtomic(path, content) {
 }
 
 /**
- * Key precedence: OPENROUTER_API_KEY in the environment, then `openrouter.local` at the repo
- * root. The file may contain the bare key or `OPENROUTER_API_KEY=...`; comments and blank
- * lines are ignored.
+ * OpenRouter key precedence: OPENROUTER_API_KEY in the environment, then `openrouter.local` at
+ * the repo root. Returns null when no key exists, so the caller can decide whether to fall back.
+ * The file may contain the bare key or `OPENROUTER_API_KEY=...`; comments and blank lines are
+ * ignored.
  */
-function loadApiKey() {
+function findOpenRouterApiKey() {
   const fromEnv = process.env.OPENROUTER_API_KEY?.trim();
   if (fromEnv) return { key: fromEnv, source: 'OPENROUTER_API_KEY' };
 
@@ -161,10 +179,50 @@ function loadApiKey() {
       if (value) return { key: value, source: keyPath };
     }
   }
+  return null;
+}
 
+function loadApiKey() {
+  const found = findOpenRouterApiKey();
+  if (found) return found;
   throw new PlanError(
     'No OpenRouter API key. Put it in openrouter.local at the repo root (git-ignored) or set ' +
       'OPENROUTER_API_KEY.'
+  );
+}
+
+
+/**
+ * Fish Audio key precedence: FISH_API_KEY in the environment, then `fish.local` at the repo
+ * root. Returns null when no key exists, so the narrator can fall back to OpenRouter/HeyGen.
+ * The file may contain the bare key or `FISH_API_KEY=...`; comments and blank lines are ignored.
+ * The key is never printed.
+ */
+function findFishApiKey() {
+  const fromEnv = process.env.FISH_API_KEY?.trim();
+  if (fromEnv) return { key: fromEnv, source: 'FISH_API_KEY' };
+
+  const keyPath = resolve(REPO_DIR, 'fish.local');
+  if (existsSync(keyPath)) {
+    for (const line of readFileSync(keyPath, 'utf8').split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const value = trimmed
+        .replace(/^FISH_API_KEY\s*=\s*/, '')
+        .trim()
+        .replace(/^['"]|['"]$/g, '');
+      if (value) return { key: value, source: keyPath };
+    }
+  }
+  return null;
+}
+
+function loadFishApiKey() {
+  const found = findFishApiKey();
+  if (found) return found;
+  throw new PlanError(
+    'No Fish Audio API key. Put it in fish.local at the repo root (git-ignored) or set ' +
+      'FISH_API_KEY.'
   );
 }
 
@@ -365,6 +423,69 @@ async function speakOpenRouter({ apiKey, model, text, voice, format, instruction
   throw lastError ?? new Error('OpenRouter TTS failed');
 }
 
+
+/**
+ * One line of speech from Fish Audio's direct `/v1/tts`. The model is sent in the `model`
+ * header (matching the documented API), the pinned voice model id as `reference_id`, and the
+ * response is raw audio bytes (mp3). Retries transient failures; a 4xx fails immediately.
+ */
+async function speakFish({ apiKey, model, text, voice, format, log }) {
+  const payload = {
+    text,
+    reference_id: voice,
+    format
+  };
+
+  let lastError = null;
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      const res = await fetch(FISH_SPEECH_URL, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          model
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(180_000)
+      });
+      const contentType = res.headers.get('content-type') ?? '';
+      if (!res.ok) {
+        const body = await res.text();
+        const hint =
+          res.status === 401 || res.status === 402 || res.status === 403
+            ? ' Use --provider openrouter to fall back to the HeyGen voice.'
+            : '';
+        const err = new Error(`Fish Audio TTS ${res.status}: ${body.slice(0, 500)}${hint}`);
+        if (res.status === 429 || res.status >= 500) {
+          lastError = err;
+        } else {
+          throw err;
+        }
+      } else if (!contentType.startsWith('audio/')) {
+        const body = await res.text();
+        throw new Error(`Fish Audio TTS returned ${contentType}: ${body.slice(0, 500)}`);
+      } else {
+        return { audio: Buffer.from(await res.arrayBuffer()), contentType };
+      }
+    } catch (err) {
+      if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+        lastError = new Error(`Fish Audio TTS timed out on attempt ${attempt}`);
+      } else if (err instanceof Error && /Fish Audio TTS 4\d\d/.test(err.message)) {
+        throw err;
+      } else {
+        lastError = err instanceof Error ? err : new Error(String(err));
+      }
+    }
+    if (attempt < 4) {
+      const wait = 1500 * attempt;
+      log(`${ANSI.yellow}  TTS retry ${attempt}/3 in ${wait} ms: ${lastError?.message}${ANSI.reset}`);
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+  throw lastError ?? new Error('Fish Audio TTS failed');
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
@@ -380,14 +501,57 @@ async function main() {
   if (!scenario) throw new PlanError(`${planPath}: "scenario" is required`);
 
   const ttsConfig = plan.tts ?? {};
-  const model = opts.model ?? ttsConfig.model ?? process.env.OPENROUTER_TTS_MODEL ?? DEFAULT_MODEL;
-  const isHeyGen = model.startsWith('heygen/');
-  const voice = opts.voice ?? ttsConfig.voice ?? (isHeyGen ? DEFAULT_VOICE : null);
-  const format = (opts.format ?? ttsConfig.format ?? (isHeyGen ? DEFAULT_FORMAT : 'mp3')).toLowerCase();
-  if (!['mp3', 'pcm'].includes(format)) {
-    throw new PlanError(`Unsupported TTS format "${format}" (use mp3 or pcm).`);
+  // New plans use the pinned Fish default. Legacy `narration`-only plans and plans whose tts
+  // model is an OpenRouter model keep the old OpenRouter/HeyGen behavior.
+  const legacyNarration = Boolean(plan.narration && !plan.tts);
+  const planModel = String(ttsConfig.model ?? '').trim();
+  const planProvider = ttsConfig.provider
+    ? String(ttsConfig.provider).toLowerCase()
+    : /^(heygen|fish-audio|fish)\//i.test(planModel)
+      ? 'openrouter'
+      : null;
+  const selectedProvider = opts.provider ? String(opts.provider).toLowerCase() : null;
+  let provider =
+    selectedProvider ?? planProvider ?? (legacyNarration ? 'openrouter' : DEFAULT_PROVIDER);
+  if (!['openrouter', 'fish'].includes(provider)) {
+    throw new PlanError(`Unsupported TTS provider "${provider}" (use fish or openrouter).`);
   }
+
+  // An explicit --provider switch must also switch provider-specific model/voice/format
+  // defaults instead of sending a Fish model id to OpenRouter (or the reverse).
+  const switchingProvider = Boolean(
+    selectedProvider && planProvider && selectedProvider !== planProvider
+  );
+  const allowPlanModel = !switchingProvider;
+
+  let model =
+    opts.model ??
+    (allowPlanModel ? ttsConfig.model : undefined) ??
+    (provider === 'fish'
+      ? DEFAULT_FISH_MODEL
+      : process.env.OPENROUTER_TTS_MODEL ?? DEFAULT_MODEL);
+  let isHeyGen = provider === 'openrouter' && model.startsWith('heygen/');
+  let voice =
+    opts.voice ??
+    (allowPlanModel ? ttsConfig.voice : undefined) ??
+    (provider === 'fish' ? DEFAULT_FISH_VOICE : isHeyGen ? DEFAULT_VOICE : null);
+  let format = (
+    opts.format ??
+    (allowPlanModel ? ttsConfig.format : undefined) ??
+    (provider === 'fish' ? DEFAULT_FISH_FORMAT : isHeyGen ? DEFAULT_FORMAT : 'mp3')
+  ).toLowerCase();
   const instructions = opts.instructions ?? ttsConfig.instructions ?? null;
+
+  if (provider === 'fish' && /^(heygen|fish-audio|fish)\//i.test(String(model))) {
+    throw new PlanError(
+      `Fish Audio cannot use the OpenRouter model "${model}". ` +
+        `Use --provider openrouter or a Fish model such as ${DEFAULT_FISH_MODEL}.`
+    );
+  }
+  if (provider === 'openrouter' && String(model) === DEFAULT_FISH_MODEL) {
+    throw new PlanError(`OpenRouter cannot use the Fish model "${model}". Use --provider fish.`);
+  }
+
   if (!voice) {
     log(
       `${ANSI.yellow}warning: no tts.voice pinned — the provider may pick a different speaker ` +
@@ -395,20 +559,65 @@ async function main() {
     );
   }
 
-  const { key: apiKey, source: keySource } = loadApiKey();
+  let apiKey;
+  let keySource;
+  let usedFallback = false;
+  if (provider === 'fish') {
+    const fishKey = findFishApiKey();
+    if (fishKey) {
+      apiKey = fishKey.key;
+      keySource = fishKey.source;
+    } else {
+      const openRouterKey = findOpenRouterApiKey();
+      if (!openRouterKey) {
+        throw new PlanError(
+          'No Fish Audio key (fish.local / FISH_API_KEY) and no OpenRouter key for the ' +
+            'HeyGen fallback (openrouter.local / OPENROUTER_API_KEY).'
+        );
+      }
+      log(
+        `${ANSI.yellow}warning: no Fish Audio key (fish.local / FISH_API_KEY); falling back ` +
+          `to OpenRouter/HeyGen voice ${DEFAULT_VOICE}.${ANSI.reset}`
+      );
+      provider = 'openrouter';
+      model = process.env.OPENROUTER_TTS_MODEL ?? DEFAULT_MODEL;
+      isHeyGen = model.startsWith('heygen/');
+      voice = DEFAULT_VOICE;
+      format = isHeyGen ? DEFAULT_FORMAT : 'mp3';
+      apiKey = openRouterKey.key;
+      keySource = openRouterKey.source;
+      usedFallback = true;
+    }
+  } else {
+    const openRouterKey = findOpenRouterApiKey();
+    if (!openRouterKey) {
+      throw new PlanError(
+        'No OpenRouter API key. Put it in openrouter.local at the repo root (git-ignored) or ' +
+          'set OPENROUTER_API_KEY, or use the default --provider fish with fish.local.'
+      );
+    }
+    apiKey = openRouterKey.key;
+    keySource = openRouterKey.source;
+  }
+
+  if (!['mp3', 'pcm'].includes(format)) {
+    throw new PlanError(`Unsupported TTS format "${format}" (use mp3 or pcm).`);
+  }
+
+  const speak = provider === 'fish' ? speakFish : speakOpenRouter;
 
   if (opts.checkKey) {
-    const { audio } = await speakOpenRouter({
+    const { audio } = await speak({
       apiKey,
       model,
-      text: 'OpenRouter TTS key check.',
+      text: provider === 'fish' ? 'Fish Audio key check.' : 'OpenRouter TTS key check.',
       voice,
       format,
       instructions: null,
       log
     });
     log(
-      `${ANSI.green}key OK${ANSI.reset} (${keySource}) · ${model}` +
+      `${ANSI.green}key OK${ANSI.reset} (${keySource}) · ${provider} · ${model}` +
         `${voice ? ` · voice ${voice}` : ''} · ${format} · ${audio.length} bytes returned`
     );
     return 0;
@@ -457,7 +666,7 @@ async function main() {
 
     log(`\n${ANSI.cyan}${timeline.title}${ANSI.reset}  ${ANSI.dim}(${scenario})${ANSI.reset}`);
     log(
-      `${ANSI.dim}${cues.length} narration cues · ${model}` +
+      `${ANSI.dim}${cues.length} narration cues · ${provider}${usedFallback ? ' (fallback)' : ''} · ${model}` +
         `${voice ? ` · voice ${voice}` : ' · default voice'} · ${format}` +
         ` · key: ${keySource}${ANSI.reset}`
     );
@@ -475,7 +684,7 @@ async function main() {
 
     /** Synthesize one cue, lead-trim it into `cue-NN.wav`, and return the wav path. */
     async function renderTake(cue, index) {
-      const { audio, contentType } = await speakOpenRouter({
+      const { audio, contentType } = await speak({
         apiKey,
         model,
         text: cue.text,

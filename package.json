@@ -18,7 +18,8 @@
     "reel:check": "node video-tools/render-reel.mjs --check",
     "reel:narrate": "node video-tools/narrate-openrouter.mjs",
     "reel:full": "node video-tools/make-reel.mjs",
-    "reel:narrate:openrouter": "node video-tools/narrate-openrouter.mjs",
+    "reel:narrate:fish": "node video-tools/narrate-openrouter.mjs --provider fish",
+    "reel:narrate:openrouter": "node video-tools/narrate-openrouter.mjs --provider openrouter",
     "reel:narrate:concat": "node video-tools/narrate-reel.mjs"
   },
   "dependencies": {
