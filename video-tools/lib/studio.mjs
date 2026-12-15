@@ -157,6 +157,8 @@ export async function openStudio({ baseUrl, scenarioId, width, height, log = () 
     async setDisplay(display) {
       await page.evaluate((d) => {
         const sim = window.__ORTHO_SIM__;
+        // Theme presets have default gingiva opacity; explicit shot display wins.
+        sim.uiController?.setTheme(d.theme);
         sim.dentalModel.setDisplayOptions({
           showForceVectors: d.forces,
           showRoots: d.roots,
@@ -166,7 +168,6 @@ export async function openStudio({ baseUrl, scenarioId, width, height, log = () 
           gingivaOpacity: d.gingiva / 100
         });
         sim.sceneManager.setLabelMode(d.labels ? 'fdi' : 'off');
-        sim.uiController?.setTheme(d.theme);
         // Arch separation is a display-only cutaway: it opens the bite so a lingual band can be
         // traced between the arches without passing through a crown.
         sim.dentalModel.setArchSeparation(d.separation ?? 0);
