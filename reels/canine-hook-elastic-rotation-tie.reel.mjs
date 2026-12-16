@@ -1,22 +1,23 @@
 /**
- * Canine Hook, Class II Elastic — O-Ring Spin vs. Steel Tie · Instagram Reel (9:16, ~89 s)
+ * Canine Hook, Class II Elastic — O-Ring Spin vs. Steel Tie · Instagram Reel (9:16, ~87 s)
  *
  * Story logic: the elastic hook gives the canine a useful distal line of action, but that line is
  * labial to the center of resistance, so the crown wants to rotate around its long axis. The
  * ligature decides whether that rotation is allowed. The reel opens on the Class II canine, shows
- * the elastic line, morphs through the O-ring failure and its verdict, then holds on the rigid
- * 0.010-inch steel ligature and its anti-rotation couple before the same elastic translates the
- * canine into Class One.
+ * the elastic line, morphs through the O-ring failure and its verdict, then resets to the
+ * starting condition and holds on the rigid 0.010-inch steel ligature and its anti-rotation
+ * couple before the same elastic translates the canine into a Class I sagittal position with
+ * the starting rotation held.
  *
  *   shot 1  the Class II canine, O-ring ligated         3/4 right segment, still
  *   shot 2  the elastic line at the labial hook         3/4 right segment, forces on
  *   shot 3  morph: the O-ring lets it spin              upper occlusal canine, camera-locked
  *   shot 4  verdict: pink O-ring, wing flare            frontal canine close-up, red badge
- *   shot 5  hinge: the rigid steel tie                  frontal canine close-up, green badge
+ *   shot 5  hinge: reset to start; the rigid steel tie   frontal canine close-up, green badge
  *   shot 6  the couple: wire to both slot bases         upper occlusal canine, forces on
- *   shot 7  morph: translation without spin             upper occlusal canine, camera-locked
- *   shot 8  result: Class One, still tied               upper occlusal canine, fixed
- *   shot 9  final canine in Class One, elastic off      3/4 right segment, slow orbit
+ *   shot 7  morph: translation, rotation held           upper occlusal canine, camera-locked
+ *   shot 8  result: Class I sagittal, still tied        upper occlusal canine, fixed
+ *   shot 9  final canine in Class I sagittal, elastic off  3/4 right segment, slow orbit
  *
  * Verdict grammar: the O-ring is framed as the tempting shortcut (amber), judged in red only after
  * the spin morph, and the green hinge lands with the spoken "here is the fix" before the steel tie
@@ -142,10 +143,10 @@ export default {
     },
     {
       id: 'steel-tie-hinge',
-      label: 'Hinge — the rigid steel ligature replaces the O-ring',
+      label: 'Hinge — reset to start; the rigid steel ligature replaces the O-ring',
       stage: 3,
       at: 0.1,
-      duration: 9,
+      duration: 4.2,
       camera: {
         preset: 'frontal',
         fit: ['13', '14'],
@@ -154,7 +155,7 @@ export default {
         orbit: [0, 0],
         zoom: [1, 1]
       },
-      tag: { text: 'THE RIGID STEEL TIE', tone: 'right' },
+      tag: { text: 'RESET — RIGID STEEL TIE', tone: 'right' },
       lines: [
         {
           at: 0.5,
@@ -190,7 +191,7 @@ export default {
     },
     {
       id: 'translation',
-      label: 'Morph — translation without spin',
+      label: 'Morph — translation with the starting rotation held',
       stage: 4,
       motion: 'morph',
       duration: 12,
@@ -215,7 +216,7 @@ export default {
     },
     {
       id: 'translation-result',
-      label: 'Result — the canine lands in Class One',
+      label: 'Result — Class I sagittal position, rotation held',
       stage: 4,
       at: 5.9,
       duration: 7,
@@ -236,7 +237,7 @@ export default {
     },
     {
       id: 'final',
-      label: 'Final — the elastic is off, the tie remains',
+      label: 'Final — elastic off; the starting rotation is held',
       stage: 5,
       at: 0.1,
       duration: 12,

@@ -19,14 +19,18 @@
  *    ends. The metal-to-metal tie immediately supplies a first-order anti-rotation couple: the
  *    labially flared mesial wing is pulled lingually, the palatally displaced distal wing is pulled
  *    labially. The same elastic pull now translates the canine distally along the arch form.
+ *  - The steel-tie trial resets to the starting malocclusion. The 24° O-ring spin is discarded,
+ *    and the tie holds the starting 12° rotation while the canine translates; it is not shown
+ *    reversing the spin. The final Class I relationship is therefore sagittal, with the starting
+ *    first-order rotation still present.
  *
  * Treatment pathway:
  *  1. Presentation            — Class II canine on an O-ring-ligated working wire
  *  2. Elastic engaged         — the Class II line of action and the labial-to-CR offset
  *  3. O-ring failure          — the prescribed distopalatal spin and mesial-wing flare
- *  4. Steel ligature          — rigid metal-to-metal tie plus anti-rotation couple arrows
- *  5. Controlled translation  — the canine derotates as it moves distally into Class I
- *  6. Final                   — elastic off; the steel tie remains through finishing
+ *  4. Steel ligature          — reset to the starting malocclusion; rigid tie plus anti-rotation couple
+ *  5. Controlled translation  — the canine translates distally with its starting 12° rotation held
+ *  6. Final                   — elastic off; the tie holds the starting rotation through finishing
  *
  * Limits: tooth poses and force arrows are prescribed teaching geometry. The viewer does not
  * solve elastomer force decay, slot play, wire-slot friction, tie tension, or biological
@@ -141,7 +145,7 @@ export default {
     category: 'Canine distalization & first-order rotational control',
     defaultCamera: 'threeQuarterRight',
     summary:
-      'A right-side Class II canine sits mesial, labial, and mesially rotated on a 0.019x0.025-inch stainless-steel working wire in 0.022-inch slots. A Class II elastic from the canine hook to the lower first-molar hook runs distal and gingival along the labial surface, labial to the center of resistance, so its distal component produces a strong distopalatal first-order rotation around the canine long axis. With an elastomeric O-ring, the prescribed teaching sequence shows the ring failing to hold full slot engagement, the mesial tie-wing flaring labially and the distal surface rotating palatally. A rigid 0.010-inch stainless-steel ligature then seats the wire against the base of both the mesial and distal slot ends and supplies an immediate anti-rotation couple, so the same elastic pull translates the canine distally along the arch form without spinning or binding. Poses and force arrows are illustrative; the engine does not solve elastomer force decay, slot play, friction, tie tension, or biological response.'
+      'A right-side Class II canine sits mesial, labial, and mesially rotated on a 0.019x0.025-inch stainless-steel working wire in 0.022-inch slots. A Class II elastic from the canine hook to the lower first-molar hook runs distal and gingival along the labial surface, labial to the center of resistance, so its distal component produces a strong distopalatal first-order rotation around the canine long axis. With an elastomeric O-ring, the prescribed teaching sequence shows the ring failing to hold full slot engagement, the mesial tie-wing flaring labially and the distal surface rotating palatally. The steel-tie trial resets to the starting malocclusion: a rigid 0.010-inch stainless-steel ligature seats the wire against the base of both the mesial and distal slot ends and supplies an immediate anti-rotation couple, so the same elastic pull translates the canine distally along the arch form. The 24° O-ring spin is discarded; the tie holds the starting 12° rotation rather than reversing it, leaving a Class I sagittal relationship with the starting first-order rotation still present. Poses and force arrows are illustrative; the engine does not solve elastomer force decay, slot play, friction, tie tension, or biological response.'
   },
 
   setup: {
@@ -215,44 +219,46 @@ export default {
     },
     {
       id: 'steel-tie',
-      name: 'The Fix — Rigid 0.010-inch Stainless Steel Ligature',
-      timeframe: 'Same visit',
+      name: 'The Fix — Reset to Start, Rigid 0.010-inch Stainless Steel Ligature',
+      timeframe: 'Same visit — reset to the starting malocclusion',
       duration: 3.0,
       easing: 'easeInOutCubic',
       cameraHint: 'threeQuarterRight',
       description:
-        'The O-ring is cut away and replaced with a 0.010-inch stainless-steel ligature. The figure-eight tie crosses the archwire and wraps all four tie-wing undercuts, seating the wire firmly against the slot floor at both ends of the bracket. A twisted pigtail is tucked clear of the gingiva and the elastic.',
+        'The demonstration resets to the starting malocclusion (2 mm mesial, 0.8 mm labial, 12° mesial-out) so the steel tie is tested on the original condition rather than on the O-ring failure. The O-ring is cut away and replaced with a 0.010-inch stainless-steel ligature. The figure-eight tie crosses the archwire and wraps all four tie-wing undercuts, seating the wire firmly against the slot floor at both ends of the bracket. A twisted pigtail is tucked clear of the gingiva and the elastic.',
       mechanicsNote:
-        'The tie is drawn, not tensioned. The cyan arrows are the qualitative anti-rotation couple: the rigid metal-to-metal tie pulls the labially flared mesial wing lingually and the palatally displaced distal wing labially.',
-      teeth: {},
+        'The tie is drawn, not tensioned. The cyan arrows are the qualitative anti-rotation couple: the rigid metal-to-metal tie pulls the labially flared mesial wing lingually and the palatally displaced distal wing labially. The reset discards the 24° O-ring failure pose; this trial shows the tie holding the starting 12° rotation while the elastic translates the tooth, not reversing the spin.',
+      teeth: {
+        [CANINE]: { mesial: 2.0, buccal: 0.8, rotation: 12 }
+      },
       auxiliaries: TIE_AND_ELASTIC_SET
     },
     {
       id: 'controlled-translation',
-      name: 'Translation Without Spin — The Rigid Tie Holds',
+      name: 'Translation Without Spin — Rotation Held',
       timeframe: 'Illustrative movement endpoint',
       duration: 6.0,
       easing: 'easeInOutCubic',
       cameraHint: 'upperOcclusal',
       description:
-        'With the wire locked against both slot ends, the same elastic pull can no longer spin the crown. The canine derotates as it tracks distally along the arch form, the mesial wing settles back against the wire, and the crown arrives in its Class I position without binding.',
+        'With the starting 12° rotation locked by the seated wire, the same elastic pull can no longer add spin. The canine translates distally along the arch form, the mesial wing does not flare further, and the crown arrives in a Class I sagittal position without an additional rotational change.',
       mechanicsNote:
-        'The endpoint (2 mm distal, 0.8 mm lingual, 24° derotation) is a prescribed explanatory pose. Movement rate, friction, binding, bone response, and treatment time are not modelled.',
+        'The endpoint (2 mm distal, 0.8 mm lingual, with the starting 12° rotation held) is a prescribed explanatory pose. Movement rate, friction, binding, bone response, and treatment time are not modelled. The tie is not a de-rotation appliance for the discarded O-ring failure.',
       teeth: {
-        [CANINE]: { mesial: 0, buccal: 0, rotation: 0 }
+        [CANINE]: { mesial: 0, buccal: 0, rotation: 12 }
       }
     },
     {
       id: 'final',
-      name: 'Final — Class I Canine, Elastic Removed',
+      name: 'Final — Class I Sagittal Position, Starting Rotation Held',
       timeframe: 'Finishing',
       duration: 3.0,
       easing: 'easeOutCubic',
       cameraHint: 'threeQuarterRight',
       description:
-        'The upper right canine sits in a Class I relationship with the lower canine and first premolar on the same 0.019x0.025-inch stainless-steel wire. The Class II elastic is removed; the rigid stainless-steel tie remains until finishing.',
+        'The upper right canine sits in a Class I sagittal relationship with the lower canine and first premolar on the same 0.019x0.025-inch stainless-steel wire. The starting 12° mesial-out first-order rotation is still present and held by the rigid tie; it is not a correction produced by the O-ring failure trial. The Class II elastic is removed; the tie remains until finishing.',
       mechanicsNote:
-        'The final pose is inherited from the controlled-translation endpoint. No active elastic remains; retention and finishing details are outside the scope of this mechanics demonstration.',
+        'The final pose is inherited from the controlled-translation endpoint. The first-order rotation is intentionally unchanged; the demonstration isolates pure distal translation without adding rotation. Retention and finishing details are outside the scope of this mechanics demonstration.',
       teeth: {},
       auxiliaries: FINISH_SET
     }
