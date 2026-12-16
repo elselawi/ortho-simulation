@@ -108,7 +108,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'وعلى الرغم من انه استخدمنا واير steel .. راح يصير عدنا rotation لانه القوة عتتطبق بمستوى buccal بالنسبة للـ center of resistance'
+          text: 'وعلى الرغم من انه استخدمنا واير steel .. راح يصير عدنا rotation لانه القوة جاية بمستوى buccal بالنسبة للـ center of resistance'
         }
       ]
     },
@@ -207,7 +207,7 @@ export default {
       label: 'Tandem protraction — translation with less spin',
       stage: 5,
       motion: 'morph',
-      duration: 9.5,
+      duration: 14.5,
       camera: {
         preset: 'lowerOcclusal',
         fit: 'lowerRight',
@@ -220,7 +220,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'ولكن لازم ايضا نمنع الـ mesial tipping ونستخدم واير steel قوي، مو اقل من 18x25'
+          text: 'ولكن لازم ايضا نمنع الـ mesial tipping ونستخدم واير steel قوي، مو اقل من 18x25. كذلك من نخلي buccal tube على الـ seven فهذا راح يساعد بمنع الـ mesial tipping'
         }
       ]
     },
@@ -251,7 +251,7 @@ export default {
       label: 'Arch-level context — the premolar still takes reaction',
       stage: 5,
       at: 5.3,
-      duration: 8.3,
+      duration: 10,
       camera: {
         preset: 'threeQuarterRight',
         fit: 'arch',
@@ -264,7 +264,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'لا ننسى ايضا ان نربط الـ five بباقي الـ arch حتى لا يصيرله retraction او loss of anchorage'
+          text: 'لا ننسى ايضا ان نربط الـ five بباقي الـ arch حتى لا يصيرله retraction او loss of anchorage. او ممكن نستخدم miniscrew'
         }
       ]
     },
