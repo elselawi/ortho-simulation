@@ -3,6 +3,9 @@ import { ArrowUpRight, AtSign, Heart, MapPin } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { AUTHOR } from '../../shared/author';
 import { BRAND } from '../../shared/brand';
+import { LOCALE_META, localePath } from '../../shared/locales';
+import { useI18n } from '../i18n';
+import type { TranslationKey } from '../i18n/strings';
 
 function GitHubIcon() {
   return (
@@ -22,118 +25,141 @@ function initials(name: string): string {
   return `${first}${last}`.toUpperCase();
 }
 
-export function SiteFooter({ variant = 'rail' }: { variant?: 'rail' | 'sheet' }) {
+const PROJECT_TAGLINES: Record<string, TranslationKey> = {
+  Apexo: 'footer.projectApexo',
+  'Shade Master': 'footer.projectShade',
+  'Cephalometric Analysis': 'footer.projectCephalometric',
+  Blog: 'footer.projectBlog'
+};
+
+export function SiteFooter() {
+  const { lang, t } = useI18n();
   const baseId = useId();
   const projectsId = `${baseId}-projects`;
   const clinicId = `${baseId}-clinic`;
+  const usageId = `${baseId}-usage`;
+
   return (
-    <footer className={`app-footer app-footer--${variant}`}>
-      <div className="app-footer__body">
-        <div className="app-footer__intro">
-          <p className="eyebrow">About</p>
+    <footer className="page-footer" id="about">
+      <div className="page-footer__inner">
+        <div className="page-footer__intro">
+          <p className="eyebrow">{t('footer.about')}</p>
           <h2>
-            Clinical motion,
+            {t('footer.headingLead')}
             <br />
-            <em>made personal.</em>
+            <em>{t('footer.headingAccent')}</em>
           </h2>
-          <p className="app-footer__bio">{AUTHOR.bio}</p>
+          <p className="page-footer__bio">{LOCALE_META[lang].authorBio}</p>
+
+          <div className="page-footer__author">
+            <span className="page-footer__avatar" aria-hidden="true">
+              {initials(AUTHOR.name)}
+            </span>
+            <span className="page-footer__author-copy">
+              <strong>
+                <a href={AUTHOR.instagram.url} target="_blank" rel="me noreferrer">
+                  {AUTHOR.name}
+                </a>
+              </strong>
+              <small>{t('footer.authorRole')}</small>
+            </span>
+          </div>
+
+          <p className="page-footer__credit">
+            <Heart size={12} fill="currentColor" aria-hidden="true" />
+            {t('footer.madeWithLovePrefix')}{' '}
+            <a href={AUTHOR.instagram.url} target="_blank" rel="me noreferrer">
+              {AUTHOR.name}
+            </a>{' '}
+            {t('footer.madeWithLoveSuffix')}
+          </p>
         </div>
 
-        <div className="app-footer__author">
-          <span className="app-footer__avatar" aria-hidden="true">
-            {initials(AUTHOR.name)}
-          </span>
-          <span className="app-footer__author-copy">
-            <strong>
-              <a href={AUTHOR.instagram.url} target="_blank" rel="me noreferrer">
-                {AUTHOR.name}
-              </a>
-            </strong>
-            <small>{AUTHOR.role} · Mosul, Iraq</small>
-          </span>
-        </div>
+        <div className="page-footer__sections">
+          <section aria-labelledby={projectsId}>
+            <h3 id={projectsId}>{t('footer.projects')}</h3>
+            <div className="page-footer__projects">
+              {AUTHOR.projects.map((project) => {
+                const taglineKey = PROJECT_TAGLINES[project.name];
+                return (
+                  <a
+                    key={project.name}
+                    className="page-footer__project"
+                    href={project.url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <span>
+                      <strong>{project.name}</strong>
+                      <small>{taglineKey ? t(taglineKey) : project.tagline}</small>
+                    </span>
+                    <ArrowUpRight size={13} aria-hidden="true" />
+                  </a>
+                );
+              })}
+            </div>
+          </section>
 
-        <p className="app-footer__credit">
-          <Heart size={12} fill="currentColor" aria-hidden="true" />
-          Made with love by{' '}
-          <a href={AUTHOR.instagram.url} target="_blank" rel="me noreferrer">
-            {AUTHOR.name}
-          </a>{' '}
-          in Mosul, Iraq.
-        </p>
-
-        <section className="app-footer__group" aria-labelledby={projectsId}>
-          <h3 id={projectsId}>Projects</h3>
-          <div className="app-footer__projects">
-            {AUTHOR.projects.map((project) => (
+          <section aria-labelledby={clinicId}>
+            <h3 id={clinicId}>{t('footer.clinicAndSocial')}</h3>
+            <div className="page-footer__contacts">
               <a
-                key={project.name}
-                className="app-footer__project"
-                href={project.url}
+                className="page-footer__contact"
+                href={AUTHOR.clinic.url}
                 target="_blank"
                 rel="noreferrer"
               >
+                <MapPin size={14} aria-hidden="true" />
                 <span>
-                  <strong>{project.name}</strong>
-                  <small>{project.tagline}</small>
+                  <strong>{AUTHOR.clinic.name}</strong>
+                  <small>{t('footer.clinicTagline')}</small>
                 </span>
                 <ArrowUpRight size={13} aria-hidden="true" />
               </a>
-            ))}
-          </div>
-        </section>
+              <a
+                className="page-footer__contact"
+                href={AUTHOR.instagram.url}
+                target="_blank"
+                rel="me noreferrer"
+              >
+                <AtSign size={14} aria-hidden="true" />
+                <span>
+                  <strong>{AUTHOR.instagram.handle}</strong>
+                  <small>{t('footer.instagramTagline')}</small>
+                </span>
+                <ArrowUpRight size={13} aria-hidden="true" />
+              </a>
+              <a
+                className="page-footer__contact"
+                href={AUTHOR.github.url}
+                target="_blank"
+                rel="me noreferrer"
+              >
+                <GitHubIcon />
+                <span>
+                  <strong>GitHub</strong>
+                  <small>{AUTHOR.github.handle}</small>
+                </span>
+                <ArrowUpRight size={13} aria-hidden="true" />
+              </a>
+            </div>
+          </section>
 
-        <section className="app-footer__group" aria-labelledby={clinicId}>
-          <h3 id={clinicId}>Clinic &amp; social</h3>
-          <a className="app-footer__contact" href={AUTHOR.clinic.url} target="_blank" rel="noreferrer">
-            <MapPin size={14} aria-hidden="true" />
-            <span>
-              <strong>{AUTHOR.clinic.name}</strong>
-              <small>Orthodontics &amp; implants, Mosul</small>
-            </span>
-            <ArrowUpRight size={13} aria-hidden="true" />
-          </a>
-          <a
-            className="app-footer__contact"
-            href={AUTHOR.instagram.url}
-            target="_blank"
-            rel="me noreferrer"
-          >
-            <AtSign size={14} aria-hidden="true" />
-            <span>
-              <strong>{AUTHOR.instagram.handle}</strong>
-              <small>Documented clinical cases</small>
-            </span>
-            <ArrowUpRight size={13} aria-hidden="true" />
-          </a>
-          <a
-            className="app-footer__contact"
-            href={AUTHOR.github.url}
-            target="_blank"
-            rel="me noreferrer"
-          >
-            <GitHubIcon />
-            <span>
-              <strong>GitHub</strong>
-              <small>{AUTHOR.github.handle}</small>
-            </span>
-            <ArrowUpRight size={13} aria-hidden="true" />
-          </a>
-        </section>
+          <section aria-labelledby={usageId}>
+            <h3 id={usageId}>{t('footer.usage')}</h3>
+            <p>
+              {t('footer.usageBefore')}{' '}
+              <Link to={localePath(lang, '/')}>{BRAND.name}</Link>{' '}
+              {t('footer.usageAfter')}
+            </p>
+          </section>
+        </div>
 
-        <section className="app-footer__usage" aria-labelledby={`${baseId}-usage`}>
-          <h3 id={`${baseId}-usage`}>Use &amp; attribution</h3>
-          <p>
-            You may use these videos in your projects and lectures. Please credit{' '}
-            <Link to="/">{BRAND.name}</Link> and link back to this site.
-          </p>
-        </section>
-
-        <div className="app-footer__bottom">
+        <div className="page-footer__bottom">
           <span>
             © {BRAND.year} {BRAND.name}
           </span>
-          <span>Made in Mosul, Iraq</span>
+          <span>{t('footer.madeIn')}</span>
         </div>
       </div>
     </footer>

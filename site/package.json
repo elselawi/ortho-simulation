@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "orthoreels — a clinical motion library for orthodontists. Cloudflare Workers + D1 + R2.",
+  "description": "orthoreels — clinical 3D graphics for orthodontists. Cloudflare Workers + D1 + R2.",
   "engines": {
     "node": ">=22.18.0"
   },

@@ -22,11 +22,21 @@ import {
 } from 'lucide-react';
 import type {
   AdminVideo,
+  AdminVideoLocale,
+  Difficulty,
   UploadedMedia,
   VideoDraftPayload,
+  VideoLang,
   VideoStatus
 } from '../../shared/types';
-import { LIMITS, POSTER_TYPES, VIDEO_TYPES } from '../../shared/types';
+import {
+  DIFFICULTIES,
+  DIFFICULTY_LABELS,
+  LIMITS,
+  POSTER_TYPES,
+  VIDEO_LANGS,
+  VIDEO_TYPES
+} from '../../shared/types';
 import { adminCreateVideo, adminUpdateVideo, uploadMedia } from '../lib/api';
 import { formatBytes, formatDuration } from '../lib/format';
 import { probeVideo, type ProbedVideo } from '../lib/upload';
@@ -40,6 +50,34 @@ interface VideoEditorProps {
   knownTags: string[];
   onClose: () => void;
   onSaved: (video: AdminVideo) => void;
+}
+
+interface LocaleEditorState {
+  title: string;
+  description: string;
+  transcript: string;
+  file: File | null;
+  fileUrl: string | null;
+  probe: ProbedVideo | null;
+  probing: boolean;
+  probeError: string | null;
+  posterPreview: string | null;
+  posterBlob: Blob | null;
+  posterKey: string | null;
+  posterDirty: boolean;
+  uploadedVideo: UploadedMedia | null;
+  uploadedPoster: UploadedMedia | null;
+}
+
+interface LocalePlan {
+  lang: VideoLang;
+  include: boolean;
+  state: LocaleEditorState;
+  existing: AdminVideoLocale | undefined;
+}
+
+function languageName(lang: VideoLang): string {
+  return lang === 'ar' ? 'Arabic' : 'English';
 }
 
 function cleanTag(value: string): string {
@@ -75,49 +113,89 @@ function isImageFile(file: File): boolean {
   );
 }
 
+function initialLocale(video: AdminVideo | null, lang: VideoLang): LocaleEditorState {
+  const locale = video?.locales[lang];
+  return {
+    title: locale?.title ?? '',
+    description: locale?.description ?? '',
+    transcript: locale?.transcript ?? '',
+    file: null,
+    fileUrl: locale?.videoUrl ?? null,
+    probe: null,
+    probing: false,
+    probeError: null,
+    posterPreview: locale?.posterUrl ?? null,
+    posterBlob: null,
+    posterKey: locale?.posterKey ?? null,
+    posterDirty: false,
+    uploadedVideo: null,
+    uploadedPoster: null
+  };
+}
+
+function isLocaleExisting(locale: AdminVideoLocale | undefined): boolean {
+  if (!locale) return false;
+  return Boolean(
+    locale.title ||
+      locale.description ||
+      locale.transcript ||
+      locale.videoKey ||
+      locale.posterKey
+  );
+}
+
 export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorProps) {
   const { toast } = useToast();
   const isEditing = Boolean(video);
 
-  const [title, setTitle] = useState(video?.title ?? '');
-  const [description, setDescription] = useState(video?.description ?? '');
-  const [transcript, setTranscript] = useState(video?.transcript ?? '');
+  const [activeLang, setActiveLang] = useState<VideoLang>('en');
+  const [locales, setLocales] = useState<Record<VideoLang, LocaleEditorState>>(() => ({
+    en: initialLocale(video, 'en'),
+    ar: initialLocale(video, 'ar')
+  }));
+
   const [tags, setTags] = useState<string[]>(video?.tags ?? []);
   const [tagInput, setTagInput] = useState('');
   const [status, setStatus] = useState<VideoStatus>(video?.status ?? 'published');
   const [featured, setFeatured] = useState(video?.featured ?? false);
-
-  const [file, setFile] = useState<File | null>(null);
-  const [fileUrl, setFileUrl] = useState<string | null>(video?.videoUrl ?? null);
-  const [probe, setProbe] = useState<ProbedVideo | null>(null);
-  const [probing, setProbing] = useState(false);
-  const [probeError, setProbeError] = useState<string | null>(null);
-
-  const [posterPreview, setPosterPreview] = useState<string | null>(video?.posterUrl ?? null);
-  const [posterBlob, setPosterBlob] = useState<Blob | null>(null);
-  const [posterKey, setPosterKey] = useState<string | null>(video?.posterKey ?? null);
-  const [posterDirty, setPosterDirty] = useState(false);
-
-  const [uploadedVideo, setUploadedVideo] = useState<UploadedMedia | null>(null);
-  const [uploadedPoster, setUploadedPoster] = useState<UploadedMedia | null>(null);
+  const [difficulty, setDifficulty] = useState<Difficulty>(video?.difficulty ?? 'basic');
 
   const [phase, setPhase] = useState<Phase>('idle');
+  const [phaseLabel, setPhaseLabel] = useState('');
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
 
   const videoInputRef = useRef<HTMLInputElement>(null);
   const posterInputRef = useRef<HTMLInputElement>(null);
-  const objectUrlRef = useRef<string | null>(null);
-  const posterUrlRef = useRef<string | null>(null);
+  const videoObjectUrls = useRef<Partial<Record<VideoLang, string>>>({});
+  const posterObjectUrls = useRef<Partial<Record<VideoLang, string>>>({});
+  const probeGenerations = useRef<Record<VideoLang, number>>({ en: 0, ar: 0 });
   const busy = phase !== 'idle';
+
+  const active = locales[activeLang];
 
   useEffect(() => {
     return () => {
-      if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
-      if (posterUrlRef.current) URL.revokeObjectURL(posterUrlRef.current);
+      for (const url of Object.values(videoObjectUrls.current)) {
+        if (url) URL.revokeObjectURL(url);
+      }
+      for (const url of Object.values(posterObjectUrls.current)) {
+        if (url) URL.revokeObjectURL(url);
+      }
+      for (const lang of VIDEO_LANGS) probeGenerations.current[lang] += 1;
     };
   }, []);
+
+  const updateLocale = useCallback(
+    (lang: VideoLang, patch: Partial<LocaleEditorState>) => {
+      setLocales((current) => ({
+        ...current,
+        [lang]: { ...current[lang], ...patch }
+      }));
+    },
+    []
+  );
 
   const requestClose = useCallback(() => {
     if (busy) {
@@ -127,31 +205,43 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
     onClose();
   }, [busy, onClose, toast]);
 
-  const attachPosterBlob = useCallback((blob: Blob) => {
-    if (posterUrlRef.current) URL.revokeObjectURL(posterUrlRef.current);
-    const url = URL.createObjectURL(blob);
-    posterUrlRef.current = url;
-    setPosterPreview(url);
-    setPosterBlob(blob);
-    setPosterKey(null);
-    setUploadedPoster(null);
-    setPosterDirty(true);
-  }, []);
+  const attachPosterBlob = useCallback(
+    (lang: VideoLang, blob: Blob) => {
+      const previous = posterObjectUrls.current[lang];
+      if (previous) URL.revokeObjectURL(previous);
+      const url = URL.createObjectURL(blob);
+      posterObjectUrls.current[lang] = url;
+      updateLocale(lang, {
+        posterPreview: url,
+        posterBlob: blob,
+        posterKey: null,
+        uploadedPoster: null,
+        posterDirty: true
+      });
+    },
+    [updateLocale]
+  );
 
-  const clearPoster = useCallback(() => {
-    if (posterUrlRef.current) {
-      URL.revokeObjectURL(posterUrlRef.current);
-      posterUrlRef.current = null;
-    }
-    setPosterPreview(null);
-    setPosterBlob(null);
-    setPosterKey(null);
-    setUploadedPoster(null);
-    setPosterDirty(true);
-  }, []);
+  const clearPoster = useCallback(
+    (lang: VideoLang) => {
+      const previous = posterObjectUrls.current[lang];
+      if (previous) {
+        URL.revokeObjectURL(previous);
+        delete posterObjectUrls.current[lang];
+      }
+      updateLocale(lang, {
+        posterPreview: null,
+        posterBlob: null,
+        posterKey: null,
+        uploadedPoster: null,
+        posterDirty: true
+      });
+    },
+    [updateLocale]
+  );
 
   const readVideo = useCallback(
-    async (candidate: File) => {
+    async (lang: VideoLang, candidate: File) => {
       if (!isVideoFile(candidate)) {
         setError('Choose an MP4, WebM or MOV video.');
         return;
@@ -160,45 +250,51 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
         setError(`That file is ${formatBytes(candidate.size)}. The limit is 100 MB.`);
         return;
       }
+      const generation = ++probeGenerations.current[lang];
       setError(null);
-      setProbeError(null);
-      setProbe(null);
-      setFile(candidate);
-      setUploadedVideo(null);
-      setProgress(0);
-      if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+      const previous = videoObjectUrls.current[lang];
+      if (previous) URL.revokeObjectURL(previous);
       const url = URL.createObjectURL(candidate);
-      objectUrlRef.current = url;
-      setFileUrl(url);
-      if (!title.trim()) setTitle(titleFromFilename(candidate.name));
+      videoObjectUrls.current[lang] = url;
 
-      setProbing(true);
+      const current = locales[lang];
+      updateLocale(lang, {
+        file: candidate,
+        fileUrl: url,
+        uploadedVideo: null,
+        probe: null,
+        probeError: null,
+        probing: true,
+        ...(current.title.trim() ? {} : { title: titleFromFilename(candidate.name) })
+      });
+
       try {
         const result = await probeVideo(candidate);
-        setProbe(result);
+        if (probeGenerations.current[lang] !== generation) return;
+        updateLocale(lang, { probe: result });
         if (result.poster) {
-          attachPosterBlob(result.poster);
+          attachPosterBlob(lang, result.poster);
         } else {
-          setPosterPreview(null);
-          setPosterBlob(null);
-          setPosterKey(null);
-          setPosterDirty(true);
+          clearPoster(lang);
         }
       } catch (caught) {
-        setProbeError(
-          caught instanceof Error
-            ? caught.message
+        if (probeGenerations.current[lang] !== generation) return;
+        updateLocale(lang, {
+          probeError:
+            caught instanceof Error
+              ? caught.message
             : 'The browser could not read this video. MP4 H.264 is the most compatible format.'
-        );
+        });
       } finally {
-        setProbing(false);
+        if (probeGenerations.current[lang] !== generation) return;
+        updateLocale(lang, { probing: false });
       }
     },
-    [attachPosterBlob, title]
+    [attachPosterBlob, clearPoster, locales, updateLocale]
   );
 
   const readPoster = useCallback(
-    (candidate: File) => {
+    (lang: VideoLang, candidate: File) => {
       if (!isImageFile(candidate)) {
         setError('The poster must be a JPEG, PNG or WebP image.');
         return;
@@ -208,7 +304,7 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
         return;
       }
       setError(null);
-      attachPosterBlob(candidate);
+      attachPosterBlob(lang, candidate);
     },
     [attachPosterBlob]
   );
@@ -253,102 +349,164 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
     return [...tags, pending].slice(0, LIMITS.tags);
   };
 
+  const localeReady = (lang: VideoLang): boolean => {
+    const state = locales[lang];
+    const existingKey = video?.locales[lang].videoKey;
+    return Boolean(state.title.trim() && (state.file || state.uploadedVideo || existingKey));
+  };
+
+  const selectLanguage = (lang: VideoLang) => {
+    if (busy) return;
+    setActiveLang(lang);
+    setError(null);
+  };
+
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
 
-    const finalTitle = title.replace(/\s+/g, ' ').trim();
     const finalTags = buildTags();
-    if (!finalTitle) {
-      setError('Give the reel a title before saving.');
-      return;
-    }
-    if (finalTitle.length > LIMITS.title) {
-      setError(`The title must be ${LIMITS.title} characters or fewer.`);
-      return;
-    }
-    if (description.length > LIMITS.description) {
-      setError(`The description must be ${LIMITS.description} characters or fewer.`);
-      return;
-    }
-    if (transcript.length > LIMITS.transcript) {
-      setError(`The transcript must be ${LIMITS.transcript} characters or fewer.`);
-      return;
-    }
-    if (!file && !video) {
-      setError('Choose a video file to upload.');
-      return;
-    }
     if (finalTags.length > LIMITS.tags) {
       setError(`Use no more than ${LIMITS.tags} tags.`);
+      return;
+    }
+
+    const plans: LocalePlan[] = [];
+    for (const lang of VIDEO_LANGS) {
+      const state = locales[lang];
+      const existing = video?.locales[lang];
+      const title = state.title.replace(/\s+/g, ' ').trim();
+      const hasExisting = isLocaleExisting(existing);
+
+      if (!title) {
+        if (state.file || state.posterBlob || state.posterDirty) {
+          setError(`Give the ${languageName(lang)} version a title before saving its media.`);
+          return;
+        }
+        plans.push({ lang, include: false, state, existing });
+        continue;
+      }
+
+      if (title.length > LIMITS.title) {
+        setError(`The ${languageName(lang)} title must be ${LIMITS.title} characters or fewer.`);
+        return;
+      }
+      if (state.description.length > LIMITS.description) {
+        setError(
+          `The ${languageName(lang)} description must be ${LIMITS.description} characters or fewer.`
+        );
+        return;
+      }
+      if (state.transcript.length > LIMITS.transcript) {
+        setError(
+          `The ${languageName(lang)} transcript must be ${LIMITS.transcript} characters or fewer.`
+        );
+        return;
+      }
+
+      const hasVideo = Boolean(state.file || state.uploadedVideo || existing?.videoKey);
+      if (!hasVideo) {
+        setError(`Choose a video file for the ${languageName(lang)} version.`);
+        return;
+      }
+      if (lang === 'en' && !hasExisting && !state.file && !state.uploadedVideo) {
+        setError('Choose an English video file to upload.');
+        return;
+      }
+
+      plans.push({ lang, include: true, state, existing });
+    }
+
+    if (!plans.some((plan) => plan.include)) {
+      setError('Add an English or Arabic video before saving.');
       return;
     }
 
     setError(null);
     setProgress(0);
 
-    let videoKey = uploadedVideo?.key ?? (video && !file ? video.videoKey : null);
-    let mimeType = uploadedVideo?.contentType ?? file?.type ?? video?.mimeType ?? 'video/mp4';
-    let sizeBytes = uploadedVideo?.size ?? file?.size ?? video?.sizeBytes ?? 0;
-    let durationSeconds = probe?.durationSeconds ?? video?.durationSeconds ?? 0;
-    let width = probe?.width ?? video?.width ?? 0;
-    let height = probe?.height ?? video?.height ?? 0;
+    const uploadTasks = plans.reduce((count, plan) => {
+      if (!plan.include) return count;
+      const needsVideo = Boolean(plan.state.file && !plan.state.uploadedVideo);
+      const needsPoster = Boolean(plan.state.posterBlob && !plan.state.uploadedPoster);
+      return count + Number(needsVideo) + Number(needsPoster);
+    }, 0);
+    const totalTasks = uploadTasks + 1;
+    let done = 0;
+    const report = (fraction: number) => {
+      setProgress(Math.min(99, Math.round(((done + Math.max(0, Math.min(1, fraction))) / totalTasks) * 100)));
+    };
 
     try {
-      if (file && !uploadedVideo) {
-        setPhase('video');
-        const uploaded = await uploadMedia(file, 'video', file.name, (fraction) => {
-          setProgress(Math.round(fraction * 74));
-        });
-        setUploadedVideo(uploaded);
-        videoKey = uploaded.key;
-        mimeType = uploaded.contentType;
-        sizeBytes = uploaded.size;
-      }
-
-      if (!videoKey) throw new Error('The video did not finish uploading. Try again.');
-
-      let nextPosterKey = posterDirty ? (posterKey ?? null) : (video?.posterKey ?? null);
-      if (posterBlob) {
-        if (uploadedPoster) {
-          nextPosterKey = uploadedPoster.key;
-        } else {
-          setPhase('poster');
-          const posterFile =
-            posterBlob instanceof File
-              ? posterBlob
-              : new File([posterBlob], 'poster.jpg', { type: posterBlob.type || 'image/jpeg' });
-          const uploaded = await uploadMedia(posterFile, 'poster', posterFile.name, (fraction) => {
-            setProgress(74 + Math.round(fraction * 16));
-          });
-          setUploadedPoster(uploaded);
-          nextPosterKey = uploaded.key;
-          setPosterKey(uploaded.key);
+      for (const plan of plans) {
+        if (!plan.include) continue;
+        const { state, lang } = plan;
+        if (state.file && !state.uploadedVideo) {
+          setPhase('video');
+          setPhaseLabel(`Uploading ${languageName(lang)} video`);
+          const uploaded = await uploadMedia(state.file, 'video', state.file.name, report);
+          state.uploadedVideo = uploaded;
+          updateLocale(lang, { uploadedVideo: uploaded });
+          done += 1;
+          report(0);
         }
-      } else if (posterDirty) {
-        nextPosterKey = null;
+        if (state.posterBlob && !state.uploadedPoster) {
+          setPhase('poster');
+          setPhaseLabel(`Uploading ${languageName(lang)} poster`);
+          const posterFile =
+            state.posterBlob instanceof File
+              ? state.posterBlob
+              : new File([state.posterBlob], `${lang}-poster.jpg`, {
+                  type: state.posterBlob.type || 'image/jpeg'
+                });
+          const uploaded = await uploadMedia(posterFile, 'poster', posterFile.name, report);
+          state.uploadedPoster = uploaded;
+          state.posterKey = uploaded.key;
+          updateLocale(lang, { uploadedPoster: uploaded, posterKey: uploaded.key });
+          done += 1;
+          report(0);
+        }
       }
 
-      setPhase('saving');
-      setProgress(92);
+      const payloadLocales: NonNullable<VideoDraftPayload['locales']> = {};
+      for (const plan of plans) {
+        if (!plan.include) {
+          payloadLocales[plan.lang] = null;
+          continue;
+        }
+        const { state, existing, lang } = plan;
+        const videoKey = state.uploadedVideo?.key ?? existing?.videoKey ?? null;
+        if (!videoKey) throw new Error(`The ${languageName(lang)} video did not finish uploading.`);
+        const posterKey = state.posterBlob
+          ? (state.uploadedPoster?.key ?? state.posterKey ?? null)
+          : state.posterDirty
+            ? null
+            : (existing?.posterKey ?? null);
+
+        payloadLocales[lang] = {
+          title: state.title.replace(/\s+/g, ' ').trim(),
+          description: state.description.trim(),
+          transcript: state.transcript.trim(),
+          videoKey,
+          posterKey,
+          previewKey: existing?.previewKey ?? null,
+          durationSeconds: state.probe?.durationSeconds ?? existing?.durationSeconds ?? 0,
+          width: state.probe?.width ?? existing?.width ?? 0,
+          height: state.probe?.height ?? existing?.height ?? 0
+        };
+      }
 
       const payload: VideoDraftPayload = {
-        title: finalTitle,
-        description: description.trim(),
+        difficulty,
         tags: finalTags,
-        transcript: transcript.trim(),
         status,
         featured,
-        videoKey,
-        posterKey: nextPosterKey,
-        previewKey: video?.previewKey ?? null,
-        mimeType,
-        sizeBytes,
-        durationSeconds,
-        width,
-        height
+        locales: payloadLocales
       };
 
+      setPhase('saving');
+      setPhaseLabel('Saving to the library');
+      report(0.5);
       const saved = video
         ? await adminUpdateVideo(video.id, payload)
         : await adminCreateVideo(payload);
@@ -357,18 +515,15 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The reel could not be saved.');
       setPhase('idle');
+      setPhaseLabel('');
       setProgress(0);
     }
   };
 
-  const phaseLabel =
-    phase === 'video'
-      ? 'Uploading video'
-      : phase === 'poster'
-        ? 'Uploading poster'
-        : phase === 'saving'
-          ? 'Saving to the library'
-          : '';
+  const activeFileUrl = active.fileUrl;
+  const activeVideoUrl = video?.locales[activeLang].videoUrl ?? null;
+  const fileLabel = active.file ? 'New upload' : 'Current video';
+  const isArabic = activeLang === 'ar';
 
   return (
     <Dialog
@@ -382,15 +537,16 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
           <p className="eyebrow">{isEditing ? 'Edit the library' : 'New to the library'}</p>
           <h2>{isEditing ? 'Edit this reel' : 'Add a reel'}</h2>
           <p>
-            The video lives in Cloudflare R2. The title, tags and case note live in the library and
-            make the reel searchable.
+            Upload an English video and an Arabic video for the same case. The title, description
+            and transcript are written separately for each language; the case ID, URL slug,
+            difficulty, tags, visibility and counters are shared.
           </p>
         </header>
 
         <div className="editor__body">
           <div className="editor__media">
             <div
-              className={`dropzone ${dragActive ? 'is-dragging' : ''} ${fileUrl ? 'has-file' : ''}`.trim()}
+              className={`dropzone ${dragActive ? 'is-dragging' : ''} ${activeFileUrl ? 'has-file' : ''}`.trim()}
               onDragOver={(event: DragEvent<HTMLDivElement>) => {
                 event.preventDefault();
                 setDragActive(true);
@@ -400,15 +556,15 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
                 event.preventDefault();
                 setDragActive(false);
                 const dropped = event.dataTransfer.files[0];
-                if (dropped) void readVideo(dropped);
+                if (dropped) void readVideo(activeLang, dropped);
               }}
             >
-              {fileUrl ? (
+              {activeFileUrl ? (
                 <div className="dropzone__preview">
                   <video
-                    key={fileUrl}
-                    src={fileUrl}
-                    poster={posterPreview ?? undefined}
+                    key={activeFileUrl}
+                    src={activeFileUrl}
+                    poster={active.posterPreview ?? undefined}
                     controls
                     playsInline
                     preload="metadata"
@@ -416,15 +572,16 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
                   <div className="dropzone__overlay">
                     <span className="dropzone__badge">
                       <Video size={13} aria-hidden="true" />
-                      {file ? 'New upload' : 'Current video'}
+                      {languageName(activeLang)} · {fileLabel}
                     </span>
                     <button
                       type="button"
                       className="dropzone__replace"
                       onClick={() => videoInputRef.current?.click()}
+                      disabled={busy}
                     >
                       <Pencil size={13} aria-hidden="true" />
-                      {file ? 'Change file' : 'Replace video'}
+                      {active.file ? 'Change file' : 'Replace video'}
                     </button>
                   </div>
                 </div>
@@ -433,11 +590,12 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
                   type="button"
                   className="dropzone__empty"
                   onClick={() => videoInputRef.current?.click()}
+                  disabled={busy}
                 >
                   <span className="dropzone__icon">
                     <UploadCloud size={26} aria-hidden="true" />
                   </span>
-                  <strong>Drop a vertical reel here</strong>
+                  <strong>Drop the {languageName(activeLang)} vertical reel here</strong>
                   <span>or choose a file from your computer</span>
                   <small>MP4 · WebM · MOV — up to 100 MB</small>
                 </button>
@@ -449,34 +607,42 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
                 className="sr-only"
                 onChange={(event) => {
                   const chosen = event.target.files?.[0];
-                  if (chosen) void readVideo(chosen);
+                  if (chosen) void readVideo(activeLang, chosen);
                   event.target.value = '';
                 }}
               />
             </div>
 
-            {file && (
+            {active.file && (
               <div className="file-meta">
                 <div>
-                  <strong>{file.name}</strong>
+                  <strong>{active.file.name}</strong>
                   <span>
-                    {formatBytes(file.size)}
-                    {probe ? ` · ${probe.width} × ${probe.height} · ${formatDuration(probe.durationSeconds)}` : ''}
+                    {formatBytes(active.file.size)}
+                    {active.probe
+                      ? ` · ${active.probe.width} × ${active.probe.height} · ${formatDuration(active.probe.durationSeconds)}`
+                      : ''}
                   </span>
                 </div>
-                {probing && <Loader2 size={16} className="spin" aria-label="Reading video" />}
+                {active.probing && <Loader2 size={16} className="spin" aria-label="Reading video" />}
                 <button
                   type="button"
                   className="icon-button"
                   aria-label="Remove selected video"
                   onClick={() => {
-                    setFile(null);
-                    setProbe(null);
-                    setUploadedVideo(null);
-                    setProbeError(null);
-                    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
-                    objectUrlRef.current = null;
-                    setFileUrl(video?.videoUrl ?? null);
+                    const previous = videoObjectUrls.current[activeLang];
+                    if (previous) {
+                      URL.revokeObjectURL(previous);
+                      delete videoObjectUrls.current[activeLang];
+                    }
+                    updateLocale(activeLang, {
+                      file: null,
+                      probe: null,
+                      uploadedVideo: null,
+                      probeError: null,
+                      fileUrl: activeVideoUrl
+                    });
+                    setProgress(0);
                   }}
                 >
                   <X size={15} />
@@ -484,17 +650,17 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
               </div>
             )}
 
-            {probeError && (
+            {active.probeError && (
               <p className="editor__warning">
                 <Info size={14} aria-hidden="true" />
-                {probeError}
+                {active.probeError}
               </p>
             )}
 
             <div className="poster-panel">
               <div className="poster-panel__preview">
-                {posterPreview ? (
-                  <img src={posterPreview} alt="Poster preview" />
+                {active.posterPreview ? (
+                  <img src={active.posterPreview} alt="Poster preview" />
                 ) : (
                   <span>
                     <ImagePlus size={20} aria-hidden="true" />
@@ -502,22 +668,28 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
                 )}
               </div>
               <div className="poster-panel__copy">
-                <strong>Library poster</strong>
+                <strong>Library poster · {languageName(activeLang)}</strong>
                 <p>
-                  Auto-captured from the video, or add your own 9:16 still. This is what the grid
-                  and social shares show.
+                  Auto-captured from the video, or add your own 9:16 still. This is what the grid and
+                  social shares show for this language.
                 </p>
                 <div className="poster-panel__actions">
                   <button
                     type="button"
                     className="text-button"
                     onClick={() => posterInputRef.current?.click()}
+                    disabled={busy}
                   >
                     <ImagePlus size={13} aria-hidden="true" />
-                    {posterPreview ? 'Replace poster' : 'Add poster'}
+                    {active.posterPreview ? 'Replace poster' : 'Add poster'}
                   </button>
-                  {posterPreview && (
-                    <button type="button" className="text-button text-button--muted" onClick={clearPoster}>
+                  {active.posterPreview && (
+                    <button
+                      type="button"
+                      className="text-button text-button--muted"
+                      onClick={() => clearPoster(activeLang)}
+                      disabled={busy}
+                    >
                       <Trash2 size={13} aria-hidden="true" />
                       Remove
                     </button>
@@ -530,7 +702,7 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
                   className="sr-only"
                   onChange={(event) => {
                     const chosen = event.target.files?.[0];
-                    if (chosen) readPoster(chosen);
+                    if (chosen) readPoster(activeLang, chosen);
                     event.target.value = '';
                   }}
                 />
@@ -545,31 +717,63 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
           </div>
 
           <div className="editor__fields">
+            <div className="editor__lang-tabs" role="tablist" aria-label="Language version">
+              {VIDEO_LANGS.map((lang) => (
+                <button
+                  key={lang}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeLang === lang}
+                  className={activeLang === lang ? 'is-active' : ''}
+                  onClick={() => selectLanguage(lang)}
+                  disabled={busy}
+                >
+                  <span>{languageName(lang)}</span>
+                  <small className={localeReady(lang) ? 'is-ready' : ''}>
+                    {localeReady(lang) ? 'Ready' : 'Missing'}
+                  </small>
+                </button>
+              ))}
+            </div>
+
             <label className="field field--dark">
               <span className="field__label">
-                Title
-                <em>{title.length}/{LIMITS.title}</em>
+                Title · {languageName(activeLang)}
+                <em>
+                  {active.title.length}/{LIMITS.title}
+                </em>
               </span>
               <input
                 type="text"
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                placeholder="e.g. Deep Bite — TAD Anterior Intrusion"
+                value={active.title}
+                onChange={(event) => updateLocale(activeLang, { title: event.target.value })}
+                placeholder={
+                  isArabic
+                    ? 'عنوان الحالة بالعربية'
+                    : 'e.g. Deep Bite — TAD Anterior Intrusion'
+                }
                 maxLength={LIMITS.title}
-                required
                 data-autofocus
               />
             </label>
 
             <label className="field field--dark">
               <span className="field__label">
-                Description
-                <em>{description.length}/{LIMITS.description}</em>
+                Description · {languageName(activeLang)}
+                <em>
+                  {active.description.length}/{LIMITS.description}
+                </em>
               </span>
               <textarea
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                placeholder="What is the case, what are the mechanics, and what should the viewer watch for?"
+                value={active.description}
+                onChange={(event) =>
+                  updateLocale(activeLang, { description: event.target.value })
+                }
+                placeholder={
+                  isArabic
+                    ? 'ما هي الحالة؟ وما الميكانيكا؟ وما الذي يجب أن يلاحظه المشاهد؟'
+                    : 'What is the case, what are the mechanics, and what should the viewer watch for?'
+                }
                 rows={5}
                 maxLength={LIMITS.description}
               />
@@ -577,31 +781,67 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
 
             <label className="field field--dark">
               <span className="field__label">
-                Transcript
-                <em>{transcript.length}/{LIMITS.transcript}</em>
+                Transcript · {languageName(activeLang)}
+                <em>
+                  {active.transcript.length}/{LIMITS.transcript}
+                </em>
               </span>
               <textarea
-                value={transcript}
-                onChange={(event) => setTranscript(event.target.value)}
-                placeholder="Optional. Paste the narration or caption text — it makes the reel accessible, searchable and citable."
+                value={active.transcript}
+                onChange={(event) =>
+                  updateLocale(activeLang, { transcript: event.target.value })
+                }
+                placeholder={
+                  isArabic
+                    ? 'اختياري. الصق النص المرافق أو التعليقات — يجعله متاحًا وقابلًا للبحث والاقتباس.'
+                    : 'Optional. Paste the narration or caption text — it makes the reel accessible, searchable and citable.'
+                }
                 rows={4}
                 maxLength={LIMITS.transcript}
               />
               <p className="field__hint">
-                Shown in the player and included in the structured data, RSS feed and LLM index.
+                Shown in the player and included in the structured data, RSS feed and LLM index for
+                this language.
               </p>
             </label>
 
             <div className="field field--dark">
+              <span className="field__label">Difficulty</span>
+              <div className="segmented" role="group" aria-label="Difficulty">
+                {DIFFICULTIES.map((level) => (
+                  <button
+                    key={level}
+                    type="button"
+                    className={difficulty === level ? 'is-active' : ''}
+                    onClick={() => setDifficulty(level)}
+                    aria-pressed={difficulty === level}
+                  >
+                    {DIFFICULTY_LABELS[level]}
+                  </button>
+                ))}
+              </div>
+              <p className="field__hint">
+                Shared by both languages. Shown as a badge and used for the library&apos;s difficulty
+                filters.
+              </p>
+            </div>
+
+            <div className="field field--dark">
               <span className="field__label">
                 Tags
-                <em>{tags.length}/{LIMITS.tags}</em>
+                <em>
+                  {tags.length}/{LIMITS.tags}
+                </em>
               </span>
               <div className="tag-editor">
                 {tags.map((tag) => (
                   <span key={tag} className="tag-editor__chip">
                     {tag}
-                    <button type="button" onClick={() => setTags((current) => current.filter((item) => item !== tag))} aria-label={`Remove ${tag}`}>
+                    <button
+                      type="button"
+                      onClick={() => setTags((current) => current.filter((item) => item !== tag))}
+                      aria-label={`Remove ${tag}`}
+                    >
                       <X size={12} />
                     </button>
                   </span>
@@ -629,8 +869,8 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
                 </button>
               </div>
               <p className="field__hint">
-                Enter or comma to add. Tags drive filtering and search. {LIMITS.tagLength}{' '}
-                characters max.
+                Enter or comma to add. Tags are shared by both languages and drive filtering and
+                search. {LIMITS.tagLength} characters max.
               </p>
               {suggestions.length > 0 && (
                 <div className="tag-suggestions">
@@ -667,7 +907,7 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
                 </div>
                 <p className="field__hint">
                   {status === 'published'
-                    ? 'Visible in the library and feed as soon as you save.'
+                    ? 'Visible in each language library as soon as its language version is complete.'
                     : 'Only signed-in admins can see this reel.'}
                 </p>
               </div>
@@ -677,7 +917,7 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
                     <Sparkles size={14} aria-hidden="true" />
                     Feature this reel
                   </strong>
-                  <small>Featured reels lead the home page and the start of the feed.</small>
+                  <small>Featured cases lead the home page and the start of the feed.</small>
                 </span>
                 <input
                   type="checkbox"
@@ -712,7 +952,7 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
                 {isEditing
                   ? 'Media can stay as is. Only changed fields are updated.'
                   : status === 'published'
-                    ? 'This reel goes live in the library as soon as you save.'
+                    ? 'Each completed language goes live in its library as soon as you save.'
                     : 'Your reel stays private until it is published.'}
               </span>
             )}
@@ -721,7 +961,11 @@ export function VideoEditor({ video, knownTags, onClose, onSaved }: VideoEditorP
             <button type="button" className="button button--ghost" onClick={requestClose} disabled={busy}>
               Cancel
             </button>
-            <button type="submit" className="button button--mint" disabled={busy || probing}>
+            <button
+              type="submit"
+              className="button button--mint"
+              disabled={busy || active.probing || VIDEO_LANGS.some((lang) => locales[lang].probing)}
+            >
               {busy ? (
                 <>
                   <Loader2 size={15} className="spin" aria-hidden="true" />

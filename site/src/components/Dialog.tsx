@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useBodyLock } from '../lib/hooks';
+import { useT } from '../i18n';
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
@@ -16,6 +17,7 @@ interface DialogProps {
 }
 
 export function Dialog({ open, onClose, label, children, className = '', hideClose = false }: DialogProps) {
+  const t = useT();
   const overlayRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -80,7 +82,12 @@ export function Dialog({ open, onClose, label, children, className = '', hideClo
           {label}
         </h2>
         {!hideClose && (
-          <button type="button" className="dialog-close" onClick={onClose} aria-label="Close dialog">
+          <button
+            type="button"
+            className="dialog-close"
+            onClick={onClose}
+            aria-label={t('common.closeDialog')}
+          >
             <X size={19} />
           </button>
         )}

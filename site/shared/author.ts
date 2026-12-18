@@ -7,10 +7,10 @@
 export const AUTHOR = {
   name: 'Dr. Ali A. Saleem',
   fullName: 'Dr. Ali Abdulkarim Saleem',
-  role: 'Orthodontist',
+  role: 'Dentist',
   location: 'Mosul, Iraq',
   credit: 'Made with love by Dr. Ali A. Saleem in Mosul, Iraq.',
-  bio: 'Orthodontist in Mosul, Iraq. I document clinical movement and build software for the specialty.',
+  bio: 'Dentist in Mosul, Iraq. A programming and 3D graphics hobbyist. I document clinical movement and build software for the specialty. This is one of my projects.',
   clinic: {
     name: 'Alident Clinic',
     tagline: 'Orthodontics and dental implants in Mosul',

@@ -48,3 +48,11 @@ Several agents may work in this workspace at the same time. Keep each case isola
   consumes it, then the docs in `.agents/skills/ortho-simulation/references/`. Types are the contract;
   prose is derived.
 - Scenario modules stay declarative — no Three.js imports, no engine internals.
+
+## orthoreels Site
+
+When asked to upload, edit, translate or publish videos on the `site/` orthoreels library, read
+`.agents/skills/orthoreels-publishing/SKILL.md` first. A case has one shared `id`/`slug` and
+separate English and Arabic videos, titles, descriptions and transcripts, plus a shared
+difficulty level (`basic`/`medium`/`hard`); the studio at `/admin` stays in English. Apply D1
+migrations before deploying site changes.

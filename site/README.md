@@ -1,8 +1,9 @@
-# orthoreels — clinical motion library
+# orthoreels — clinical 3D graphics for orthodontists
 
-A vertical, searchable video library for the orthodontic cases rendered in this repo.
-The public site is a fixed-height, app-like library shelf plus an immersive reel feed; the
-admin studio publishes new cases to Cloudflare.
+A searchable video library for the orthodontic cases rendered in this repo, presented in
+clinical 3D. The public home is a normal vertically scrolling library with prominent
+difficulty navigation; the watch page is an immersive vertical reel feed. The admin studio
+publishes bilingual cases to Cloudflare.
 
 **Live:** [cusp-ortho.alisaleem.workers.dev](https://cusp-ortho.alisaleem.workers.dev)  
 **Studio:** [/admin](https://cusp-ortho.alisaleem.workers.dev/admin)
@@ -17,26 +18,26 @@ admin studio publishes new cases to Cloudflare.
 
 **Public**
 
-- **App shell home:** a left header rail, a centre horizontal reel shelf, and an About/footer rail on the right. Nothing on the home page scrolls vertically.
-- Search and tag filters live in the centre and remain available in every layout, including compact landscape; cards can be browsed horizontally with the wheel, trackpad, touch or shelf arrows.
-- On tablets and phones the header moves to the top, the footer rail becomes a bottom app navbar with **The feed** and **About**, and About opens the author/project sheet.
+- **Library home:** a sticky top bar, then the library itself: a prominent difficulty switcher (All / Basic / Medium / Advanced with live counts), search, tag filters and sort, followed by a responsive card grid. The page scrolls vertically like a normal website — no fixed app viewport, no bottom app navbar and no locked scroll.
+- **Bilingual English / Arabic:** the public site mirrors to RTL on `/ar`, with a language switch in the top bar and another above the like controls on a reel. A first visit to the site follows the browser's preferred language, with the time zone as a fallback; the manual choice is remembered. The studio stays in English.
+- **Difficulty navigation:** every case is graded `basic`, `medium` or `hard`. The library difficulty switcher filters instantly with counts and is reflected in the URL (`/?difficulty=basic`), cards carry a colour-coded difficulty badge, and watch pages show a difficulty badge that links back to that filtered library.
+- Search across title, description, tags and difficulty; filter by any tag and by difficulty; sort by curated, newest, most watched, A–Z or difficulty.
+- On phones the sticky top bar keeps the brand, language switch and feed link; the footer and its About/project links remain in the normal page flow.
 - Deep-indigo brand system inspired by the orthoreels logo (`#312E81`), with lighter indigo tints for contrast and accessibility. Responsive down to 390 px with reduced-motion and keyboard focus support.
-- A use/attribution note in the About/footer rail: videos may be used in projects and lectures with a credit and link back to orthoreels.
-- Search across **title, description and tags**; filter by any tag; sort by curated,
-  newest, most watched or A–Z.
-- Immersive `/watch/<slug>` feed with vertically snapping slides, swipe navigation on
+- A use/attribution note in the footer: videos may be used in projects and lectures with a credit and link back to orthoreels.
+- Immersive `/watch/<slug>` (English) and `/ar/watch/<slug>` (Arabic) feed with vertically snapping slides, swipe navigation on
   touch, up/down arrow navigation, `Space` play/pause, seek, mute, fullscreen, like,
   share, copy link and a keyboard-shortcut sheet. **Clean view** (`V` key or the chevron
   button above the case label) strips every overlay and gradient for a video-only view.
 - Deep-linkable reels with dynamic title, description, Open Graph, Twitter and video
   metadata injected at the edge.
-- **Search and AI discovery:** JSON-LD (`Person`, `WebSite`, `VideoObject`, `ItemPage`,
-  `BreadcrumbList`, `CollectionPage`/`ItemList`), video sitemap extensions, RSS, a
+- **Search and AI discovery:** localized JSON-LD (`Person`, `WebSite`, `VideoObject`, `ItemPage`,
+  `BreadcrumbList`, `CollectionPage`/`ItemList`), `hreflang` alternates, video sitemap extensions, per-language RSS, a
   server-rendered no-JavaScript catalog, `/llms.txt`, `/llms-full.txt`, a machine-readable
   `/catalog.json`, and plain-text transcripts for every reel.
 
-**By [Dr. Ali A. Saleem](https://blog.apexo.app/)** — orthodontist in Mosul, Iraq.
-The About rail and mobile sheet link to his other projects: [Apexo](https://apexo.app),
+**By [Dr. Ali A. Saleem](https://blog.apexo.app/)** — dentist and 3D graphics hobbyist in Mosul, Iraq.
+The footer links to his other projects: [Apexo](https://apexo.app),
 [Shade Master](https://shade.apexo.app/),
 [Cephalometric Analysis](https://cephalometric.apexo.app/),
 [his blog](https://blog.apexo.app/),
@@ -48,10 +49,10 @@ The About rail and mobile sheet link to his other projects: [Apexo](https://apex
 
 - Username/password sign-in backed by Cloudflare secrets, signed HttpOnly session cookie
   and D1-backed login throttling.
+- **English and Arabic video tabs** for the same case: each language has its own drag-and-drop video, poster, title, description and transcript. The case ID, URL slug, difficulty, tags, visibility, featured flag and counters are shared.
 - Drag-and-drop upload with progress, client-side duration/resolution probing and
-  automatic poster capture from the first compelling frame.
-- Title, description, an optional transcript, up to eight tags, draft/published
-  visibility, featured flag.
+  automatic poster capture from the first compelling frame — per language.
+- Difficulty (`Basic` / `Medium` / `Advanced`), up to eight shared tags, draft/published visibility and the featured flag.
 - Edit metadata or replace media; publish/unpublish; feature; copy public link; delete
   from both D1 and R2.
 - Dashboard with published/draft counts, views, likes and R2 storage usage.
@@ -75,33 +76,41 @@ The About rail and mobile sheet link to his other projects: [Apexo](https://apex
 Browser
   ├── /                    Worker → ASSETS /index.html + injected meta
   ├── /watch/:slug         Worker → ASSETS /index.html + per-reel meta
+  ├── /ar, /ar/watch/:slug Worker → ASSETS /index.html + Arabic meta, hreflang
   ├── /admin               Worker → ASSETS /index.html (noindex)
-  ├── /api/videos, /api/tags, /api/videos/:slug/{view,like}
-  ├── /media/{video,poster}/:id?v=...
+  ├── /api/videos?lang=ar, /api/tags?lang=ar, /api/videos/:slug/{view,like}
+  ├── /media/{en|ar}/{video,poster}/:id?v=...   (old unprefixed URLs stay English)
+  ├── /feed.xml, /ar/feed.xml
+  ├── /watch/:slug/transcript.txt, /ar/watch/:slug/transcript.txt
   └── /sitemap.xml, /robots.txt
 
 Worker (worker/index.ts)
   ├── auth.ts       HMAC-signed session, constant-time credential checks, throttling
-  ├── videos.ts     D1 catalog queries, validation, CRUD, view/like counters
+  ├── videos.ts     bilingual D1 catalog queries, validation, CRUD, view/like counters
   ├── media.ts      uploads to R2, signed/public range streaming, cache semantics
   └── http.ts       JSON, cookies, origin checks, LIKE escaping
 
 React app (src/)
-  ├── HomePage      featured stack, search/tag/sort state in the URL
-  ├── WatchPage     snap feed, autoplay coordination, controls, shortcuts
+  ├── HomePage      vertically scrolling grid, difficulty/tag/search/sort state in the URL
+  ├── WatchPage     snap feed, autoplay coordination, controls, shortcuts, language switch
+  ├── i18n/         language provider, browser/time-zone detection, EN/AR dictionaries
   ├── AdminPage     session gate → login or studio
   └── admin/        dashboard, editor, upload/poster pipeline
 ```
 
 ### D1 schema
 
-- `videos` — editorial record, R2 keys, dimensions/duration/size, transcript, status,
-  featured, views, likes, timestamps.
+- `videos` — one row per case. The original columns hold the English video/editorial
+  fields; `*_ar` columns hold the Arabic video, poster, title, description, transcript,
+  dimensions and duration. `difficulty` (`basic` / `medium` / `hard`), status, featured,
+  views, likes and timestamps are shared.
 - `tags`, `video_tags` — many-to-many tags with stable slugs.
 - `login_attempts` — short-lived per-IP throttle for the admin login.
 
-Migrations live in [`migrations/`](./migrations). Both `0001_init.sql` and
-`0002_transcripts.sql` have been applied to the local and remote `cusp-db` database.
+Migrations live in [`migrations/`](./migrations). `0001_init.sql` and
+`0002_transcripts.sql` are the original schema; `0003_bilingual.sql` adds the Arabic
+columns and `0004_difficulty.sql` adds the difficulty column/index. Apply new migrations
+with `pnpm db:migrate:local` / `pnpm db:migrate:remote`.
 
 ### R2 layout
 
@@ -181,6 +190,12 @@ finishing-poster.jpg
 The chapter clips were cut from the full render with the repo's ffmpeg binary; posters were
 taken from the **silent** reel so captions aren't baked into thumbnails.
 
+Each entry in the seed array is the English locale and carries the shared `difficulty`
+(`basic`, `medium` or `hard`); an optional `ar` block adds the Arabic video, poster,
+title, description, transcript and duration for the same case. The script preserves an
+existing Arabic variant when an entry has no `ar` block, and skips a case whose media,
+text and difficulty already match.
+
 ```bash
 # local
 node --env-file=.dev.vars scripts/seed.mjs
@@ -190,27 +205,61 @@ set -a; source .secrets.local; set +a
 ORTHOREELS_BASE_URL=https://cusp-ortho.alisaleem.workers.dev node scripts/seed.mjs
 ```
 
-The script skips any title that already exists, so it is safe to re-run.
+The script is safe to re-run. The full upload checklist, API payload example and
+verification commands live in the
+[orthoreels publishing skill](../.agents/skills/orthoreels-publishing/SKILL.md).
 
 ---
 
 ## Publishing workflow
 
 1. Sign in at `/admin`.
-2. **Upload a reel** — drop an MP4/WebM/MOV (up to 100 MB), then review the auto-captured
-   poster.
-3. Add the title, case note, **transcript**, tags and visibility; optionally feature it.
-   The transcript is strongly recommended: it powers accessibility, the transcript
-   dialog, search-engine understanding and the AI/LLM indexes.
-4. Publish. The reel is visible in the library and feed immediately.
+2. **Upload a reel** and choose the **English** or **Arabic** tab. Each tab has its own
+   MP4/WebM/MOV video (up to 100 MB), auto-captured poster, title, description and
+   transcript. The tabs show **Ready** when a language has a title and video.
+3. Choose the shared **Difficulty** (`Basic`, `Medium` or `Advanced`), then add the shared tags,
+   visibility and featured flag. They apply to both languages. Transcripts in each
+   language feed that language's transcript dialog, search, structured data, RSS, sitemap
+   and LLM index.
+4. Publish. A language appears in its library and feed as soon as its title and video
+   are complete; a missing language simply stays out of that language's library until
+   it is added (the dashboard shows EN/AR readiness pills).
 5. Use the pencil to edit metadata, the eye to unpublish/republish, the star to feature,
-   the link button to copy the public URL, and the bin to delete the reel and its R2 files.
+   the link button to copy the public URL, and the bin to delete the case and both
+   languages' R2 files.
 
-The video is uploaded to R2 first and the editorial record is written to D1 afterwards.
+Videos are uploaded to R2 first and the editorial record is written to D1 afterwards.
 If saving metadata fails after a media upload, retrying reuses the uploaded object rather
-than uploading again.
+than uploading again. English lives at `/watch/<slug>`; Arabic lives at
+`/ar/watch/<slug>`. Editing the English title never changes the shared slug, so both
+language URLs stay stable.
 
 ---
+
+## Languages and RTL
+
+- **URLs:** English is unprefixed (`/`, `/watch/<slug>`); Arabic is prefixed (`/ar`,
+  `/ar/watch/<slug>`). Each language page is crawlable on its own and reciprocally
+  linked with `hreflang` when both variants exist.
+- **First visit:** the stored manual choice wins; otherwise the browser's preferred
+  language decides, with the time zone as a fallback when the browser exposes neither
+  English nor Arabic. Root and watch links redirect to the Arabic variant when it
+  exists; explicit `/ar` URLs are never redirected away.
+- **Switching:** the home top-bar switch and the switch above the like controls on a
+  reel preserve the current case, search, tag and hash. The choice is stored in
+  `localStorage` as `cusp:lang`.
+- **RTL:** `<html lang="ar" dir="rtl">` is set server-side and by the app. Public
+  stylesheets use logical properties for direction-sensitive spacing, borders and
+  positioning, with RTL icon flips for navigational arrows. Arabic copy and display
+  headings use self-hosted Tajawal, with Latin text falling back to Instrument Sans.
+- **Studio:** the dashboard and editor remain English. Content fields are per-language;
+  identity, slug, tags, visibility, featured, views, likes and timestamps are shared.
+- **Machine files:** `/llms.txt`, `/llms-full.txt` and `/catalog.json` include both
+  languages; `sitemap.xml` lists both language URLs and their alternates; each language
+  has its own RSS feed and plain-text transcripts.
+
+The operational upload checklist is in
+[`.agents/skills/orthoreels-publishing/SKILL.md`](../.agents/skills/orthoreels-publishing/SKILL.md).
 
 ## Analytics (PostHog)
 
@@ -276,11 +325,12 @@ It is deliberately easy to replace:
 | Favicon, app icons | `public/logo.svg`, `public/icon-192.png`, `public/icon-512.png`, `public/apple-touch-icon.png` |
 | Social preview | `public/og-default.jpg` |
 | PWA metadata | `public/manifest.webmanifest` |
-| Visual system | [`src/styles/base.css`](./src/styles/base.css) (tokens at the top) and [`src/styles/home.css`](./src/styles/home.css) (app shell) |
+| Visual system | [`src/styles/base.css`](./src/styles/base.css) (tokens at the top; shared badges/cards) and [`src/styles/home.css`](./src/styles/home.css) (top bar, library grid, footer) |
 | Worker name / URL | [`wrangler.jsonc`](./wrangler.jsonc) `name` |
 
 The typeface pair is Instrument Serif + Instrument Sans (SIL OFL), self-hosted in
-`public/fonts/`. Icons are Lucide (ISC).
+`public/fonts/`. Arabic copy uses Tajawal (SIL OFL, self-hosted there). Icons are
+Lucide (ISC).
 
 ---
 
@@ -292,18 +342,26 @@ research agents:
 - Every home/watch document is server-rendered by the Worker with canonical metadata,
   Open Graph/Twitter tags, preload hints and a complete no-JS fallback catalog inside
   `#root`. React replaces it with the interactive app when JavaScript loads; non-JS users
-  and simple scrapers still get the titles, descriptions, tags, links, posters and video.
+  and simple scrapers still get the titles, descriptions, tags, links, posters and video in
+  the language of the URL.
+- Arabic documents are served at `/ar` and `/ar/watch/<slug>` with `lang="ar" dir="rtl"`,
+  Arabic meta, Open Graph locale `ar_IQ` and reciprocal `hreflang` links (`en`, `ar`,
+  `x-default`) whenever the other language variant exists.
 - JSON-LD is injected into the `<head>` with a per-request CSP nonce. It models the author
   as a `Person` (with `sameAs` to all projects, Instagram, GitHub and the clinic), the site as a
-  `WebSite`, each reel as a `VideoObject` with a transcript, plus `ItemPage`,
+  `WebSite`, each reel as a `VideoObject` with a transcript and `educationalLevel`
+  (difficulty), plus `ItemPage`,
   `BreadcrumbList` and `CollectionPage`/`ItemList` nodes.
-- `sitemap.xml` includes the Google **video sitemap** extension: thumbnail, content URL,
-  title, description, duration, publication date and tags.
+- `sitemap.xml` includes the Google **video sitemap** extension for every published
+  language variant (thumbnail, language-specific content URL, title, description,
+  duration, publication date and tags) plus `xhtml:link` `hreflang` alternates.
 - `/llms.txt` is a concise index for LLM retrieval; `/llms-full.txt` includes full
   descriptions and transcripts. `/catalog.json` is a clean JSON representation for
-  agents that prefer structured data. `/feed.xml` is an RSS 2.0 feed.
-- `/watch/<slug>/transcript.txt` exposes each transcript as plain text, and every watch
-  page links to it with `<link rel="alternate" type="text/plain">`.
+  agents that prefer structured data (both include difficulty). `/feed.xml` and
+  `/ar/feed.xml` are RSS 2.0 feeds in English and Arabic.
+- `/watch/<slug>/transcript.txt` and `/ar/watch/<slug>/transcript.txt` expose each
+  transcript as plain text, and every watch page links to its own language's transcript
+  with `<link rel="alternate" type="text/plain">`.
 - Machine endpoints are CORS-open and cache for an hour.
 - `robots.txt` allows public content to be crawled by search and AI agents. It currently
   sends `Content-Signal: search=yes, ai-input=yes, ai-train=yes` (permissive; edit to suit your policy); change or remove that
@@ -323,10 +381,14 @@ research agents:
 | `/llms-full.txt` | Full descriptions and transcripts |
 | `/catalog.json` | Structured JSON catalog with transcripts and media URLs |
 | `/feed.xml` | RSS 2.0 for readers and crawlers |
-| `/watch/<slug>/transcript.txt` | Plain-text transcript |
+| `/ar/feed.xml` | Arabic RSS 2.0 |
+| `/watch/<slug>/transcript.txt` | English plain-text transcript |
+| `/ar/watch/<slug>/transcript.txt` | Arabic plain-text transcript |
 | `/robots.txt` | Crawl policy, AI crawlers, Content-Signal, sitemap location |
 
-When you add or edit a reel, the transcript field in the studio feeds all of these.
+When you add or edit a reel, the transcript field for each language in the studio feeds
+all of these (the English transcript feeds the English indexes; the Arabic transcript
+feeds the Arabic indexes).
 
 ## Security and operations
 
@@ -394,13 +456,13 @@ pauses off-screen videos.
 
 Public:
 
-- `GET /api/videos?q=&tag=&sort=&limit=&offset=`
-- `GET /api/videos/:slug`
-- `GET /api/tags`
+- `GET /api/videos?q=&tag=&difficulty=basic|medium|hard&sort=curated|newest|views|title|difficulty&limit=&offset=&lang=en|ar`
+- `GET /api/videos/:slug?lang=en|ar`
+- `GET /api/tags?lang=en|ar`
 - `POST /api/videos/:slug/view`
 - `POST /api/videos/:slug/like` (`{"action":"like"|"unlike"}`)
-- `GET /watch/:slug/transcript.txt`
-- `GET /llms.txt`, `GET /llms-full.txt`, `GET /catalog.json`, `GET /feed.xml`
+- `GET /watch/:slug/transcript.txt`, `GET /ar/watch/:slug/transcript.txt`
+- `GET /llms.txt`, `GET /llms-full.txt`, `GET /catalog.json`, `GET /feed.xml`, `GET /ar/feed.xml`
 
 Admin (session cookie required):
 
@@ -408,6 +470,44 @@ Admin (session cookie required):
 - `GET /api/admin/videos`, `GET /api/admin/stats`, `GET /api/admin/analytics`
 - `POST /api/admin/media?kind=video|poster&filename=...` (raw stream body)
 - `POST /api/admin/videos`, `PATCH /api/admin/videos/:id`, `DELETE /api/admin/videos/:id`
+
+Admin video write payloads use `locales`. `en` and `ar` each carry their own
+`title`, `description`, `transcript`, video/poster keys and duration/dimensions; `null`
+removes that variant and an omitted key preserves the existing one:
+
+```json
+{
+  "difficulty": "hard",
+  "tags": ["Deep Bite", "TADs"],
+  "status": "published",
+  "featured": false,
+  "locales": {
+    "en": {
+      "title": "Deep Bite — TAD Anterior Intrusion",
+      "description": "…",
+      "transcript": "…",
+      "videoKey": "videos/2026/12/<uuid>.mp4",
+      "posterKey": "posters/2026/12/<uuid>.jpg",
+      "durationSeconds": 89.5,
+      "width": 1080,
+      "height": 1920
+    },
+    "ar": {
+      "title": "العضة العميقة — الإدخال الأمامي",
+      "description": "…",
+      "transcript": "…",
+      "videoKey": "videos/2026/12/<uuid>.mp4",
+      "posterKey": "posters/2026/12/<uuid>.jpg",
+      "durationSeconds": 91,
+      "width": 1080,
+      "height": 1920
+    }
+  }
+}
+```
+
+The legacy single-language payload (`title`, `description`, `transcript` at the top
+level) is still accepted as an English-only case for scripts and old clients.
 
 ---
 
@@ -424,3 +524,8 @@ Admin (session cookie required):
   wait ten minutes if the D1 throttle was triggered by failed attempts.
 - **Media 404s for a draft** — drafts are only served with an admin cookie; publish the
   reel or sign in.
+- **`/ar/watch/<slug>` returns 404 while the English page works** — that case has no
+  complete Arabic variant yet (Arabic title and video object are both required). Add it
+  in the Arabic tab of the studio; the English page stays live meanwhile.
+- **A new migration is needed after pulling** — run `pnpm db:migrate:local` for local
+  development and `pnpm db:migrate:remote` before deploying.

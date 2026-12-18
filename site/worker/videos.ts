@@ -1,30 +1,45 @@
 import type {
   AdminStats,
   AdminVideo,
+  AdminVideoLocale,
+  Difficulty,
   PublicVideo,
   SortKey,
   TagSummary,
+  VideoLang,
   VideoStatus
 } from '../shared/types';
-import { LIMITS, POSTER_TYPES, VIDEO_TYPES } from '../shared/types';
+import { LIMITS, POSTER_TYPES, VIDEO_TYPES, VIDEO_LANGS, isDifficulty } from '../shared/types';
 import type { Env } from './auth';
 import { escapeLike, isRecord } from './http';
 
 export interface VideoRow {
   id: string;
   slug: string;
+  difficulty: Difficulty;
   title: string;
   description: string;
   transcript: string;
+  title_ar: string;
+  description_ar: string;
+  transcript_ar: string;
   status: VideoStatus;
   video_key: string;
   poster_key: string | null;
   preview_key: string | null;
+  video_key_ar: string | null;
+  poster_key_ar: string | null;
+  preview_key_ar: string | null;
   mime_type: string;
   size_bytes: number;
   duration_seconds: number;
   width: number;
   height: number;
+  mime_type_ar: string;
+  size_bytes_ar: number;
+  duration_seconds_ar: number;
+  width_ar: number;
+  height_ar: number;
   featured: number;
   views: number;
   likes: number;
@@ -34,13 +49,10 @@ export interface VideoRow {
   tags_json: string;
 }
 
-export interface VideoDraftInput {
+export interface VideoLocaleInput {
   title: string;
   description: string;
-  tags: string[];
   transcript: string;
-  status: VideoStatus;
-  featured: boolean;
   videoKey?: string;
   posterKey?: string | null;
   previewKey?: string | null;
@@ -49,14 +61,25 @@ export interface VideoDraftInput {
   height?: number;
 }
 
+export interface VideoDraftInput {
+  tags?: string[];
+  status?: VideoStatus;
+  featured?: boolean;
+  difficulty?: Difficulty;
+  /** `null` removes that language variant; omitted keys preserve existing data. */
+  locales?: Partial<Record<VideoLang, VideoLocaleInput | null>>;
+}
+
 export interface VideoListOptions {
   tag?: string;
   q?: string;
+  difficulty?: Difficulty;
   sort?: SortKey;
   limit?: number;
   offset?: number;
   includeDrafts?: boolean;
   status?: VideoStatus | 'all';
+  lang?: VideoLang;
 }
 
 export interface MediaRecord {
@@ -66,7 +89,7 @@ export interface MediaRecord {
   status: VideoStatus;
   updated_at: string;
   mime_type: string;
-  video_key: string;
+  video_key: string | null;
   poster_key: string | null;
   preview_key: string | null;
 }
@@ -81,15 +104,7 @@ const TAG_ARRAY = `COALESCE((
   ) AS x
 ), '[]')`;
 
-const PUBLIC_COLUMNS = `
-  v.id, v.slug, v.title, v.description, v.transcript, v.duration_seconds, v.width, v.height,
-  v.featured, v.views, v.likes, v.created_at, v.updated_at, v.published_at,
-  v.poster_key, v.preview_key, ${TAG_ARRAY} AS tags_json
-`;
-
-const ADMIN_COLUMNS = `
-  ${PUBLIC_COLUMNS}, v.status, v.video_key, v.mime_type, v.size_bytes
-`;
+const COLUMNS = `v.*, ${TAG_ARRAY} AS tags_json`;
 
 function parseTagsJson(value: string): string[] {
   try {
@@ -106,18 +121,88 @@ function mediaVersion(updatedAt: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-export function toPublicVideo(row: VideoRow): PublicVideo {
+function mediaUrl(lang: VideoLang, kind: 'video' | 'poster' | 'preview', id: string, version: number): string {
+  return `/media/${lang}/${kind}/${id}?v=${version}`;
+}
+
+function hasKey(key: string | null | undefined): key is string {
+  return typeof key === 'string' && key.length > 0;
+}
+
+function localeComplete(row: VideoRow, lang: VideoLang): boolean {
+  return lang === 'ar'
+    ? row.title_ar.trim().length > 0 && hasKey(row.video_key_ar)
+    : row.title.trim().length > 0 && hasKey(row.video_key);
+}
+
+function availableLanguages(row: VideoRow): VideoLang[] {
+  return VIDEO_LANGS.filter((lang) => localeComplete(row, lang));
+}
+
+function completeCondition(lang: VideoLang): string {
+  return lang === 'ar'
+    ? `v.title_ar <> '' AND v.video_key_ar IS NOT NULL AND v.video_key_ar <> ''`
+    : `v.title <> '' AND v.video_key IS NOT NULL AND v.video_key <> ''`;
+}
+
+function titleColumn(lang: VideoLang): string {
+  return lang === 'ar' ? 'v.title_ar' : 'v.title';
+}
+
+function descriptionColumn(lang: VideoLang): string {
+  return lang === 'ar' ? 'v.description_ar' : 'v.description';
+}
+
+export function toPublicVideo(row: VideoRow, lang: VideoLang = 'en'): PublicVideo {
   const version = mediaVersion(row.updated_at);
+  const fields =
+    lang === 'ar'
+      ? {
+          title: row.title_ar,
+          description: row.description_ar,
+          transcript: row.transcript_ar,
+          durationSeconds: row.duration_seconds_ar,
+          width: row.width_ar,
+          height: row.height_ar,
+          videoKey: row.video_key_ar,
+          posterKey: row.poster_key_ar,
+          previewKey: row.preview_key_ar
+        }
+      : {
+          title: row.title,
+          description: row.description,
+          transcript: row.transcript,
+          durationSeconds: row.duration_seconds,
+          width: row.width,
+          height: row.height,
+          videoKey: row.video_key,
+          posterKey: row.poster_key,
+          previewKey: row.preview_key
+        };
+
+  let posterUrl = hasKey(fields.posterKey) ? mediaUrl(lang, 'poster', row.id, version) : null;
+  if (!posterUrl && lang === 'ar' && hasKey(row.poster_key)) {
+    // The Arabic case can borrow the English poster until its own is uploaded.
+    posterUrl = mediaUrl('en', 'poster', row.id, version);
+  }
+
+  let previewUrl = hasKey(fields.previewKey) ? mediaUrl(lang, 'preview', row.id, version) : null;
+  if (!previewUrl && lang === 'ar' && hasKey(row.preview_key)) {
+    previewUrl = mediaUrl('en', 'preview', row.id, version);
+  }
+
   return {
     id: row.id,
     slug: row.slug,
-    title: row.title,
-    description: row.description,
+    lang,
+    difficulty: row.difficulty,
+    title: fields.title,
+    description: fields.description,
     tags: parseTagsJson(row.tags_json),
-    transcript: row.transcript,
-    durationSeconds: row.duration_seconds,
-    width: row.width,
-    height: row.height,
+    transcript: fields.transcript,
+    durationSeconds: fields.durationSeconds,
+    width: fields.width,
+    height: fields.height,
     featured: Boolean(row.featured),
     views: row.views,
     likes: row.likes,
@@ -125,44 +210,98 @@ export function toPublicVideo(row: VideoRow): PublicVideo {
     publishedAt: row.published_at,
     updatedAt: row.updated_at,
     mediaVersion: version,
-    videoUrl: `/media/video/${row.id}?v=${version}`,
-    posterUrl: row.poster_key ? `/media/poster/${row.id}?v=${version}` : null,
-    previewUrl: row.preview_key ? `/media/preview/${row.id}?v=${version}` : null
+    videoUrl: hasKey(fields.videoKey) ? mediaUrl(lang, 'video', row.id, version) : '',
+    posterUrl,
+    previewUrl,
+    languages: availableLanguages(row)
+  };
+}
+
+function adminLocale(row: VideoRow, lang: VideoLang): AdminVideoLocale {
+  const version = mediaVersion(row.updated_at);
+  const fields =
+    lang === 'ar'
+      ? {
+          title: row.title_ar,
+          description: row.description_ar,
+          transcript: row.transcript_ar,
+          videoKey: row.video_key_ar,
+          posterKey: row.poster_key_ar,
+          previewKey: row.preview_key_ar,
+          mimeType: row.mime_type_ar,
+          sizeBytes: row.size_bytes_ar,
+          durationSeconds: row.duration_seconds_ar,
+          width: row.width_ar,
+          height: row.height_ar
+        }
+      : {
+          title: row.title,
+          description: row.description,
+          transcript: row.transcript,
+          videoKey: row.video_key,
+          posterKey: row.poster_key,
+          previewKey: row.preview_key,
+          mimeType: row.mime_type,
+          sizeBytes: row.size_bytes,
+          durationSeconds: row.duration_seconds,
+          width: row.width,
+          height: row.height
+        };
+
+  return {
+    ...fields,
+    complete: localeComplete(row, lang),
+    videoUrl: hasKey(fields.videoKey) ? mediaUrl(lang, 'video', row.id, version) : null,
+    posterUrl: hasKey(fields.posterKey) ? mediaUrl(lang, 'poster', row.id, version) : null,
+    previewUrl: hasKey(fields.previewKey) ? mediaUrl(lang, 'preview', row.id, version) : null
   };
 }
 
 export function toAdminVideo(row: VideoRow): AdminVideo {
   return {
-    ...toPublicVideo(row),
+    id: row.id,
+    slug: row.slug,
+    difficulty: row.difficulty,
+    tags: parseTagsJson(row.tags_json),
     status: row.status,
-    videoKey: row.video_key,
-    posterKey: row.poster_key,
-    previewKey: row.preview_key,
-    mimeType: row.mime_type,
-    sizeBytes: row.size_bytes
+    featured: Boolean(row.featured),
+    views: row.views,
+    likes: row.likes,
+    createdAt: row.created_at,
+    publishedAt: row.published_at,
+    updatedAt: row.updated_at,
+    mediaVersion: mediaVersion(row.updated_at),
+    locales: {
+      en: adminLocale(row, 'en'),
+      ar: adminLocale(row, 'ar')
+    }
   };
 }
 
-function orderBy(sort: SortKey | undefined): string {
+function orderBy(sort: SortKey | undefined, lang: VideoLang): string {
   switch (sort) {
     case 'newest':
       return 'COALESCE(v.published_at, v.created_at) DESC';
     case 'views':
       return 'v.views DESC, COALESCE(v.published_at, v.created_at) DESC';
     case 'title':
-      return 'v.title COLLATE NOCASE ASC';
+      return `${titleColumn(lang)} COLLATE NOCASE ASC`;
+    case 'difficulty':
+      return `CASE v.difficulty WHEN 'basic' THEN 0 WHEN 'medium' THEN 1 WHEN 'hard' THEN 2 ELSE 3 END ASC, COALESCE(v.published_at, v.created_at) DESC`;
     case 'curated':
     default:
       return 'v.featured DESC, COALESCE(v.published_at, v.created_at) DESC';
   }
 }
 
-export async function listVideos(env: Env, options: VideoListOptions = {}): Promise<PublicVideo[]> {
+async function queryVideos(env: Env, options: VideoListOptions): Promise<VideoRow[]> {
+  const lang = options.lang ?? 'en';
   const where: string[] = [];
   const params: unknown[] = [];
 
   if (!options.includeDrafts) {
     where.push(`v.status = 'published'`);
+    where.push(completeCondition(lang));
   } else if (options.status && options.status !== 'all') {
     where.push('v.status = ?');
     params.push(options.status);
@@ -177,11 +316,16 @@ export async function listVideos(env: Env, options: VideoListOptions = {}): Prom
     params.push(normalizedTag);
   }
 
+  if (options.difficulty) {
+    where.push('v.difficulty = ?');
+    params.push(options.difficulty);
+  }
+
   const query = options.q?.trim();
   if (query) {
     const like = `%${escapeLike(query)}%`;
     where.push(`(
-      v.title LIKE ? ESCAPE '\\' OR v.description LIKE ? ESCAPE '\\' OR EXISTS (
+      ${titleColumn(lang)} LIKE ? ESCAPE '\\' OR ${descriptionColumn(lang)} LIKE ? ESCAPE '\\' OR EXISTS (
         SELECT 1 FROM video_tags qvt JOIN tags qt ON qt.id = qvt.tag_id
         WHERE qvt.video_id = v.id AND qt.name LIKE ? ESCAPE '\\'
       )
@@ -191,65 +335,94 @@ export async function listVideos(env: Env, options: VideoListOptions = {}): Prom
 
   const limit = Math.min(200, Math.max(1, options.limit ?? 100));
   const offset = Math.max(0, options.offset ?? 0);
-  const columns = options.includeDrafts ? ADMIN_COLUMNS : PUBLIC_COLUMNS;
   const sql = `
-    SELECT ${columns}
+    SELECT ${COLUMNS}
     FROM videos v
     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-    ORDER BY ${orderBy(options.sort)}
+    ORDER BY ${orderBy(options.sort, lang)}
     LIMIT ? OFFSET ?
   `;
   const result = await env.DB.prepare(sql)
     .bind(...params, limit, offset)
     .all<VideoRow>();
-  return (result.results ?? []).map(options.includeDrafts ? toAdminVideo : toPublicVideo);
+  return result.results ?? [];
+}
+
+export async function listVideos(env: Env, options: VideoListOptions = {}): Promise<PublicVideo[]> {
+  const lang = options.lang ?? 'en';
+  const rows = await queryVideos(env, { ...options, includeDrafts: false });
+  return rows.map((row) => toPublicVideo(row, lang));
 }
 
 export async function listAdminVideos(
   env: Env,
   options: { status?: VideoStatus | 'all'; q?: string } = {}
 ): Promise<AdminVideo[]> {
-  return (await listVideos(env, {
+  const rows = await queryVideos(env, {
     includeDrafts: true,
     status: options.status ?? 'all',
     q: options.q,
     limit: 200,
     sort: 'newest'
-  })) as AdminVideo[];
+  });
+  return rows.map(toAdminVideo);
 }
 
-export async function getPublicVideoBySlug(env: Env, slug: string): Promise<PublicVideo | null> {
+export async function getPublicVideoBySlug(
+  env: Env,
+  slug: string,
+  lang: VideoLang = 'en'
+): Promise<PublicVideo | null> {
   const row = await env.DB.prepare(
-    `SELECT ${PUBLIC_COLUMNS} FROM videos v WHERE v.slug = ? AND v.status = 'published' LIMIT 1`
+    `SELECT ${COLUMNS} FROM videos v
+     WHERE v.slug = ? AND v.status = 'published' AND ${completeCondition(lang)}
+     LIMIT 1`
   )
     .bind(slug)
     .first<VideoRow>();
-  return row ? toPublicVideo(row) : null;
+  return row ? toPublicVideo(row, lang) : null;
 }
 
 export async function getAdminVideoById(env: Env, id: string): Promise<AdminVideo | null> {
-  const row = await env.DB.prepare(`SELECT ${ADMIN_COLUMNS} FROM videos v WHERE v.id = ? LIMIT 1`)
+  const row = await env.DB.prepare(`SELECT ${COLUMNS} FROM videos v WHERE v.id = ? LIMIT 1`)
     .bind(id)
     .first<VideoRow>();
   return row ? toAdminVideo(row) : null;
 }
 
-export async function getMediaRecord(env: Env, id: string): Promise<MediaRecord | null> {
-  const row = await env.DB.prepare(
-    `SELECT id, slug, title, status, updated_at, mime_type, video_key, poster_key, preview_key
-     FROM videos WHERE id = ? LIMIT 1`
-  )
-    .bind(id)
-    .first<MediaRecord>();
+export async function getMediaRecord(
+  env: Env,
+  id: string,
+  lang: VideoLang = 'en'
+): Promise<MediaRecord | null> {
+  const row =
+    lang === 'ar'
+      ? await env.DB.prepare(
+          `SELECT
+             id, slug, COALESCE(NULLIF(title_ar, ''), title) AS title, status, updated_at,
+             mime_type_ar AS mime_type, video_key_ar AS video_key,
+             poster_key_ar AS poster_key, preview_key_ar AS preview_key
+           FROM videos WHERE id = ? LIMIT 1`
+        )
+          .bind(id)
+          .first<MediaRecord>()
+      : await env.DB.prepare(
+          `SELECT
+             id, slug, title, status, updated_at, mime_type,
+             video_key, poster_key, preview_key
+           FROM videos WHERE id = ? LIMIT 1`
+        )
+          .bind(id)
+          .first<MediaRecord>();
   return row ?? null;
 }
 
-export async function listTags(env: Env): Promise<TagSummary[]> {
+export async function listTags(env: Env, lang: VideoLang = 'en'): Promise<TagSummary[]> {
   const result = await env.DB.prepare(
     `SELECT t.name, t.slug, COUNT(vt.video_id) AS count
      FROM tags t
      JOIN video_tags vt ON vt.tag_id = t.id
-     JOIN videos v ON v.id = vt.video_id AND v.status = 'published'
+     JOIN videos v ON v.id = vt.video_id AND v.status = 'published' AND ${completeCondition(lang)}
      GROUP BY t.id
      ORDER BY count DESC, t.name COLLATE NOCASE ASC`
   ).all<TagSummary>();
@@ -264,7 +437,7 @@ export async function getAdminStats(env: Env): Promise<AdminStats> {
        COALESCE(SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END), 0) AS drafts,
        COALESCE(SUM(views), 0) AS views,
        COALESCE(SUM(likes), 0) AS likes,
-       COALESCE(SUM(size_bytes), 0) AS mediaBytes
+       COALESCE(SUM(size_bytes + size_bytes_ar), 0) AS mediaBytes
      FROM videos`
   ).first<AdminStats>();
   return row ?? { total: 0, published: 0, drafts: 0, views: 0, likes: 0, mediaBytes: 0 };
@@ -375,9 +548,14 @@ function sanitizeTranscript(value: unknown): string | null {
   return transcript;
 }
 
-function numberInRange(value: unknown, min: number, max: number, fallback: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+function optionalNumber(value: unknown, min: number, max: number): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
   return Math.min(max, Math.max(min, value));
+}
+
+function optionalDimension(value: unknown): number | undefined {
+  const parsed = optionalNumber(value, 0, 10_000);
+  return parsed === undefined ? undefined : Math.round(parsed);
 }
 
 export interface ParseResult {
@@ -385,53 +563,106 @@ export interface ParseResult {
   error?: string;
 }
 
-export function parseVideoInput(body: unknown): ParseResult {
-  if (!isRecord(body)) return { error: 'Expected a JSON object.' };
+function localeLabel(lang: VideoLang): string {
+  return lang === 'ar' ? 'Arabic' : 'English';
+}
 
-  const title = sanitizeTitle(body.title);
-  if (!title) return { error: `Title is required and must be ${LIMITS.title} characters or fewer.` };
+function parseLocaleInput(raw: unknown, lang: VideoLang): { value?: VideoLocaleInput; error?: string } {
+  if (!isRecord(raw)) return { error: `The ${localeLabel(lang)} version must be an object.` };
 
-  const description = sanitizeDescription(body.description ?? '');
+  const title = sanitizeTitle(raw.title);
+  if (!title) {
+    return {
+      error: `${localeLabel(lang)} title is required and must be ${LIMITS.title} characters or fewer.`
+    };
+  }
+
+  const description = sanitizeDescription(raw.description ?? '');
   if (description === null) {
-    return { error: `Description must be ${LIMITS.description} characters or fewer.` };
+    return { error: `${localeLabel(lang)} description must be ${LIMITS.description} characters or fewer.` };
   }
 
-  const tags = normalizeTags(body.tags ?? []);
-  if (!tags) return { error: 'Tags must be a list of strings.' };
-
-  const transcript = sanitizeTranscript(body.transcript ?? '');
+  const transcript = sanitizeTranscript(raw.transcript ?? '');
   if (transcript === null) {
-    return { error: `Transcript must be ${LIMITS.transcript} characters or fewer.` };
+    return { error: `${localeLabel(lang)} transcript must be ${LIMITS.transcript} characters or fewer.` };
   }
 
-  const status: VideoStatus = body.status === 'published' ? 'published' : 'draft';
-  const featured = body.featured === true;
-  const videoKey = typeof body.videoKey === 'string' && body.videoKey ? body.videoKey : undefined;
+  const textKey = (value: unknown): string | undefined =>
+    typeof value === 'string' && value.length > 0 ? value : undefined;
+
   const posterKey =
-    body.posterKey === null ? null : typeof body.posterKey === 'string' && body.posterKey ? body.posterKey : undefined;
+    raw.posterKey === null ? null : textKey(raw.posterKey);
   const previewKey =
-    body.previewKey === null
-      ? null
-      : typeof body.previewKey === 'string' && body.previewKey
-        ? body.previewKey
-        : undefined;
+    raw.previewKey === null ? null : textKey(raw.previewKey);
 
   return {
     value: {
       title,
       description,
-      tags,
       transcript,
-      status,
-      featured,
-      videoKey,
+      videoKey: textKey(raw.videoKey),
       posterKey,
       previewKey,
-      durationSeconds: numberInRange(body.durationSeconds, 0, 60 * 60 * 6, 0),
-      width: Math.round(numberInRange(body.width, 0, 10_000, 0)),
-      height: Math.round(numberInRange(body.height, 0, 10_000, 0))
+      durationSeconds: optionalNumber(raw.durationSeconds, 0, 60 * 60 * 6),
+      width: optionalDimension(raw.width),
+      height: optionalDimension(raw.height)
     }
   };
+}
+
+export function parseVideoInput(body: unknown): ParseResult {
+  if (!isRecord(body)) return { error: 'Expected a JSON object.' };
+
+  let tags: string[] | undefined;
+  if (body.tags !== undefined) {
+    const parsedTags = normalizeTags(body.tags ?? []);
+    if (!parsedTags) return { error: 'Tags must be a list of strings.' };
+    tags = parsedTags;
+  }
+
+  let status: VideoStatus | undefined;
+  if (body.status !== undefined) {
+    status = body.status === 'published' ? 'published' : 'draft';
+  }
+  let featured: boolean | undefined;
+  if (body.featured !== undefined) featured = body.featured === true;
+  let difficulty: Difficulty | undefined;
+  if (body.difficulty !== undefined) {
+    if (!isDifficulty(body.difficulty)) {
+      return { error: 'Difficulty must be basic, medium or hard.' };
+    }
+    difficulty = body.difficulty;
+  }
+
+  const locales: Partial<Record<VideoLang, VideoLocaleInput | null>> = {};
+
+  if (body.locales === undefined && typeof body.title === 'string') {
+    // Backwards-compatible single-language payload (older studio clients/scripts).
+    const parsed = parseLocaleInput(body, 'en');
+    if (!parsed.value) return { error: parsed.error };
+    locales.en = parsed.value;
+  } else {
+    const rawLocales = body.locales;
+    if (rawLocales === undefined || rawLocales === null) {
+      // Shared fields only; valid for an update, rejected by createVideo.
+    } else if (!isRecord(rawLocales)) {
+      return { error: 'Locales must be an object.' };
+    } else {
+      for (const lang of VIDEO_LANGS) {
+        if (!(lang in rawLocales)) continue;
+        const raw = rawLocales[lang];
+        if (raw === null) {
+          locales[lang] = null;
+          continue;
+        }
+        const parsed = parseLocaleInput(raw, lang);
+        if (!parsed.value) return { error: parsed.error };
+        locales[lang] = parsed.value;
+      }
+    }
+  }
+
+  return { value: { tags, status, featured, difficulty, locales } };
 }
 
 interface ResolvedMedia {
@@ -450,18 +681,25 @@ async function assertKeyKind(env: Env, key: string, kind: 'video' | 'poster' | '
   return head;
 }
 
-async function resolveMedia(
+async function resolveLocaleMedia(
   env: Env,
-  input: VideoDraftInput,
-  existing: AdminVideo | null
+  input: VideoLocaleInput,
+  existing: AdminVideoLocale | null
 ): Promise<ResolvedMedia> {
-  const videoKey = input.videoKey ?? existing?.videoKey;
-  if (!videoKey) throw new Error('A video file is required.');
+  const videoKey = input.videoKey ?? existing?.videoKey ?? undefined;
+  if (!videoKey) throw new Error('A video file is required for each language version.');
+
   const isNewVideo = !existing || videoKey !== existing.videoKey;
-  const videoHead = isNewVideo ? await assertKeyKind(env, videoKey, 'video') : null;
-  const mimeType = videoHead?.httpMetadata?.contentType ?? existing?.mimeType ?? 'video/mp4';
-  if (!(VIDEO_TYPES as readonly string[]).includes(mimeType)) {
-    throw new Error('That video format is not supported. Use MP4, WebM or MOV.');
+  let mimeType = existing?.mimeType ?? 'video/mp4';
+  let sizeBytes = existing?.sizeBytes ?? 0;
+
+  if (isNewVideo) {
+    const videoHead = await assertKeyKind(env, videoKey, 'video');
+    mimeType = videoHead.httpMetadata?.contentType ?? 'video/mp4';
+    sizeBytes = videoHead.size;
+    if (!(VIDEO_TYPES as readonly string[]).includes(mimeType)) {
+      throw new Error('That video format is not supported. Use MP4, WebM or MOV.');
+    }
   }
 
   let posterKey: string | null;
@@ -471,10 +709,12 @@ async function resolveMedia(
     posterKey = null;
   } else {
     posterKey = input.posterKey;
-    const head = await assertKeyKind(env, posterKey, 'poster');
-    const contentType = head.httpMetadata?.contentType ?? '';
-    if (!(POSTER_TYPES as readonly string[]).includes(contentType)) {
-      throw new Error('The poster must be a JPEG, PNG or WebP image.');
+    if (posterKey !== existing?.posterKey) {
+      const head = await assertKeyKind(env, posterKey, 'poster');
+      const contentType = head.httpMetadata?.contentType ?? '';
+      if (!(POSTER_TYPES as readonly string[]).includes(contentType)) {
+        throw new Error('The poster must be a JPEG, PNG or WebP image.');
+      }
     }
   }
 
@@ -485,16 +725,12 @@ async function resolveMedia(
     previewKey = null;
   } else {
     previewKey = input.previewKey;
-    await assertKeyKind(env, previewKey, 'preview');
+    if (previewKey !== existing?.previewKey) {
+      await assertKeyKind(env, previewKey, 'preview');
+    }
   }
 
-  return {
-    videoKey,
-    posterKey,
-    previewKey,
-    mimeType,
-    sizeBytes: videoHead?.size ?? existing?.sizeBytes ?? 0
-  };
+  return { videoKey, posterKey, previewKey, mimeType, sizeBytes };
 }
 
 async function resolveTagIds(env: Env, names: string[]): Promise<number[]> {
@@ -517,37 +753,251 @@ async function pruneOrphanTags(env: Env): Promise<void> {
   await env.DB.prepare('DELETE FROM tags WHERE id NOT IN (SELECT DISTINCT tag_id FROM video_tags)').run();
 }
 
+interface LocaleState {
+  title: string;
+  description: string;
+  transcript: string;
+  videoKey: string | null;
+  posterKey: string | null;
+  previewKey: string | null;
+  mimeType: string;
+  sizeBytes: number;
+  durationSeconds: number;
+  width: number;
+  height: number;
+}
+
+function emptyLocaleState(): LocaleState {
+  return {
+    title: '',
+    description: '',
+    transcript: '',
+    videoKey: null,
+    posterKey: null,
+    previewKey: null,
+    mimeType: 'video/mp4',
+    sizeBytes: 0,
+    durationSeconds: 0,
+    width: 0,
+    height: 0
+  };
+}
+
+function localeStateFromAdmin(locale: AdminVideoLocale): LocaleState {
+  return {
+    title: locale.title,
+    description: locale.description,
+    transcript: locale.transcript,
+    videoKey: locale.videoKey,
+    posterKey: locale.posterKey,
+    previewKey: locale.previewKey,
+    mimeType: locale.mimeType,
+    sizeBytes: locale.sizeBytes,
+    durationSeconds: locale.durationSeconds,
+    width: locale.width,
+    height: locale.height
+  };
+}
+
+async function localeStateFromInput(
+  env: Env,
+  input: VideoLocaleInput,
+  existing: AdminVideoLocale | null
+): Promise<LocaleState> {
+  const media = await resolveLocaleMedia(env, input, existing);
+  return {
+    title: input.title,
+    description: input.description,
+    transcript: input.transcript,
+    videoKey: media.videoKey,
+    posterKey: media.posterKey,
+    previewKey: media.previewKey,
+    mimeType: media.mimeType,
+    sizeBytes: media.sizeBytes,
+    durationSeconds: input.durationSeconds ?? existing?.durationSeconds ?? 0,
+    width: input.width ?? existing?.width ?? 0,
+    height: input.height ?? existing?.height ?? 0
+  };
+}
+
+function localeStateComplete(locale: LocaleState): boolean {
+  return locale.title.trim().length > 0 && hasKey(locale.videoKey);
+}
+
+function assertPublishable(
+  status: VideoStatus,
+  locales: { en: LocaleState; ar: LocaleState }
+): void {
+  if (status === 'published' && !VIDEO_LANGS.some((lang) => localeStateComplete(locales[lang]))) {
+    throw new Error('A published reel needs at least one complete language with a title and video.');
+  }
+}
+
+const INSERT_VIDEO_SQL = `INSERT INTO videos (
+  id, slug, difficulty,
+  title, description, transcript,
+  title_ar, description_ar, transcript_ar,
+  status,
+  video_key, poster_key, preview_key,
+  video_key_ar, poster_key_ar, preview_key_ar,
+  mime_type, size_bytes, duration_seconds, width, height,
+  mime_type_ar, size_bytes_ar, duration_seconds_ar, width_ar, height_ar,
+  featured, views, likes, created_at, updated_at, published_at
+) VALUES (
+  ?, ?, ?,
+  ?, ?, ?,
+  ?, ?, ?,
+  ?,
+  ?, ?, ?,
+  ?, ?, ?,
+  ?, ?, ?, ?, ?,
+  ?, ?, ?, ?, ?,
+  ?, 0, 0, ?, ?, ?
+)`;
+
+const UPDATE_VIDEO_SQL = `UPDATE videos SET
+  difficulty = ?,
+  title = ?, description = ?, transcript = ?,
+  title_ar = ?, description_ar = ?, transcript_ar = ?,
+  status = ?,
+  video_key = ?, poster_key = ?, preview_key = ?,
+  video_key_ar = ?, poster_key_ar = ?, preview_key_ar = ?,
+  mime_type = ?, size_bytes = ?, duration_seconds = ?, width = ?, height = ?,
+  mime_type_ar = ?, size_bytes_ar = ?, duration_seconds_ar = ?, width_ar = ?, height_ar = ?,
+  featured = ?, updated_at = ?, published_at = ?
+WHERE id = ?`;
+
+interface MediaReferenceRow {
+  video_key: string | null;
+  poster_key: string | null;
+  preview_key: string | null;
+  video_key_ar: string | null;
+  poster_key_ar: string | null;
+  preview_key_ar: string | null;
+}
+
+/** Return every object key that any other catalog row can still serve. */
+async function referencedMediaKeys(env: Env, excludeId: string): Promise<Set<string>> {
+  const result = await env.DB.prepare(`
+    SELECT video_key, poster_key, preview_key,
+           video_key_ar, poster_key_ar, preview_key_ar
+    FROM videos
+    WHERE id != ?
+  `).bind(excludeId).all<MediaReferenceRow>();
+  const keys = new Set<string>();
+  for (const row of result.results ?? []) {
+    for (const key of [
+      row.video_key,
+      row.poster_key,
+      row.preview_key,
+      row.video_key_ar,
+      row.poster_key_ar,
+      row.preview_key_ar
+    ]) {
+      if (hasKey(key)) keys.add(key);
+    }
+    // Arabic posters/previews borrow these English objects when their own
+    // locale does not have one. Keep those fallback references explicit.
+    if (!hasKey(row.poster_key_ar) && hasKey(row.poster_key)) keys.add(row.poster_key);
+    if (!hasKey(row.preview_key_ar) && hasKey(row.preview_key)) keys.add(row.preview_key);
+  }
+  return keys;
+}
+
+async function deleteUnreferencedKeys(
+  env: Env,
+  candidates: string[],
+  excludeId: string
+): Promise<void> {
+  const unique = [...new Set(candidates)].filter((key) => key.length > 0);
+  if (!unique.length) return;
+  try {
+    const referenced = await referencedMediaKeys(env, excludeId);
+    const keys = unique.filter((key) => !referenced.has(key));
+    if (keys.length) await env.MEDIA.delete(keys);
+  } catch (error) {
+    // A reference lookup failure must not turn into deletion of objects that
+    // may still be in use. Cleanup remains best-effort.
+    console.error('failed to delete replaced media objects', error);
+  }
+}
+
+async function collectUnreferencedKeys(
+  env: Env,
+  previous: { en: LocaleState; ar: LocaleState },
+  next: { en: LocaleState; ar: LocaleState },
+  id: string
+): Promise<void> {
+  const nextKeys = new Set<string>();
+  for (const locale of [next.en, next.ar]) {
+    for (const key of [locale.videoKey, locale.posterKey, locale.previewKey]) {
+      if (key) nextKeys.add(key);
+    }
+  }
+  // Arabic can borrow the English poster and preview when it has no own key.
+  if (!next.ar.posterKey && next.en.posterKey) nextKeys.add(next.en.posterKey);
+  if (!next.ar.previewKey && next.en.previewKey) nextKeys.add(next.en.previewKey);
+
+  const stale = new Set<string>();
+  for (const locale of [previous.en, previous.ar]) {
+    for (const key of [locale.videoKey, locale.posterKey, locale.previewKey]) {
+      if (key && !nextKeys.has(key)) stale.add(key);
+    }
+  }
+  await deleteUnreferencedKeys(env, [...stale], id);
+}
+
 export async function createVideo(env: Env, input: VideoDraftInput): Promise<AdminVideo> {
-  const media = await resolveMedia(env, input, null);
+  const localeInputs = input.locales ?? {};
+  if (!localeInputs.en && !localeInputs.ar) {
+    throw new Error('Add an English or Arabic video before saving.');
+  }
+
+  const enInput = localeInputs.en;
+  const arInput = localeInputs.ar;
+  const en = enInput ? await localeStateFromInput(env, enInput, null) : emptyLocaleState();
+  const ar = arInput ? await localeStateFromInput(env, arInput, null) : emptyLocaleState();
+  const status = input.status ?? 'draft';
+  const tags = input.tags ?? [];
+  const featured = input.featured ?? false;
+  assertPublishable(status, { en, ar });
+
   const id = crypto.randomUUID();
-  const slug = await uniqueSlug(env, slugifyTitle(input.title));
+  const slug = await uniqueSlug(env, slugifyTitle(en.title || ar.title || 'reel'));
+  const difficulty: Difficulty = input.difficulty ?? 'basic';
   const now = new Date().toISOString();
-  const tagIds = await resolveTagIds(env, input.tags);
-  const publishedAt = input.status === 'published' ? now : null;
+  const tagIds = await resolveTagIds(env, tags);
+  const publishedAt = status === 'published' ? now : null;
 
   const statements = [
-    env.DB.prepare(
-      `INSERT INTO videos (
-         id, slug, title, description, transcript, status, video_key, poster_key, preview_key,
-         mime_type, size_bytes, duration_seconds, width, height, featured, views, likes,
-         created_at, updated_at, published_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`
-    ).bind(
+    env.DB.prepare(INSERT_VIDEO_SQL).bind(
       id,
       slug,
-      input.title,
-      input.description,
-      input.transcript,
-      input.status,
-      media.videoKey,
-      media.posterKey,
-      media.previewKey,
-      media.mimeType,
-      media.sizeBytes,
-      input.durationSeconds ?? 0,
-      input.width ?? 0,
-      input.height ?? 0,
-      input.featured ? 1 : 0,
+      difficulty,
+      en.title,
+      en.description,
+      en.transcript,
+      ar.title,
+      ar.description,
+      ar.transcript,
+      status,
+      en.videoKey ?? '',
+      en.posterKey,
+      en.previewKey,
+      ar.videoKey,
+      ar.posterKey,
+      ar.previewKey,
+      en.mimeType,
+      en.sizeBytes,
+      en.durationSeconds,
+      en.width,
+      en.height,
+      ar.mimeType,
+      ar.sizeBytes,
+      ar.durationSeconds,
+      ar.width,
+      ar.height,
+      featured ? 1 : 0,
       now,
       now,
       publishedAt
@@ -571,44 +1021,78 @@ export interface UpdateResult {
 export async function updateVideo(env: Env, id: string, input: VideoDraftInput): Promise<UpdateResult> {
   const existing = await getAdminVideoById(env, id);
   if (!existing) return { notFound: true };
-  const media = await resolveMedia(env, input, existing);
+
+  const previous = {
+    en: localeStateFromAdmin(existing.locales.en),
+    ar: localeStateFromAdmin(existing.locales.ar)
+  };
+  const next = { en: { ...previous.en }, ar: { ...previous.ar } };
+  const localeInputs = input.locales ?? {};
+
+  for (const lang of VIDEO_LANGS) {
+    if (!(lang in localeInputs)) continue;
+    const raw = localeInputs[lang];
+    if (raw === null) {
+      next[lang] = emptyLocaleState();
+    } else if (raw) {
+      next[lang] = await localeStateFromInput(env, raw, existing.locales[lang]);
+    }
+  }
+
+  const status = input.status ?? existing.status;
+  const featured = input.featured ?? existing.featured;
+  assertPublishable(status, next);
+
   const now = new Date().toISOString();
+  const difficulty: Difficulty = input.difficulty ?? existing.difficulty;
   const publishedAt =
-    input.status === 'published' ? (existing.publishedAt ?? now) : existing.publishedAt;
-  const tagIds = await resolveTagIds(env, input.tags);
+    status === 'published' ? (existing.publishedAt ?? now) : existing.publishedAt;
+  const tags = input.tags;
+  const tagIds = tags === undefined ? [] : await resolveTagIds(env, tags);
 
   const statements = [
-    env.DB.prepare(
-      `UPDATE videos SET
-         title = ?, description = ?, transcript = ?, status = ?, video_key = ?, poster_key = ?, preview_key = ?,
-         mime_type = ?, size_bytes = ?, duration_seconds = ?, width = ?, height = ?, featured = ?,
-         updated_at = ?, published_at = ?
-       WHERE id = ?`
-    ).bind(
-      input.title,
-      input.description,
-      input.transcript,
-      input.status,
-      media.videoKey,
-      media.posterKey,
-      media.previewKey,
-      media.mimeType,
-      media.sizeBytes,
-      input.durationSeconds ?? existing.durationSeconds,
-      input.width ?? existing.width,
-      input.height ?? existing.height,
-      input.featured ? 1 : 0,
+    env.DB.prepare(UPDATE_VIDEO_SQL).bind(
+      difficulty,
+      next.en.title,
+      next.en.description,
+      next.en.transcript,
+      next.ar.title,
+      next.ar.description,
+      next.ar.transcript,
+      status,
+      next.en.videoKey ?? '',
+      next.en.posterKey,
+      next.en.previewKey,
+      next.ar.videoKey,
+      next.ar.posterKey,
+      next.ar.previewKey,
+      next.en.mimeType,
+      next.en.sizeBytes,
+      next.en.durationSeconds,
+      next.en.width,
+      next.en.height,
+      next.ar.mimeType,
+      next.ar.sizeBytes,
+      next.ar.durationSeconds,
+      next.ar.width,
+      next.ar.height,
+      featured ? 1 : 0,
       now,
       publishedAt,
       id
-    ),
-    env.DB.prepare('DELETE FROM video_tags WHERE video_id = ?').bind(id),
-    ...tagIds.map((tagId) =>
-      env.DB.prepare('INSERT INTO video_tags (video_id, tag_id) VALUES (?, ?)').bind(id, tagId)
     )
   ];
+  if (tags !== undefined) {
+    statements.push(
+      env.DB.prepare('DELETE FROM video_tags WHERE video_id = ?').bind(id),
+      ...tagIds.map((tagId) =>
+        env.DB.prepare('INSERT INTO video_tags (video_id, tag_id) VALUES (?, ?)').bind(id, tagId)
+      )
+    );
+  }
   await env.DB.batch(statements);
   await pruneOrphanTags(env);
+  await collectUnreferencedKeys(env, previous, next, id);
 
   const video = await getAdminVideoById(env, id);
   return video ? { video } : { notFound: true };
@@ -619,15 +1103,10 @@ export async function deleteVideo(env: Env, id: string): Promise<boolean> {
   if (!video) return false;
   await env.DB.prepare('DELETE FROM videos WHERE id = ?').bind(id).run();
   await pruneOrphanTags(env);
-  const keys = [video.videoKey, video.posterKey, video.previewKey].filter(
-    (key): key is string => typeof key === 'string' && key.length > 0
-  );
-  if (keys.length) {
-    try {
-      await env.MEDIA.delete(keys);
-    } catch (error) {
-      console.error('failed to delete media objects', error);
-    }
-  }
+  const keys = VIDEO_LANGS.flatMap((lang) => {
+    const locale = video.locales[lang];
+    return [locale.videoKey, locale.posterKey, locale.previewKey];
+  }).filter((key): key is string => typeof key === 'string' && key.length > 0);
+  await deleteUnreferencedKeys(env, keys, id);
   return true;
 }

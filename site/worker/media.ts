@@ -1,5 +1,5 @@
 import { POSTER_TYPES, VIDEO_TYPES, LIMITS } from '../shared/types';
-import type { UploadedMedia } from '../shared/types';
+import type { UploadedMedia, VideoLang } from '../shared/types';
 import { getAdminSession, type Env } from './auth';
 import { apiError, json } from './http';
 import { getMediaRecord } from './videos';
@@ -149,12 +149,13 @@ export async function handleMedia(request: Request, env: Env, url: URL): Promise
     return apiError(405, 'method_not_allowed');
   }
 
-  const match = /^\/media\/(video|poster|preview)\/([A-Za-z0-9-]+)$/.exec(url.pathname);
+  const match = /^\/media\/(?:(en|ar)\/)?(video|poster|preview)\/([A-Za-z0-9-]+)$/.exec(url.pathname);
   if (!match) return apiError(404, 'not_found');
-  const kind = match[1] as MediaKind;
-  const id = match[2] ?? '';
+  const lang: VideoLang = match[1] === 'ar' ? 'ar' : 'en';
+  const kind = match[2] as MediaKind;
+  const id = match[3] ?? '';
 
-  const record = await getMediaRecord(env, id);
+  const record = await getMediaRecord(env, id, lang);
   if (!record) return apiError(404, 'not_found');
   if (record.status !== 'published') {
     const session = await getAdminSession(request, env);

@@ -25,32 +25,44 @@ import {
 } from 'lucide-react';
 import type { PublicVideo } from '../../shared/types';
 import { BRAND } from '../../shared/brand';
-import { postLike, postView } from '../lib/api';
+import { localePath } from '../../shared/locales';
+import { ApiError, fetchVideo, postLike, postView } from '../lib/api';
 import { track } from '../lib/analytics';
 import {
   useBodyLock,
   useLocalStorage,
   useVideos
 } from '../lib/hooks';
-import { formatCount, formatDate, formatDuration, padIndex } from '../lib/format';
+import {
+  formatCount,
+  formatDate,
+  formatDuration,
+  formatLikeCount,
+  formatViewCount,
+  padIndex
+} from '../lib/format';
 import { tagSlug } from '../lib/tagSlug';
 import { useToast } from '../components/Toast';
 import { Dialog } from '../components/Dialog';
 import { BrandLink } from '../components/Brand';
+import { LanguageSwitch } from '../components/LanguageSwitch';
 import { NotFoundPage } from './NotFoundPage';
+import { detectBrowserLang, useI18n } from '../i18n';
+import type { TranslationKey } from '../i18n/strings';
+import { DIFFICULTY_LABEL_KEYS } from '../lib/difficulty';
 
-const SHORTCUTS = [
-  { keys: ['↑', '↓'], label: 'Previous / next reel' },
-  { keys: ['Space'], label: 'Pause or play' },
-  { keys: ['←', '→'], label: 'Seek 5 seconds' },
-  { keys: ['M'], label: 'Mute or unmute' },
-  { keys: ['F'], label: 'Fullscreen' },
-  { keys: ['T'], label: 'Read the transcript' },
-  { keys: ['V'], label: 'Clean view' },
-  { keys: ['L'], label: 'Like this reel' },
-  { keys: ['C'], label: 'Copy the link' },
-  { keys: ['Esc'], label: 'Back to the library' },
-  { keys: ['?'], label: 'Show this panel' }
+const SHORTCUTS: { keys: string[]; labelKey: TranslationKey }[] = [
+  { keys: ['↑', '↓'], labelKey: 'watch.prevNext' },
+  { keys: ['Space'], labelKey: 'watch.pausePlay' },
+  { keys: ['←', '→'], labelKey: 'watch.seek' },
+  { keys: ['M'], labelKey: 'watch.muteShortcut' },
+  { keys: ['F'], labelKey: 'watch.fullscreen' },
+  { keys: ['T'], labelKey: 'watch.transcript' },
+  { keys: ['V'], labelKey: 'watch.cleanView' },
+  { keys: ['L'], labelKey: 'watch.likeShortcut' },
+  { keys: ['C'], labelKey: 'watch.copyLinkShortcut' },
+  { keys: ['Esc'], labelKey: 'watch.backToLibrary' },
+  { keys: ['?'], labelKey: 'watch.showPanel' }
 ];
 
 function isTextInput(target: EventTarget | null): boolean {
@@ -67,10 +79,17 @@ function ShareGlyph() {
   return <Share2 size={19} aria-hidden="true" />;
 }
 
+interface AlternateLookup {
+  slug: string;
+  status: 'loading' | 'found' | 'missing' | 'error';
+  message?: string;
+}
+
 export function WatchPage() {
   const { slug = '' } = useParams();
   const navigate = useNavigate();
-  const { videos, loading, error, refresh } = useVideos();
+  const { lang, t } = useI18n();
+  const { videos, loading, error, refresh, upsertVideo } = useVideos(lang);
   const { toast } = useToast();
 
   const [active, setActive] = useState<number | null>(null);
@@ -88,11 +107,13 @@ export function WatchPage() {
   const [liked, setLiked] = useLocalStorage<Record<string, boolean>>('cusp:liked', {});
   const [likeOverrides, setLikeOverrides] = useState<Record<string, number>>({});
   const [viewOverrides, setViewOverrides] = useState<Record<string, number>>({});
+  const [alternateLookup, setAlternateLookup] = useState<AlternateLookup | null>(null);
+  const [alternateAttempt, setAlternateAttempt] = useState(0);
 
   const feedRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const videoRefs = useRef<Array<HTMLVideoElement | null>>([]);
-  const initialized = useRef(false);
+  const initializedSlug = useRef<string | null>(null);
   const scrollTarget = useRef<number | null>(null);
   const tick = useRef(false);
   const trackedPlays = useRef<Set<string>>(new Set());
@@ -117,6 +138,7 @@ export function WatchPage() {
 
   const activeVideo: PublicVideo | undefined =
     active !== null ? videos[active] : undefined;
+  const slugExists = videos.some((video) => video.slug === slug);
   const nextVideo = active !== null ? videos[active + 1] : undefined;
   const activeDuration = duration || activeVideo?.durationSeconds || 0;
   const progress = activeDuration > 0 ? Math.min(100, (currentTime / activeDuration) * 100) : 0;
@@ -128,6 +150,78 @@ export function WatchPage() {
     ? (viewOverrides[activeVideo.id] ?? activeVideo.views)
     : 0;
 
+  // On a first visit from an Arabic browser, an unprefixed watch URL should
+  // land on the Arabic variant when that variant exists.
+  const autoLocalized = useRef(false);
+  useEffect(() => {
+    if (autoLocalized.current || lang !== 'en' || !activeVideo) return;
+    autoLocalized.current = true;
+    if (!activeVideo.languages.includes('ar')) return;
+    if (detectBrowserLang() !== 'ar') return;
+    navigate(localePath('ar', `/watch/${activeVideo.slug}`), { replace: true });
+  }, [activeVideo, lang, navigate]);
+
+  // The English feed is paginated and may have a stale cache. Check the English
+  // detail endpoint before trying Arabic so an omitted English reel is not
+  // incorrectly redirected or declared missing.
+  useEffect(() => {
+    if (lang !== 'en' || loading || !slug || slugExists || (error && !videos.length)) {
+      setAlternateLookup(null);
+      return;
+    }
+    let cancelled = false;
+    setAlternateLookup({ slug, status: 'loading' });
+    const loadAlternate = async () => {
+      try {
+        const english = await fetchVideo(slug, 'en');
+        if (cancelled) return;
+        if (english.slug !== slug) {
+          setAlternateLookup({ slug, status: 'missing' });
+          return;
+        }
+        upsertVideo(english);
+        setAlternateLookup(null);
+        return;
+      } catch (caught) {
+        if (cancelled) return;
+        if (!(caught instanceof ApiError && caught.status === 404)) {
+          setAlternateLookup({
+            slug,
+            status: 'error',
+            message: caught instanceof Error ? caught.message : 'The library could not be loaded.'
+          });
+          return;
+        }
+      }
+
+      try {
+        const arabic = await fetchVideo(slug, 'ar');
+        if (cancelled) return;
+        if (arabic.slug !== slug) {
+          setAlternateLookup({ slug, status: 'missing' });
+          return;
+        }
+        setAlternateLookup({ slug, status: 'found' });
+        navigate(localePath('ar', `/watch/${encodeURIComponent(slug)}`), { replace: true });
+      } catch (caught) {
+        if (cancelled) return;
+        if (caught instanceof ApiError && caught.status === 404) {
+          setAlternateLookup({ slug, status: 'missing' });
+        } else {
+          setAlternateLookup({
+            slug,
+            status: 'error',
+            message: caught instanceof Error ? caught.message : 'The library could not be loaded.'
+          });
+        }
+      }
+    };
+    void loadAlternate();
+    return () => {
+      cancelled = true;
+    };
+  }, [lang, loading, slug, slugExists, error, videos.length, navigate, alternateAttempt, upsertVideo]);
+
   const trackPlay = (video: PublicVideo, index: number) => {
     if (trackedPlays.current.has(video.id)) return;
     trackedPlays.current.add(video.id);
@@ -136,17 +230,22 @@ export function WatchPage() {
       reel_title: video.title,
       reel_position: index + 1,
       reel_count: videos.length,
-      featured: Boolean(video.featured)
+      featured: Boolean(video.featured),
+      language: lang
     });
   };
 
   useEffect(() => {
-    if (initialized.current || !videos.length) return;
-    const index = Math.max(
-      0,
-      videos.findIndex((video) => video.slug === slug)
-    );
-    initialized.current = true;
+    if (!videos.length) return;
+    const index = videos.findIndex((video) => video.slug === slug);
+    // A missing slug must not fall through to the first reel in the feed.
+    if (index < 0) {
+      initializedSlug.current = null;
+      setActive(null);
+      return;
+    }
+    if (initializedSlug.current === slug) return;
+    initializedSlug.current = slug;
     setActive(index);
   }, [videos, slug]);
 
@@ -154,17 +253,17 @@ export function WatchPage() {
     if (active === null || !feedRef.current) return;
     const container = feedRef.current;
     container.scrollTop = active * container.clientHeight;
-  }, [active === null ? null : initialized.current]);
+  }, [active === null ? null : initializedSlug.current]);
 
   useEffect(() => {
     if (!activeVideo) return;
-    const path = `/watch/${activeVideo.slug}`;
+    const path = localePath(lang, `/watch/${activeVideo.slug}`);
     if (window.location.pathname !== path) {
       window.history.replaceState(window.history.state, '', path);
     }
     document.title = `${activeVideo.title} — ${BRAND.name}`;
     setExpanded(false);
-  }, [activeVideo]);
+  }, [activeVideo, lang]);
 
   useEffect(() => {
     if (!activeVideo || active === null) return;
@@ -174,9 +273,10 @@ export function WatchPage() {
       reel_position: active + 1,
       reel_count: videos.length,
       featured: Boolean(activeVideo.featured),
-      tags: activeVideo.tags.join(', ')
+      tags: activeVideo.tags.join(', '),
+      language: lang
     });
-  }, [activeVideo?.id, active, videos.length]);
+  }, [activeVideo?.id, active, videos.length, lang]);
 
   useEffect(() => {
     if (active === null || !activeVideo) return;
@@ -243,7 +343,7 @@ export function WatchPage() {
       const clamped = Math.max(0, Math.min(videos.length - 1, target));
       if (clamped === active) {
         if (target !== clamped) {
-          toast(target > clamped ? 'That was the last reel.' : 'That was the first reel.');
+          toast(target > clamped ? t('watch.lastReel') : t('watch.firstReel'));
         }
         return;
       }
@@ -258,7 +358,7 @@ export function WatchPage() {
         scrollTarget.current = null;
       }, 900);
     },
-    [active, videos.length, toast]
+    [active, videos.length, toast, t]
   );
 
   const handleScroll = () => {
@@ -284,12 +384,13 @@ export function WatchPage() {
     if (activeVideo) {
       track('reel_transcript_open', {
         reel_slug: activeVideo.slug,
-        reel_title: activeVideo.title
+        reel_title: activeVideo.title,
+        language: lang
       });
     }
     activeElement?.pause();
     setTranscriptOpen(true);
-  }, [activeElement, activeVideo]);
+  }, [activeElement, activeVideo, lang]);
 
   const togglePlay = useCallback(() => {
     if (!activeElement || failed.has(active ?? -1)) return;
@@ -347,44 +448,47 @@ export function WatchPage() {
       setLikeOverrides((current) => ({ ...current, [activeVideo.id]: server }));
       track(nextLiked ? 'reel_like' : 'reel_unlike', {
         reel_slug: activeVideo.slug,
-        reel_title: activeVideo.title
+        reel_title: activeVideo.title,
+        language: lang
       });
     } catch (caught) {
       setLiked((current) => ({ ...current, [activeVideo.slug]: !nextLiked }));
       setLikeOverrides((current) => ({ ...current, [activeVideo.id]: base }));
-      toast(caught instanceof Error ? caught.message : 'Could not save that like.', 'error');
+      toast(caught instanceof Error ? caught.message : t('watch.likeError'), 'error');
     }
-  }, [activeVideo, likedNow, likeOverrides, setLiked, toast]);
+  }, [activeVideo, likedNow, likeOverrides, setLiked, t, lang]);
 
   const copyLink = useCallback(async () => {
     if (!activeVideo) return;
-    const url = `${window.location.origin}/watch/${activeVideo.slug}`;
+    const url = `${window.location.origin}${localePath(lang, `/watch/${activeVideo.slug}`)}`;
     try {
       await navigator.clipboard.writeText(url);
       track('reel_copy_link', {
         reel_slug: activeVideo.slug,
-        reel_title: activeVideo.title
+        reel_title: activeVideo.title,
+        language: lang
       });
-      toast('Link copied to the clipboard.', 'success');
+      toast(t('watch.linkCopied'), 'success');
     } catch {
-      toast('Could not access the clipboard. Copy the address bar instead.', 'error');
+      toast(t('watch.clipboardError'), 'error');
     }
-  }, [activeVideo, toast]);
+  }, [activeVideo, toast, t, lang]);
 
   const share = useCallback(async () => {
     if (!activeVideo) return;
-    const url = `${window.location.origin}/watch/${activeVideo.slug}`;
+    const url = `${window.location.origin}${localePath(lang, `/watch/${activeVideo.slug}`)}`;
     if (navigator.share) {
       try {
         await navigator.share({
           title: activeVideo.title,
-          text: activeVideo.description || `A reel from ${BRAND.name}.`,
+          text: activeVideo.description || t('watch.shareText', { brand: BRAND.name }),
           url
         });
         track('reel_share', {
           reel_slug: activeVideo.slug,
           reel_title: activeVideo.title,
-          method: 'native'
+          method: 'native',
+          language: lang
         });
         return;
       } catch (caught) {
@@ -392,7 +496,7 @@ export function WatchPage() {
       }
     }
     await copyLink();
-  }, [activeVideo, copyLink]);
+  }, [activeVideo, copyLink, t, lang]);
 
   const toggleFullscreen = useCallback(async () => {
     try {
@@ -402,9 +506,9 @@ export function WatchPage() {
         await pageRef.current?.requestFullscreen();
       }
     } catch {
-      toast('Fullscreen is not available in this browser.', 'error');
+      toast(t('watch.fullscreenUnavailable'), 'error');
     }
-  }, [toast]);
+  }, [toast, t]);
 
   const retryVideo = useCallback(() => {
     if (active === null) return;
@@ -496,7 +600,7 @@ export function WatchPage() {
             setCleanMode(false);
             return;
           }
-          navigate('/');
+          navigate(localePath(lang, '/'));
           break;
         default:
           break;
@@ -517,7 +621,8 @@ export function WatchPage() {
     openTranscript,
     activeVideo?.transcript,
     cleanMode,
-    navigate
+    navigate,
+    lang
   ]);
 
   const backgroundImages = useMemo(() => {
@@ -525,34 +630,55 @@ export function WatchPage() {
     return [activeVideo.posterUrl];
   }, [activeVideo?.posterUrl]);
 
-  if (loading && !videos.length) {
+  const currentAlternate = alternateLookup?.slug === slug ? alternateLookup : null;
+  const alternatePending =
+    lang === 'en' &&
+    !loading &&
+    !slugExists &&
+    Boolean(slug) &&
+    !(error && !videos.length) &&
+    (!currentAlternate ||
+      currentAlternate.status === 'loading' ||
+      currentAlternate.status === 'found');
+  const alternateFailed =
+    lang === 'en' && !slugExists && currentAlternate?.status === 'error';
+
+  if ((loading && !videos.length) || alternatePending) {
     return (
       <div className="watch-page watch-page--loading">
         <BrandLink />
         <div className="watch-loader" role="status">
           <span className="spinner" aria-hidden="true" />
-          <p>Opening the feed…</p>
+          <p>{t('watch.openingFeed')}</p>
         </div>
       </div>
     );
   }
 
-  if (error && !videos.length) {
+  if ((error && !videos.length) || alternateFailed) {
+    const message = alternateFailed
+      ? (currentAlternate?.message ?? 'The library could not be loaded.')
+      : error;
     return (
       <div className="watch-page watch-page--loading">
         <BrandLink />
         <div className="watch-loader">
-          <p>{error}</p>
-          <button type="button" className="button button--mint" onClick={() => void refresh()}>
+          <p>{message}</p>
+          <button
+            type="button"
+            className="button button--mint"
+            onClick={() => {
+              if (alternateFailed) setAlternateAttempt((current) => current + 1);
+              else void refresh();
+            }}
+          >
             <RotateCcw size={15} aria-hidden="true" />
-            Try again
+            {t('watch.retry')}
           </button>
         </div>
       </div>
     );
   }
-
-  const slugExists = videos.some((video) => video.slug === slug);
 
   if (!videos.length || !slugExists) {
     return <NotFoundPage />;
@@ -564,7 +690,7 @@ export function WatchPage() {
         <BrandLink />
         <div className="watch-loader" role="status">
           <span className="spinner" aria-hidden="true" />
-          <p>Opening the reel…</p>
+          <p>{t('watch.openingReel')}</p>
         </div>
       </div>
     );
@@ -580,9 +706,9 @@ export function WatchPage() {
       </div>
 
       <header className="watch-bar">
-        <Link to="/" className="watch-back">
-          <ArrowLeft size={17} aria-hidden="true" />
-          <span>Library</span>
+        <Link to={localePath(lang, '/')} className="watch-back">
+          <ArrowLeft size={17} aria-hidden="true" className="rtl-flip" />
+          <span>{t('watch.library')}</span>
         </Link>
         <BrandLink compact className="watch-bar__brand" />
         <div className="watch-bar__right">
@@ -593,8 +719,8 @@ export function WatchPage() {
             type="button"
             className="icon-button watch-bar__shortcuts"
             onClick={() => setShortcutsOpen(true)}
-            aria-label="Keyboard shortcuts"
-            title="Keyboard shortcuts (?)"
+            aria-label={t('watch.shortcutsButtonLabel')}
+            title={`${t('watch.shortcutsTitle')} (?)`}
           >
             <HelpCircle size={18} />
           </button>
@@ -610,30 +736,31 @@ export function WatchPage() {
             if (activeVideo) {
               track('clean_view_exit', {
                 reel_slug: activeVideo.slug,
-                reel_title: activeVideo.title
+                reel_title: activeVideo.title,
+                language: lang
               });
             }
           }}
           autoFocus
-          aria-label="Show text and controls"
+          aria-label={t('watch.showTextControls')}
           aria-keyshortcuts="V"
-          title="Show text and controls (V)"
+          title={`${t('watch.showTextControls')} (V)`}
         >
           <ChevronUp size={14} aria-hidden="true" />
-          <span>Show text</span>
+          <span>{t('watch.showText')}</span>
         </button>
       )}
 
-      <h1 className="sr-only">{activeVideo?.title ?? `${BRAND.name} clinical motion feed`}</h1>
+      <h1 className="sr-only">{activeVideo?.title ?? t('watch.feedAria')}</h1>
 
-      <div className="watch-dots" aria-label="Reels">
+      <div className="watch-dots" aria-label={t('home.shelfAria')}>
         {videos.map((video, index) => (
           <button
             key={video.id}
             type="button"
             className={`watch-dot ${index === active ? 'watch-dot--active' : ''}`.trim()}
             onClick={() => goTo(index)}
-            aria-label={`Go to ${video.title}`}
+            aria-label={t('watch.goTo', { title: video.title })}
             aria-current={index === active ? 'true' : undefined}
           >
             <span />
@@ -641,17 +768,22 @@ export function WatchPage() {
         ))}
       </div>
 
-      <main className="watch-feed" ref={feedRef} onScroll={handleScroll} aria-label="Reel feed">
+      <main className="watch-feed" ref={feedRef} onScroll={handleScroll} aria-label={t('watch.feedAria')}>
         {videos.map((video, index) => {
           const isActive = index === active;
           const isNear = Math.abs(index - active) <= 1;
           const isFailed = failed.has(index);
           const isReady = isActive ? ready : false;
+          const difficultyLabel = t(DIFFICULTY_LABEL_KEYS[video.difficulty]);
           return (
             <section
               key={video.id}
               className={`watch-slide ${isActive ? 'is-active' : ''}`}
-              aria-label={`${index + 1} of ${videos.length}: ${video.title}`}
+              aria-label={t('watch.slideAria', {
+                i: index + 1,
+                n: videos.length,
+                title: video.title
+              })}
               aria-hidden={!isActive}
               inert={!isActive}
             >
@@ -661,14 +793,14 @@ export function WatchPage() {
                     type="button"
                     className="watch-video-hit"
                     onClick={togglePlay}
-                    aria-label={playing && isActive ? 'Pause reel' : 'Play reel'}
+                    aria-label={playing && isActive ? t('watch.pauseReel') : t('watch.playReel')}
                     tabIndex={isActive ? 0 : -1}
                   />
                   {video.posterUrl && (
                     <img
                       className="watch-stage__poster"
                       src={video.posterUrl}
-                      alt={`${video.title} — clinical still`}
+                      alt={t('card.clinicalStill', { title: video.title })}
                       width={video.width || 1080}
                       height={video.height || 1920}
                       loading={isActive ? 'eager' : 'lazy'}
@@ -727,7 +859,8 @@ export function WatchPage() {
                         track(milestone === 95 ? 'reel_complete' : 'reel_progress', {
                           reel_slug: video.slug,
                           reel_title: video.title,
-                          percent: milestone
+                          percent: milestone,
+                          language: lang
                         });
                       }}
                       onLoadedMetadata={(event) => {
@@ -763,24 +896,29 @@ export function WatchPage() {
 
                   {isActive && isFailed && (
                     <div className="watch-stage__error">
-                      <p>This reel could not be played.</p>
+                      <p>{t('watch.couldNotPlay')}</p>
                       <button type="button" className="button button--mint button--compact" onClick={retryVideo}>
                         <RotateCcw size={14} aria-hidden="true" />
-                        Retry
+                        {t('watch.retry')}
                       </button>
                     </div>
                   )}
 
                   <div className="watch-stage__tags" aria-hidden="true">
-                    <span className="watch-stage__brand">{BRAND.name} / Clinical film</span>
-                    {video.featured && <span className="watch-stage__featured">Featured case</span>}
+                    <span className="watch-stage__brand">
+                      {BRAND.name} / {t('watch.clinicalFilm')}
+                    </span>
+                    {video.featured && <span className="watch-stage__featured">{t('watch.featuredCase')}</span>}
                   </div>
 
                   <div className="watch-controls">
                     <div className="watch-timeline">
                       <div className="watch-timeline__track">
                         <span className="watch-timeline__fill" style={{ width: `${progress}%` }} />
-                        <span className="watch-timeline__thumb" style={{ left: `${progress}%` }} />
+                        <span
+                          className="watch-timeline__thumb"
+                          style={{ insetInlineStart: `${progress}%` }}
+                        />
                       </div>
                       <input
                         type="range"
@@ -790,8 +928,11 @@ export function WatchPage() {
                         value={Math.min(currentTime, activeDuration || 1)}
                         onChange={(event) => seekTo(Number(event.target.value))}
                         className="watch-timeline__input"
-                        aria-label="Seek video"
-                        aria-valuetext={`${formatDuration(currentTime)} of ${formatDuration(activeDuration)}`}
+                        aria-label={t('watch.seekVideo')}
+                        aria-valuetext={t('watch.timeOf', {
+                          current: formatDuration(currentTime),
+                          duration: formatDuration(activeDuration)
+                        })}
                         tabIndex={isActive ? 0 : -1}
                       />
                       <div className="watch-timeline__times">
@@ -804,7 +945,7 @@ export function WatchPage() {
                         type="button"
                         className="watch-control"
                         onClick={togglePlay}
-                        aria-label={playing ? 'Pause' : 'Play'}
+                        aria-label={playing ? t('watch.pause') : t('watch.play')}
                         tabIndex={isActive ? 0 : -1}
                       >
                         {playing ? <Pause size={17} /> : <Play size={17} fill="currentColor" />}
@@ -813,19 +954,20 @@ export function WatchPage() {
                         type="button"
                         className="watch-control"
                         onClick={toggleMute}
-                        aria-label={muted ? 'Unmute' : 'Mute'}
+                        aria-label={muted ? t('watch.unmute') : t('watch.mute')}
                         tabIndex={isActive ? 0 : -1}
                       >
                         {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
                       </button>
                       <span className="watch-controls__state">
-                        {playing ? 'Playing' : 'Paused'} <i>·</i> {muted ? 'Muted' : 'Sound on'}
+                        {playing ? t('watch.playing') : t('watch.paused')} <i>·</i>{' '}
+                        {muted ? t('watch.muted') : t('watch.soundOn')}
                       </span>
                       <button
                         type="button"
                         className="watch-control"
                         onClick={() => void toggleFullscreen()}
-                        aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                        aria-label={isFullscreen ? t('watch.exitFullscreen') : t('watch.enterFullscreen')}
                         tabIndex={isActive ? 0 : -1}
                       >
                         {isFullscreen ? <Minimize size={17} /> : <Maximize size={17} />}
@@ -843,23 +985,31 @@ export function WatchPage() {
                         setCleanMode(true);
                         track('clean_view', {
                           reel_slug: video.slug,
-                          reel_title: video.title
+                          reel_title: video.title,
+                          language: lang
                         });
                       }}
-                      aria-label="Hide text and controls"
+                      aria-label={t('watch.hideTextControls')}
                       aria-keyshortcuts="V"
-                      title="Clean view (V)"
+                      title={`${t('watch.cleanView')} (V)`}
                     >
                       <ChevronDown size={13} aria-hidden="true" />
-                      Clean view
+                      {t('watch.cleanView')}
                     </button>
                     <p className="eyebrow watch-side__eyebrow">
-                      Case {padIndex(index)} <span>/</span> {padIndex(videos.length - 1)}
-                      {video.featured && <span className="watch-side__featured">Featured</span>}
+                      {t('watch.case')} {padIndex(index)} <span>/</span> {padIndex(videos.length - 1)}
+                      {video.featured && <span className="watch-side__featured">{t('watch.featured')}</span>}
+                      <Link
+                        to={`${localePath(lang, '/')}?difficulty=${video.difficulty}#library`}
+                        className={`difficulty-badge difficulty-badge--${video.difficulty} watch-side__difficulty`}
+                        aria-label={t('watch.filterByDifficulty', { difficulty: difficultyLabel })}
+                      >
+                        {difficultyLabel}
+                      </Link>
                     </p>
                     <h2 className="watch-side__title">{video.title}</h2>
                     <p className={`watch-side__description ${expanded ? 'is-expanded' : ''}`.trim()}>
-                      {video.description || `A clinical reel from the ${BRAND.name} library.`}
+                      {video.description || t('watch.fallbackDescription', { brand: BRAND.name })}
                     </p>
                     {(video.description?.length ?? 0) > 170 && (
                       <button
@@ -867,7 +1017,7 @@ export function WatchPage() {
                         className="text-button watch-side__more"
                         onClick={() => setExpanded((current) => !current)}
                       >
-                        {expanded ? 'Show less' : 'Read the case notes'}
+                        {expanded ? t('watch.showLess') : t('watch.readCaseNotes')}
                       </button>
                     )}
                     {video.transcript && isActive && (
@@ -878,14 +1028,14 @@ export function WatchPage() {
                         aria-haspopup="dialog"
                       >
                         <FileText size={13} aria-hidden="true" />
-                        Read the transcript
+                        {t('watch.readTranscript')}
                       </button>
                     )}
                     <div className="watch-side__tags">
                       {video.tags.map((tag) => (
                         <Link
                           key={tag}
-                          to={`/?tag=${encodeURIComponent(tagSlug(tag))}#library`}
+                          to={`${localePath(lang, '/')}?tag=${encodeURIComponent(tagSlug(tag))}#library`}
                           className="tag tag--link"
                         >
                           {tag}
@@ -895,16 +1045,19 @@ export function WatchPage() {
                     <div className="watch-side__meta">
                       <span>
                         <CalendarDays size={14} aria-hidden="true" />
-                        {formatDate(video.publishedAt)}
+                        {formatDate(video.publishedAt, lang)}
                       </span>
                       <span>
                         <Eye size={14} aria-hidden="true" />
-                        {formatCount(viewCount)} {viewCount === 1 ? 'view' : 'views'}
+                        {formatViewCount(viewCount, lang)}
                       </span>
                       <span>
                         <Heart size={14} aria-hidden="true" />
-                        {formatCount(likeCount)} {likeCount === 1 ? 'like' : 'likes'}
+                        {formatLikeCount(likeCount, lang)}
                       </span>
+                    </div>
+                    <div className="watch-side__lang">
+                      <LanguageSwitch available={video.languages} path={`/watch/${video.slug}`} />
                     </div>
                     <div className="watch-side__actions">
                       <button
@@ -913,23 +1066,29 @@ export function WatchPage() {
                         onClick={() => void toggleLike()}
                       >
                         <Heart size={17} fill={likedNow ? 'currentColor' : 'none'} aria-hidden="true" />
-                        {likedNow ? 'Liked' : 'Like'}
-                        <span>{formatCount(likeCount)}</span>
+                        {likedNow ? t('watch.liked') : t('watch.like')}
+                        <span>{formatCount(likeCount, lang)}</span>
                       </button>
                       <button type="button" className="watch-action" onClick={() => void share()}>
                         <ShareGlyph />
-                        Share
+                        {t('watch.share')}
                       </button>
-                      <button type="button" className="watch-action watch-action--icon" onClick={() => void copyLink()} aria-label="Copy link">
+                      <button
+                        type="button"
+                        className="watch-action watch-action--icon"
+                        onClick={() => void copyLink()}
+                        aria-label={t('watch.copyLink')}
+                      >
                         <Link2 size={17} aria-hidden="true" />
                       </button>
                     </div>
                     <div className="watch-side__hint">
-                      <span>↑</span><span>↓</span> to move through the feed · <kbd>Space</kbd> to pause
+                      <span>↑</span>
+                      <span>↓</span> {t('watch.hintMove')} · <kbd>Space</kbd> {t('watch.hintPause')}
                     </div>
                     <button type="button" className="watch-side__shortcuts-link" onClick={() => setShortcutsOpen(true)}>
                       <HelpCircle size={13} aria-hidden="true" />
-                      All keyboard shortcuts
+                      {t('watch.allShortcuts')}
                     </button>
                   </div>
                   {nextVideo ? (
@@ -938,16 +1097,16 @@ export function WatchPage() {
                         {nextVideo.posterUrl ? <img src={nextVideo.posterUrl} alt="" /> : null}
                       </span>
                       <span className="watch-next__copy">
-                        <small>Next in the feed</small>
+                        <small>{t('watch.nextInFeed')}</small>
                         <strong>{nextVideo.title}</strong>
                       </span>
                       <ArrowUp size={17} aria-hidden="true" />
                     </button>
                   ) : (
-                    <Link to="/#library" className="watch-next">
+                    <Link to={`${localePath(lang, '/')}#library`} className="watch-next">
                       <span className="watch-next__copy">
-                        <small>End of the feed</small>
-                        <strong>Back to the library</strong>
+                        <small>{t('watch.endOfFeed')}</small>
+                        <strong>{t('watch.backToLibraryButton')}</strong>
                       </span>
                       <ArrowUpRight size={17} aria-hidden="true" />
                     </Link>
@@ -963,22 +1122,30 @@ export function WatchPage() {
                         setCleanMode(true);
                         track('clean_view', {
                           reel_slug: video.slug,
-                          reel_title: video.title
+                          reel_title: video.title,
+                          language: lang
                         });
                       }}
-                      aria-label="Hide text and controls"
+                      aria-label={t('watch.hideTextControls')}
                       aria-keyshortcuts="V"
-                      title="Clean view (V)"
+                      title={`${t('watch.cleanView')} (V)`}
                     >
                       <ChevronDown size={13} aria-hidden="true" />
-                      Clean view
+                      {t('watch.cleanView')}
                     </button>
                     <p className="eyebrow">
-                      Case {padIndex(index)} / {padIndex(videos.length - 1)}
+                      {t('watch.case')} {padIndex(index)} / {padIndex(videos.length - 1)}
+                      <Link
+                        to={`${localePath(lang, '/')}?difficulty=${video.difficulty}#library`}
+                        className={`difficulty-badge difficulty-badge--${video.difficulty} watch-side__difficulty`}
+                        aria-label={t('watch.filterByDifficulty', { difficulty: difficultyLabel })}
+                      >
+                        {difficultyLabel}
+                      </Link>
                     </p>
                     <h2>{video.title}</h2>
                     <p className={`watch-mobile__description ${expanded ? 'is-expanded' : ''}`.trim()}>
-                      {video.description || `A clinical reel from the ${BRAND.name} library.`}
+                      {video.description || t('watch.fallbackDescription', { brand: BRAND.name })}
                     </p>
                     <div className="watch-mobile__reads">
                       {(video.description?.length ?? 0) > 120 && (
@@ -987,7 +1154,7 @@ export function WatchPage() {
                           className="watch-mobile__more"
                           onClick={() => setExpanded((current) => !current)}
                         >
-                          {expanded ? 'Less' : 'More'}
+                          {expanded ? t('watch.less') : t('watch.more')}
                         </button>
                       )}
                       {video.transcript && isActive && (
@@ -997,7 +1164,7 @@ export function WatchPage() {
                           onClick={() => openTranscript()}
                           aria-haspopup="dialog"
                         >
-                          Transcript
+                          {t('watch.transcriptButton')}
                         </button>
                       )}
                     </div>
@@ -1005,7 +1172,7 @@ export function WatchPage() {
                       {video.tags.slice(0, 4).map((tag) => (
                         <Link
                           key={tag}
-                          to={`/?tag=${encodeURIComponent(tagSlug(tag))}#library`}
+                          to={`${localePath(lang, '/')}?tag=${encodeURIComponent(tagSlug(tag))}#library`}
                           className="tag tag--tiny tag--link"
                         >
                           {tag}
@@ -1013,47 +1180,55 @@ export function WatchPage() {
                       ))}
                     </div>
                     <p className="watch-mobile__meta">
-                      {formatCount(viewCount)} {viewCount === 1 ? 'view' : 'views'} <i>·</i> {formatDate(video.publishedAt)}
+                      {formatViewCount(viewCount, lang)} <i>·</i> {formatDate(video.publishedAt, lang)}
                     </p>
                   </div>
                   <div className="watch-rail">
+                    <div className="watch-rail__lang">
+                      <LanguageSwitch
+                        available={video.languages}
+                        path={`/watch/${video.slug}`}
+                        short
+                        variant="rail"
+                      />
+                    </div>
                     <button
                       type="button"
                       className={`watch-rail__button ${likedNow ? 'is-liked' : ''}`.trim()}
                       onClick={() => void toggleLike()}
-                      aria-label={likedNow ? 'Unlike' : 'Like'}
+                      aria-label={likedNow ? t('watch.liked') : t('watch.like')}
                     >
                       <span>
                         <Heart size={20} fill={likedNow ? 'currentColor' : 'none'} />
                       </span>
-                      <small>{formatCount(likeCount)}</small>
+                      <small>{formatCount(likeCount, lang)}</small>
                     </button>
-                    <button type="button" className="watch-rail__button" onClick={() => void share()} aria-label="Share">
+                    <button type="button" className="watch-rail__button" onClick={() => void share()} aria-label={t('watch.share')}>
                       <span><ShareGlyph /></span>
-                      <small>Share</small>
+                      <small>{t('watch.share')}</small>
                     </button>
                     <button
                       type="button"
                       className="watch-rail__button"
                       onClick={toggleMute}
-                      aria-label={muted ? 'Unmute' : 'Mute'}
+                      aria-label={muted ? t('watch.unmute') : t('watch.mute')}
                     >
                       <span>{muted ? <VolumeX size={20} /> : <Volume2 size={20} />}</span>
-                      <small>{muted ? 'Muted' : 'Sound'}</small>
+                      <small>{muted ? t('watch.muted') : t('watch.sound')}</small>
                     </button>
                     <button
                       type="button"
                       className="watch-rail__button"
                       onClick={() => void copyLink()}
-                      aria-label="Copy link"
+                      aria-label={t('watch.copyLink')}
                     >
                       <span><Link2 size={20} /></span>
-                      <small>Copy</small>
+                      <small>{t('watch.copy')}</small>
                     </button>
                   </div>
                   <div className="watch-mobile__swipe" aria-hidden="true">
                     <ArrowUp size={14} />
-                    <span>Swipe</span>
+                    <span>{t('watch.swipe')}</span>
                     <ArrowDown size={14} />
                   </div>
                 </div>
@@ -1064,38 +1239,42 @@ export function WatchPage() {
       </main>
 
       <div className="watch-live sr-only" aria-live="polite">
-        Reel {active + 1} of {videos.length}: {activeVideo?.title}
+        {t('watch.live', {
+          i: active + 1,
+          n: videos.length,
+          title: activeVideo?.title ?? ''
+        })}
       </div>
 
       <Dialog
         open={shortcutsOpen}
         onClose={() => setShortcutsOpen(false)}
-        label="Keyboard shortcuts"
+        label={t('watch.shortcutsTitle')}
         className="shortcuts-dialog-wrap"
       >
         <div className="shortcuts-dialog">
           <div className="shortcuts-dialog__head">
-            <p className="eyebrow">Drive the feed</p>
-            <h2>Keyboard shortcuts</h2>
-            <p>Every reel can be navigated, paused and studied without leaving the keyboard.</p>
+            <p className="eyebrow">{t('watch.shortcutsEyebrow')}</p>
+            <h2>{t('watch.shortcutsTitle')}</h2>
+            <p>{t('watch.shortcutsBody')}</p>
           </div>
           <div className="shortcuts-dialog__grid">
             {SHORTCUTS.map((shortcut) => (
-              <div key={shortcut.label} className="shortcut-row">
+              <div key={shortcut.labelKey} className="shortcut-row">
                 <span className="shortcut-row__keys">
                   {shortcut.keys.map((key) => (
                     <kbd key={key}>{key}</kbd>
                   ))}
                 </span>
-                <span>{shortcut.label}</span>
+                <span>{t(shortcut.labelKey)}</span>
               </div>
             ))}
           </div>
           <div className="shortcuts-dialog__footer">
             <BrandLink compact />
             <button type="button" className="button button--mint button--compact" onClick={() => setShortcutsOpen(false)}>
-              Back to the feed
-              <ArrowRight size={14} aria-hidden="true" />
+              {t('watch.backToFeed')}
+              <ArrowRight size={14} aria-hidden="true" className="rtl-flip" />
             </button>
           </div>
         </div>
@@ -1105,12 +1284,14 @@ export function WatchPage() {
         <Dialog
           open={transcriptOpen}
           onClose={() => setTranscriptOpen(false)}
-          label="Reel transcript"
+          label={t('watch.reelTranscript')}
           className="transcript-dialog-wrap"
         >
           <div className="transcript-dialog">
             <p className="eyebrow">
-              Transcript · {formatDuration(activeVideo.durationSeconds)}
+              {t('watch.transcriptMeta', {
+                duration: formatDuration(activeVideo.durationSeconds)
+              })}
             </p>
             <h2>{activeVideo.title}</h2>
             <div className="transcript-dialog__meta">
@@ -1130,12 +1311,12 @@ export function WatchPage() {
             </div>
             <div className="transcript-dialog__footer">
               <a
-                href={`/watch/${activeVideo.slug}/transcript.txt`}
+                href={`${localePath(lang, `/watch/${activeVideo.slug}`)}/transcript.txt`}
                 target="_blank"
                 rel="noreferrer"
                 className="text-button"
               >
-                Open plain text
+                {t('watch.openPlainText')}
                 <ArrowUpRight size={14} aria-hidden="true" />
               </a>
               <button
@@ -1143,8 +1324,8 @@ export function WatchPage() {
                 className="button button--mint button--compact"
                 onClick={() => setTranscriptOpen(false)}
               >
-                Back to the reel
-                <ArrowRight size={14} aria-hidden="true" />
+                {t('watch.backToReel')}
+                <ArrowRight size={14} aria-hidden="true" className="rtl-flip" />
               </button>
             </div>
           </div>

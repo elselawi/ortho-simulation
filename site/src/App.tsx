@@ -5,11 +5,13 @@ import { WatchPage } from './pages/WatchPage';
 import { AdminPage } from './pages/AdminPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { track } from './lib/analytics';
+import { parseLocalePath } from '../shared/locales';
+import { useI18n } from './i18n';
 
 function ScrollManager() {
   const location = useLocation();
   useEffect(() => {
-    if (location.pathname.startsWith('/watch/')) return;
+    if (parseLocalePath(location.pathname).path.startsWith('/watch/')) return;
     if (location.hash) return;
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [location.pathname, location.hash]);
@@ -21,7 +23,8 @@ function AnalyticsPageviews() {
   const previousPath = useRef<string | null>(null);
   useEffect(() => {
     const path = location.pathname;
-    if (path.startsWith('/admin')) {
+    const localized = parseLocalePath(path);
+    if (localized.path.startsWith('/admin')) {
       previousPath.current = path;
       return;
     }
@@ -29,11 +32,27 @@ function AnalyticsPageviews() {
     previousPath.current = path;
     track('$pageview', {
       path,
-      page_type: path === '/' ? 'library' : path.startsWith('/watch/') ? 'reel' : 'page',
+      page_type:
+        localized.path === '/'
+          ? 'library'
+          : localized.path.startsWith('/watch/')
+            ? 'reel'
+            : 'page',
+      language: localized.lang,
       $current_url: window.location.href
     });
   }, [location.pathname]);
   return null;
+}
+
+function HomeRoute() {
+  const { lang } = useI18n();
+  return <HomePage key={lang} />;
+}
+
+function WatchRoute() {
+  const { lang } = useI18n();
+  return <WatchPage key={lang} />;
 }
 
 export function App() {
@@ -42,8 +61,10 @@ export function App() {
       <ScrollManager />
       <AnalyticsPageviews />
       <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/watch/:slug" element={<WatchPage />} />
+        <Route path="/" element={<HomeRoute />} />
+        <Route path="/ar" element={<HomeRoute />} />
+        <Route path="/watch/:slug" element={<WatchRoute />} />
+        <Route path="/ar/watch/:slug" element={<WatchRoute />} />
         <Route path="/admin/*" element={<AdminPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

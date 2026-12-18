@@ -9,10 +9,10 @@
 export const BRAND = {
   name: 'orthoreels',
   wordmark: 'orthoreels',
-  tagline: 'Clinical motion library',
-  title: 'orthoreels — Clinical motion library for orthodontists',
+  tagline: 'Clinical 3D graphics for orthodontists',
+  title: 'orthoreels — Clinical 3D graphics for orthodontists',
   description:
-    'A curated motion library of orthodontic cases, biomechanics and finishing sequences. Watch, search and study clinical movement frame by frame.',
+    'A curated library of orthodontic cases and some biomechanics that are useful every day, shown in 3D. Watch, search and study clinical movement frame by frame.',
   studio: 'orthoreels Studio',
   author: 'OrthoSim 3D',
   year: 2026

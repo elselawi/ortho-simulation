@@ -8,6 +8,7 @@ import {
   type ReactNode
 } from 'react';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+import { useT } from '../i18n';
 
 type ToastTone = 'default' | 'success' | 'error';
 
@@ -30,6 +31,7 @@ const ICONS = {
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const t = useT();
   const [items, setItems] = useState<ToastItem[]>([]);
   const counter = useRef(0);
 
@@ -59,7 +61,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <div key={item.id} className={`toast toast--${item.tone}`}>
               <Icon size={17} aria-hidden="true" />
               <span>{item.message}</span>
-              <button type="button" onClick={() => dismiss(item.id)} aria-label="Dismiss">
+              <button
+                type="button"
+                onClick={() => dismiss(item.id)}
+                aria-label={t('common.dismiss')}
+              >
                 <X size={14} />
               </button>
             </div>

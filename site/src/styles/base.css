@@ -35,6 +35,31 @@
   font-display: swap;
 }
 
+/* Arabic companion for the English type pair (SIL OFL, self-hosted). */
+@font-face {
+  font-family: 'Tajawal';
+  src: url('/fonts/tajawal-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Tajawal';
+  src: url('/fonts/tajawal-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Tajawal';
+  src: url('/fonts/tajawal-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
   --bg: #0b0b0b;
@@ -68,6 +93,9 @@
   --line-dark: rgba(0, 0, 0, 0.14);
   --serif: 'Instrument Serif', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   --sans: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --sans-ar: 'Tajawal', 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    Tahoma, sans-serif;
+  --serif-ar: 'Tajawal', 'Instrument Serif', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   --mono: 'SFMono-Regular', ui-monospace, 'Cascadia Mono', Menlo, monospace;
   --header-h: 78px;
   --container: 1320px;
@@ -280,7 +308,7 @@ em {
 }
 
 .brand__tagline {
-  padding-left: 1px;
+  padding-inline-start: 1px;
   font-family: var(--sans);
   font-size: 8.5px;
   font-weight: 500;
@@ -533,8 +561,8 @@ em {
   display: flex;
   align-items: center;
   gap: 28px;
-  margin-left: auto;
-  margin-right: 12px;
+  margin-inline-start: auto;
+  margin-inline-end: 12px;
 }
 
 .site-nav__link {
@@ -548,12 +576,12 @@ em {
 .site-nav__link::after {
   content: '';
   position: absolute;
-  left: 0;
-  right: 100%;
+  inset-inline-start: 0;
+  inset-inline-end: 100%;
   bottom: -7px;
   height: 1px;
   background: var(--mint);
-  transition: right 0.3s var(--ease);
+  transition: inset-inline-end 0.3s var(--ease);
 }
 
 .site-nav__link:hover {
@@ -561,7 +589,7 @@ em {
 }
 
 .site-nav__link:hover::after {
-  right: 0;
+  inset-inline-end: 0;
 }
 
 .site-nav__link--quiet {
@@ -605,7 +633,7 @@ em {
 
 .site-footer__credit svg {
   display: inline-block;
-  margin-right: 5px;
+  margin-inline-end: 5px;
   vertical-align: -2px;
   color: var(--mint);
 }
@@ -681,7 +709,7 @@ em {
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 
 .footer-feed small {
@@ -792,7 +820,7 @@ em {
 
 .site-footer__grid a svg {
   display: inline-block;
-  margin-left: 5px;
+  margin-inline-start: 5px;
   vertical-align: -1px;
 }
 
@@ -879,7 +907,8 @@ em {
 
 .progress-bar > span {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset-block: 0;
+  inset-inline-start: 0;
   border-radius: inherit;
   background: var(--mint);
   transition: width 0.3s ease;
@@ -951,7 +980,8 @@ em {
   gap: 10px;
   width: max-content;
   max-width: 100%;
-  padding: 12px 12px 12px 15px;
+  padding-block: 12px;
+  padding-inline: 15px 12px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: rgba(11, 23, 18, 0.94);
@@ -1027,7 +1057,7 @@ em {
 .dialog-close {
   position: absolute;
   top: 18px;
-  right: 18px;
+  inset-inline-end: 18px;
   z-index: 10;
   display: inline-flex;
   align-items: center;
@@ -1282,7 +1312,7 @@ kbd {
 
 .not-found__mark {
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   bottom: 40px;
   font-family: var(--serif);
   font-size: clamp(120px, 22vw, 280px);
@@ -1406,4 +1436,139 @@ kbd {
     scroll-behavior: auto !important;
     transition-duration: 0.001ms !important;
   }
+}
+
+/* ---------- language switch ---------- */
+
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.025);
+  flex: none;
+}
+
+.lang-switch--rail {
+  padding: 2px;
+  background: rgba(7, 7, 7, 0.36);
+  backdrop-filter: blur(10px);
+}
+
+.lang-switch__option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 25px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.lang-switch--rail .lang-switch__option {
+  min-height: 21px;
+  padding: 3px 6px;
+  font-size: 9px;
+}
+
+.lang-switch__option:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.lang-switch__option.is-active {
+  background: var(--accent);
+  color: #fff;
+}
+
+.lang-switch__option.is-disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.lang-switch__option.is-disabled:hover {
+  color: var(--muted);
+  background: transparent;
+}
+
+/* ---------- difficulty badges ---------- */
+
+.difficulty-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(8, 8, 8, 0.48);
+  backdrop-filter: blur(8px);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.difficulty-badge--basic {
+  border-color: rgba(126, 217, 169, 0.4);
+  color: var(--success);
+}
+
+.difficulty-badge--medium {
+  border-color: rgba(239, 189, 114, 0.4);
+  color: var(--amber);
+}
+
+.difficulty-badge--hard {
+  border-color: rgba(255, 139, 125, 0.4);
+  color: var(--coral);
+}
+
+/* ---------- Arabic typography and RTL details ---------- */
+
+html[lang='ar'] body {
+  font-family: var(--sans-ar);
+  line-height: 1.8;
+}
+
+html[lang='ar'] body :is(h1, h2, h3, h4) {
+  font-family: var(--serif-ar);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+
+html[lang='ar'] :is(h1, h2, h3, h4, p, span, a, button, small, strong, em, label, li, kbd, option, input, textarea, select, div) {
+  letter-spacing: normal;
+}
+
+html[lang='ar'] .wordmark {
+  letter-spacing: -0.055em;
+}
+
+[dir='rtl'] .rtl-flip {
+  transform: scaleX(-1);
+}
+
+[dir='rtl'] .app-nav-link__arrow,
+[dir='rtl'] .library-card__arrow svg,
+[dir='rtl'] .app-footer__project > svg,
+[dir='rtl'] .app-footer__contact > svg:last-child,
+[dir='rtl'] .not-found__actions .button svg {
+  transform: scaleX(-1);
+}
+
+[dir='rtl'] .page-footer__project > svg,
+[dir='rtl'] .page-footer__contact > svg:last-child {
+  transform: scaleX(-1);
 }

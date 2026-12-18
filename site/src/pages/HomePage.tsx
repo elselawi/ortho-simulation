@@ -1,34 +1,36 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import {
-  ChevronLeft,
-  ChevronRight,
-  Info,
-  Play,
-  RotateCcw,
-  Search,
-  X
-} from 'lucide-react';
-import type { PublicVideo, SortKey, TagSummary } from '../../shared/types';
-import { useBodyLock, useDocumentTitle, useTags, useVideos } from '../lib/hooks';
-import { pluralize } from '../lib/format';
+import { RotateCcw, Search, X } from 'lucide-react';
+import type { Difficulty, PublicVideo, SortKey, TagSummary } from '../../shared/types';
+import { DIFFICULTIES, isDifficulty } from '../../shared/types';
+import { LOCALE_META } from '../../shared/locales';
+import { useDocumentTitle, useTags, useVideos } from '../lib/hooks';
+import { formatReelCount } from '../lib/format';
 import { tagSlug } from '../lib/tagSlug';
-import { BRAND } from '../../shared/brand';
 import { track } from '../lib/analytics';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { LibraryCard, LibraryCardSkeleton } from '../components/LibraryCard';
-import { Dialog } from '../components/Dialog';
+import { useI18n } from '../i18n';
+import type { TranslationKey } from '../i18n/strings';
+import { DIFFICULTY_LABEL_KEYS } from '../lib/difficulty';
 
-const SORTS: { key: SortKey; label: string }[] = [
-  { key: 'curated', label: 'Curated' },
-  { key: 'newest', label: 'Newest first' },
-  { key: 'views', label: 'Most watched' },
-  { key: 'title', label: 'A–Z' }
+const SORTS: { key: SortKey; labelKey: TranslationKey }[] = [
+  { key: 'curated', labelKey: 'home.sortCurated' },
+  { key: 'newest', labelKey: 'home.sortNewest' },
+  { key: 'views', labelKey: 'home.sortWatched' },
+  { key: 'title', labelKey: 'home.sortTitle' },
+  { key: 'difficulty', labelKey: 'home.sortDifficulty' }
 ];
 
 function isSortKey(value: string | null): value is SortKey {
-  return value === 'curated' || value === 'newest' || value === 'views' || value === 'title';
+  return (
+    value === 'curated' ||
+    value === 'newest' ||
+    value === 'views' ||
+    value === 'title' ||
+    value === 'difficulty'
+  );
 }
 
 function publishedTime(video: PublicVideo): number {
@@ -50,22 +52,21 @@ function deriveTags(videos: PublicVideo[]): TagSummary[] {
 }
 
 export function HomePage() {
-  useDocumentTitle(BRAND.title);
-  const { videos, loading, error, refresh } = useVideos();
-  const { tags } = useTags();
-  useBodyLock(true);
+  const { lang, t } = useI18n();
+  useDocumentTitle(LOCALE_META[lang].title);
+  const { videos, loading, error, refresh } = useVideos(lang);
+  const { tags } = useTags(lang);
   const [params, setParams] = useSearchParams();
   const query = params.get('q') ?? '';
   const activeTag = params.get('tag') ?? '';
   const sortParam = params.get('sort');
   const sort: SortKey = isSortKey(sortParam) ? sortParam : 'curated';
+  const difficultyParam = params.get('difficulty');
+  const activeDifficulty: Difficulty | null = isDifficulty(difficultyParam)
+    ? difficultyParam
+    : null;
   const [queryInput, setQueryInput] = useState(query);
-  const [aboutOpen, setAboutOpen] = useState(false);
-  const [shelfLeft, setShelfLeft] = useState(false);
-  const [shelfRight, setShelfRight] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
-  const shelfRef = useRef<HTMLDivElement>(null);
-  const tagStripRef = useRef<HTMLDivElement>(null);
   const lastTrackedSearch = useRef('');
 
   useEffect(() => {
@@ -88,7 +89,6 @@ export function HomePage() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (aboutOpen) return;
       const target = event.target;
       const typing =
         target instanceof HTMLElement &&
@@ -108,7 +108,7 @@ export function HomePage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [aboutOpen]);
+  }, []);
 
   const tagOptions = useMemo(() => (tags.length ? tags : deriveTags(videos)), [tags, videos]);
   const selectedTagName = useMemo(
@@ -116,19 +116,36 @@ export function HomePage() {
     [tagOptions, activeTag]
   );
 
-  const filtered = useMemo(() => {
+  /**
+   * Search + tag narrowing happens before the difficulty filter so the
+   * difficulty counts always describe the set a level button would show.
+   */
+  const searchFiltered = useMemo(() => {
     const term = query.trim().toLowerCase();
     const tagKey = activeTag.trim().toLowerCase();
-    const result = videos.filter((video) => {
+    return videos.filter((video) => {
       if (tagKey && !video.tags.some((tag) => tagSlug(tag) === tagKey)) return false;
       if (!term) return true;
       return (
         video.title.toLowerCase().includes(term) ||
         video.description.toLowerCase().includes(term) ||
-        video.tags.some((tag) => tag.toLowerCase().includes(term))
+        video.tags.some((tag) => tag.toLowerCase().includes(term)) ||
+        t(DIFFICULTY_LABEL_KEYS[video.difficulty]).toLowerCase().includes(term)
       );
     });
-    return result.sort((a, b) => {
+  }, [videos, query, activeTag, t]);
+
+  const difficultyCounts = useMemo(() => {
+    const counts: Record<Difficulty, number> = { basic: 0, medium: 0, hard: 0 };
+    for (const video of searchFiltered) counts[video.difficulty] += 1;
+    return counts;
+  }, [searchFiltered]);
+
+  const filtered = useMemo(() => {
+    const result = activeDifficulty
+      ? searchFiltered.filter((video) => video.difficulty === activeDifficulty)
+      : searchFiltered;
+    return [...result].sort((a, b) => {
       if (sort === 'curated') {
         const featured = Number(b.featured) - Number(a.featured);
         if (featured !== 0) return featured;
@@ -136,9 +153,15 @@ export function HomePage() {
       }
       if (sort === 'newest') return publishedTime(b) - publishedTime(a);
       if (sort === 'views') return b.views - a.views || publishedTime(b) - publishedTime(a);
+      if (sort === 'difficulty') {
+        return (
+          DIFFICULTIES.indexOf(a.difficulty) - DIFFICULTIES.indexOf(b.difficulty) ||
+          publishedTime(b) - publishedTime(a)
+        );
+      }
       return a.title.localeCompare(b.title);
     });
-  }, [videos, query, activeTag, sort]);
+  }, [searchFiltered, activeDifficulty, sort]);
 
   useEffect(() => {
     const term = query.trim();
@@ -154,332 +177,256 @@ export function HomePage() {
         query: term,
         results: filtered.length,
         tag: activeTag || null,
-        sort
+        difficulty: activeDifficulty,
+        sort,
+        language: lang
       });
     }, 650);
     return () => clearTimeout(timer);
-  }, [query, filtered.length, activeTag, sort]);
+  }, [query, filtered.length, activeTag, activeDifficulty, sort, lang]);
 
   const featured = useMemo(
     () => videos.find((video) => video.featured) ?? videos[0] ?? null,
     [videos]
   );
-  const hasFilters = Boolean(query.trim() || activeTag);
-
-  const updateShelfEdges = useCallback(() => {
-    const element = shelfRef.current;
-    if (!element) {
-      setShelfLeft(false);
-      setShelfRight(false);
-      return;
-    }
-    setShelfLeft(element.scrollLeft > 8);
-    setShelfRight(element.scrollLeft + element.clientWidth < element.scrollWidth - 8);
-  }, []);
-
-  useEffect(() => {
-    updateShelfEdges();
-    const element = shelfRef.current;
-    const observer = new ResizeObserver(updateShelfEdges);
-    if (element) observer.observe(element);
-    window.addEventListener('resize', updateShelfEdges);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', updateShelfEdges);
-    };
-  }, [filtered.length, loading, updateShelfEdges]);
-
-  useEffect(() => {
-    const element = shelfRef.current;
-    if (!element) return;
-    element.scrollTo({ left: 0, behavior: 'auto' });
-    const frame = requestAnimationFrame(updateShelfEdges);
-    return () => cancelAnimationFrame(frame);
-  }, [query, activeTag, sort, updateShelfEdges]);
-
-  useEffect(() => {
-    const element = shelfRef.current;
-    if (!element) return;
-    const onWheel = (event: WheelEvent) => {
-      if (event.shiftKey) return;
-      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
-      if (element.scrollWidth <= element.clientWidth) return;
-      event.preventDefault();
-      element.scrollLeft += event.deltaY;
-    };
-    element.addEventListener('wheel', onWheel, { passive: false });
-    return () => element.removeEventListener('wheel', onWheel);
-  }, [filtered.length, loading]);
-
-  useEffect(() => {
-    const element = tagStripRef.current;
-    if (!element) return;
-    const onWheel = (event: WheelEvent) => {
-      if (event.shiftKey) return;
-      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
-      if (element.scrollWidth <= element.clientWidth) return;
-      event.preventDefault();
-      element.scrollLeft += event.deltaY;
-    };
-    element.addEventListener('wheel', onWheel, { passive: false });
-    return () => element.removeEventListener('wheel', onWheel);
-  }, []);
-
-  const scrollShelf = (direction: -1 | 1) => {
-    const element = shelfRef.current;
-    if (!element) return;
-    element.scrollBy({
-      left: direction * Math.max(280, element.clientWidth * 0.8),
-      behavior: 'smooth'
-    });
-  };
+  const hasFilters = Boolean(query.trim() || activeTag || activeDifficulty);
 
   const selectTag = (tag: string | null) => {
     updateParams({ tag });
-    track('library_filter', { tag: tag ?? 'all' });
+    track('library_filter', { tag: tag ?? 'all', language: lang });
+  };
+
+  const selectDifficulty = (level: Difficulty | null) => {
+    const next = level !== null && activeDifficulty === level ? null : level;
+    updateParams({ difficulty: next });
+    track('library_difficulty', {
+      difficulty: next ?? 'all',
+      language: lang
+    });
   };
 
   const changeSort = (next: string) => {
     if (!isSortKey(next)) return;
     updateParams({ sort: next });
-    track('library_sort', { sort: next });
+    track('library_sort', { sort: next, language: lang });
   };
 
   const clearFilters = () => {
-    if (query.trim() || activeTag) {
+    if (hasFilters) {
       track('library_filter_clear', {
         query: query.trim() || null,
-        tag: activeTag || null
+        tag: activeTag || null,
+        difficulty: activeDifficulty,
+        language: lang
       });
     }
     setQueryInput('');
-    updateParams({ q: null, tag: null });
+    updateParams({ q: null, tag: null, difficulty: null });
   };
 
-  const resultLabel = loading && !videos.length
-    ? 'Opening library'
-    : hasFilters
-      ? `${pluralize(filtered.length, 'reel')} found${selectedTagName ? ` in ${selectedTagName}` : ''}`
-      : `${pluralize(videos.length, 'reel')} in the library`;
+  const filterSummary = [
+    activeDifficulty ? t(DIFFICULTY_LABEL_KEYS[activeDifficulty]) : null,
+    selectedTagName,
+    query.trim() ? `“${query.trim()}”` : null
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const resultLabel =
+    loading && !videos.length
+      ? t('home.opening')
+      : hasFilters
+        ? `${formatReelCount(filtered.length, lang)} — ${filterSummary || t('home.filtered')}`
+        : `${formatReelCount(videos.length, lang)} ${t('home.inLibrary')}`;
 
   return (
-    <div className="app-shell">
+    <div className="library-page">
       <SiteHeader feedSlug={featured?.slug ?? null} count={videos.length} />
 
-      <main className="app-main" aria-label="Reel library">
-        <div className="library-head">
-          <div>
-            <p className="eyebrow">The library</p>
-            <h1>Cases worth studying.</h1>
-          </div>
-          <p className="library-head__count" aria-live="polite">
-            {resultLabel}
-          </p>
-        </div>
-
-        <div className="library-controls">
-          <div className="searchbox app-search">
-            <Search size={16} aria-hidden="true" />
-            <label htmlFor="library-search" className="sr-only">
-              Search the library
-            </label>
-            <input
-              id="library-search"
-              ref={searchInput}
-              type="search"
-              value={queryInput}
-              placeholder="Search cases, tags…"
-              autoComplete="off"
-              onChange={(event) => {
-                setQueryInput(event.target.value);
-                updateParams({ q: event.target.value || null });
-              }}
-            />
-            {queryInput ? (
-              <button
-                type="button"
-                className="searchbox__clear"
-                aria-label="Clear search"
-                onClick={() => {
-                  setQueryInput('');
-                  updateParams({ q: null });
-                  searchInput.current?.focus();
-                }}
+      <main className="library-main" aria-label={t('home.mainAria')}>
+        <h1 className="sr-only">{t('home.mainAria')}</h1>
+        <section className="library-browser" id="library" aria-label={t('home.shelfAria')}>
+          <div className="library-toolbar">
+            <div className="library-difficulty">
+              <span className="library-filter-label">{t('home.difficultyGroup')}</span>
+              <div
+                className="difficulty-nav"
+                role="group"
+                aria-label={t('home.difficultyNavAria')}
               >
-                <X size={14} />
-              </button>
-            ) : (
-              <kbd className="searchbox__kbd" title="Press / to search">
-                /
-              </kbd>
-            )}
+                <button
+                  type="button"
+                  className={`difficulty-nav__button difficulty-nav__button--all ${
+                    activeDifficulty ? '' : 'is-active'
+                  }`.trim()}
+                  onClick={() => selectDifficulty(null)}
+                  aria-pressed={!activeDifficulty}
+                >
+                  <span>{t('home.allLevels')}</span>
+                  <small>{searchFiltered.length}</small>
+                </button>
+                {DIFFICULTIES.map((level) => (
+                  <button
+                    key={level}
+                    type="button"
+                    className={`difficulty-nav__button difficulty-nav__button--${level} ${
+                      activeDifficulty === level ? 'is-active' : ''
+                    }`.trim()}
+                    onClick={() => selectDifficulty(level)}
+                    aria-pressed={activeDifficulty === level}
+                  >
+                    <span className="difficulty-nav__dot" aria-hidden="true" />
+                    <span>{t(DIFFICULTY_LABEL_KEYS[level])}</span>
+                    <small>{difficultyCounts[level]}</small>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="library-controls">
+              <div className="app-search">
+                <Search size={16} aria-hidden="true" />
+                <label htmlFor="library-search" className="sr-only">
+                  {t('home.searchLabel')}
+                </label>
+                <input
+                  id="library-search"
+                  ref={searchInput}
+                  type="search"
+                  value={queryInput}
+                  placeholder={t('home.searchPlaceholder')}
+                  autoComplete="off"
+                  onChange={(event) => {
+                    setQueryInput(event.target.value);
+                    updateParams({ q: event.target.value || null });
+                  }}
+                />
+                {queryInput ? (
+                  <button
+                    type="button"
+                    className="searchbox__clear"
+                    aria-label={t('home.clearSearch')}
+                    onClick={() => {
+                      setQueryInput('');
+                      updateParams({ q: null });
+                      searchInput.current?.focus();
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                ) : (
+                  <kbd className="searchbox__kbd" title={t('home.searchTitle')}>
+                    /
+                  </kbd>
+                )}
+              </div>
+
+              <div className="app-sort">
+                <label htmlFor="library-sort" className="sr-only">
+                  {t('home.sortLabel')}
+                </label>
+                <select
+                  id="library-sort"
+                  value={sort}
+                  onChange={(event) => changeSort(event.target.value)}
+                >
+                  {SORTS.map((option) => (
+                    <option key={option.key} value={option.key}>
+                      {t(option.labelKey)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {hasFilters && (
+                <button type="button" className="app-clear" onClick={clearFilters}>
+                  <RotateCcw size={14} aria-hidden="true" />
+                  <span>{t('home.clear')}</span>
+                </button>
+              )}
+            </div>
+
+            <div className="tag-strip" role="group" aria-label={t('home.filterGroup')}>
+              <div className="tag-strip__list">
+                <button
+                  type="button"
+                  className={`tag-filter ${activeTag ? '' : 'tag-filter--active'}`.trim()}
+                  onClick={() => selectTag(null)}
+                  aria-pressed={!activeTag}
+                >
+                  {t('home.allReels')}
+                  <span>{videos.length}</span>
+                </button>
+                {tagOptions.map((tag) => (
+                  <button
+                    key={tag.slug}
+                    type="button"
+                    className={`tag-filter ${
+                      activeTag === tag.slug ? 'tag-filter--active' : ''
+                    }`.trim()}
+                    onClick={() => selectTag(activeTag === tag.slug ? null : tag.slug)}
+                    aria-pressed={activeTag === tag.slug}
+                  >
+                    {tag.name}
+                    <span>{tag.count}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="library-results">
+              <p className="library-results__count" aria-live="polite">
+                {resultLabel}
+              </p>
+            </div>
           </div>
 
-          <div className="sortbox app-sort">
-            <label htmlFor="library-sort" className="sr-only">
-              Sort by
-            </label>
-            <select
-              id="library-sort"
-              value={sort}
-              onChange={(event) => changeSort(event.target.value)}
-            >
-              {SORTS.map((option) => (
-                <option key={option.key} value={option.key}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {hasFilters && (
-            <button type="button" className="app-clear" onClick={clearFilters}>
-              <RotateCcw size={14} aria-hidden="true" />
-              <span>Clear</span>
-            </button>
-          )}
-        </div>
-
-        <div className="tag-strip" role="group" aria-label="Filter by tag">
-          <div className="tag-strip__scroll" ref={tagStripRef}>
-            <button
-              type="button"
-              className={`tag-filter ${activeTag ? '' : 'tag-filter--active'}`.trim()}
-              onClick={() => selectTag(null)}
-              aria-pressed={!activeTag}
-            >
-              All reels
-              <span>{videos.length}</span>
-            </button>
-            {tagOptions.map((tag) => (
-              <button
-                key={tag.slug}
-                type="button"
-                className={`tag-filter ${activeTag === tag.slug ? 'tag-filter--active' : ''}`.trim()}
-                onClick={() => selectTag(activeTag === tag.slug ? null : tag.slug)}
-                aria-pressed={activeTag === tag.slug}
-              >
-                {tag.name}
-                <span>{tag.count}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <section className="library-shelf" id="library-shelf" aria-label="Reels">
           {error ? (
-            <div className="shelf-message">
-              <p className="eyebrow">Connection interrupted</p>
-              <h2>The library is out of focus.</h2>
+            <div className="library-message">
+              <p className="eyebrow">{t('home.connectionInterrupted')}</p>
+              <h2>{t('home.libraryOutOfFocus')}</h2>
               <p>{error}</p>
               <button type="button" className="button button--mint" onClick={() => void refresh()}>
                 <RotateCcw size={14} aria-hidden="true" />
-                Try again
+                {t('home.tryAgain')}
               </button>
             </div>
           ) : loading && !videos.length ? (
-            <div className="library-shelf__track" aria-hidden="true">
-              {Array.from({ length: 4 }, (_, index) => (
+            <div className="library-grid" aria-hidden="true">
+              {Array.from({ length: 8 }, (_, index) => (
                 <LibraryCardSkeleton key={index} index={index} />
               ))}
             </div>
           ) : videos.length === 0 ? (
-            <div className="shelf-message">
-              <p className="eyebrow">The first cut</p>
-              <h2>No reels published yet.</h2>
-              <p>The library is ready. Publish a case from the studio and it will appear here.</p>
+            <div className="library-message">
+              <p className="eyebrow">{t('home.firstCut')}</p>
+              <h2>{t('home.noReels')}</h2>
+              <p>{t('home.noReelsBody')}</p>
               <Link to="/admin" className="button button--mint">
-                Open the studio
+                {t('home.openStudio')}
               </Link>
             </div>
           ) : filtered.length === 0 ? (
-            <div className="shelf-message">
-              <p className="eyebrow">Nothing matched</p>
-              <h2>No case fits those filters.</h2>
-              <p>Try a broader search, or clear the filters to see the whole library.</p>
+            <div className="library-message">
+              <p className="eyebrow">{t('home.nothingMatched')}</p>
+              <h2>{t('home.noMatch')}</h2>
+              <p>{t('home.noMatchBody')}</p>
               <button type="button" className="button button--mint" onClick={clearFilters}>
                 <RotateCcw size={14} aria-hidden="true" />
-                Clear filters
+                {t('home.clearFilters')}
               </button>
             </div>
           ) : (
-            <>
-              <div
-                className="library-shelf__track"
-                ref={shelfRef}
-                onScroll={updateShelfEdges}
-                tabIndex={0}
-                aria-label="Scrollable reel shelf"
-              >
-                {filtered.map((video) => (
-                  <LibraryCard
-                    key={video.id}
-                    video={video}
-                    index={videos.indexOf(video)}
-                    featured={video.featured}
-                  />
-                ))}
-              </div>
-
-              {(shelfLeft || shelfRight) && (
-                <>
-                  <button
-                    type="button"
-                    className="shelf-arrow shelf-arrow--left"
-                    onClick={() => scrollShelf(-1)}
-                    disabled={!shelfLeft}
-                    aria-label="Previous reels"
-                  >
-                    <ChevronLeft size={19} />
-                  </button>
-                  <button
-                    type="button"
-                    className="shelf-arrow shelf-arrow--right"
-                    onClick={() => scrollShelf(1)}
-                    disabled={!shelfRight}
-                    aria-label="More reels"
-                  >
-                    <ChevronRight size={19} />
-                  </button>
-                </>
-              )}
-
-            </>
+            <div className="library-grid">
+              {filtered.map((video, index) => (
+                <LibraryCard key={video.id} video={video} index={index} featured={video.featured} />
+              ))}
+            </div>
           )}
         </section>
-
       </main>
 
-      <nav className="app-mobile-nav" aria-label="App navigation">
-        <Link
-          to={featured ? `/watch/${featured.slug}` : '/'}
-          className="app-mobile-nav__item app-mobile-nav__item--feed"
-        >
-          <Play size={19} fill="currentColor" aria-hidden="true" />
-          <span>The feed</span>
-        </Link>
-        <button
-          type="button"
-          className={`app-mobile-nav__item${aboutOpen ? ' is-active' : ''}`}
-          onClick={() => setAboutOpen(true)}
-          aria-haspopup="dialog"
-          aria-expanded={aboutOpen}
-        >
-          <Info size={19} aria-hidden="true" />
-          <span>About</span>
-        </button>
-      </nav>
-
       <SiteFooter />
-
-      <Dialog
-        open={aboutOpen}
-        onClose={() => setAboutOpen(false)}
-        label={`About ${BRAND.name}`}
-        className="about-dialog-wrap"
-      >
-        <SiteFooter variant="sheet" />
-      </Dialog>
     </div>
   );
 }

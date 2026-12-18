@@ -1,5 +1,7 @@
 import { BRAND } from '../shared/brand';
-import type { PublicVideo, SortKey, VideoStatus } from '../shared/types';
+import { LOCALE_META, localePath, parseLocalePath } from '../shared/locales';
+import type { PublicVideo, SortKey, VideoLang, VideoStatus } from '../shared/types';
+import { VIDEO_LANGS, isDifficulty } from '../shared/types';
 import {
   adminIsConfigured,
   getAdminSession,
@@ -26,6 +28,7 @@ import {
   buildRobots,
   buildSeoBundle,
   buildTranscriptFile,
+  type SeoAlternate,
   type SeoPageKind
 } from './seo';
 import {
@@ -139,62 +142,104 @@ async function serveDocument(request: Request, env: Env, url: URL): Promise<Resp
     return new Response('Method not allowed', { status: 405, headers: SECURITY_HEADERS });
   }
   const secure = url.protocol === 'https:';
-  const defaultImage = `${url.origin}/og-default.jpg?v=3`;
+  const origin = url.origin;
+  const defaultImage = `${origin}/og-default.jpg?v=5`;
+  const { lang, path } = parseLocalePath(url.pathname);
+  const localeMeta = LOCALE_META[lang];
   const isAdmin = url.pathname === '/admin' || url.pathname.startsWith('/admin/');
-  const pageKind: SeoPageKind = isAdmin ? 'admin' : url.pathname.startsWith('/watch/') ? 'watch' : 'home';
+  const isWatchPath = path.startsWith('/watch/');
+  let pageKind: SeoPageKind = isAdmin ? 'admin' : isWatchPath ? 'watch' : 'home';
   let notFound = false;
   let videos: PublicVideo[] = [];
   let currentVideo: PublicVideo | null = null;
+  let alternates: SeoAlternate[] = [];
+  const homeHref = `${origin}${localePath(lang, '/')}`;
 
   let meta: PageMeta = {
-    title: BRAND.title,
-    description: BRAND.description,
+    title: localeMeta.title,
+    description: localeMeta.description,
     image: defaultImage,
-    imageAlt: `${BRAND.name} — ${BRAND.tagline}`,
-    canonical: `${url.origin}/`,
+    imageAlt: `${BRAND.name} — ${localeMeta.tagline}`,
+    canonical: homeHref,
     ogType: 'website',
     noindex: isAdmin
   };
 
-  if (pageKind === 'home') {
-    videos = await listVideos(env, { limit: 100, sort: 'curated' });
+  if (isAdmin) {
     meta = {
-      ...meta,
-      description: BRAND.description
+      title: `Studio — ${BRAND.name}`,
+      description: `The ${BRAND.name} publishing studio.`,
+      image: defaultImage,
+      imageAlt: `${BRAND.name} studio`,
+      canonical: `${origin}/admin`,
+      ogType: 'website',
+      noindex: true
     };
-  } else if (pageKind === 'watch') {
-    const slug = decodeURIComponent(url.pathname.slice('/watch/'.length)).replace(/\/+$/, '');
-    currentVideo = slug ? await getPublicVideoBySlug(env, slug) : null;
+  } else if (isWatchPath) {
+    const slug = decodeURIComponent(path.slice('/watch/'.length)).replace(/\/+$/, '');
+    currentVideo = slug ? await getPublicVideoBySlug(env, slug, lang) : null;
+    if (!currentVideo && lang === 'en' && slug) {
+      // An unprefixed URL can still identify an Arabic-only case. Send it to
+      // the canonical Arabic watch URL instead of returning a document 404.
+      const arabicVideo = await getPublicVideoBySlug(env, slug, 'ar');
+      if (arabicVideo) {
+        const target = new URL(url);
+        target.pathname = localePath('ar', `/watch/${encodeURIComponent(slug)}`);
+        return Response.redirect(target.toString(), 302);
+      }
+    }
     if (currentVideo) {
+      const video = currentVideo;
       videos = [currentVideo];
+      alternates = video.languages.map((entry) => ({
+        lang: entry,
+        href: `${origin}${localePath(entry, `/watch/${encodeURIComponent(video.slug)}`)}`
+      }));
       meta = {
         title: `${currentVideo.title} — ${BRAND.name}`,
-        description: truncateMeta(currentVideo.description || BRAND.description),
-        image: currentVideo.posterUrl ? `${url.origin}${currentVideo.posterUrl}` : defaultImage,
+        description: truncateMeta(currentVideo.description || localeMeta.description),
+        image: currentVideo.posterUrl ? `${origin}${currentVideo.posterUrl}` : defaultImage,
         imageAlt: currentVideo.title,
-        canonical: `${url.origin}/watch/${encodeURIComponent(currentVideo.slug)}`,
+        canonical: `${origin}${localePath(lang, `/watch/${encodeURIComponent(currentVideo.slug)}`)}`,
         ogType: 'video.other',
         noindex: false
       };
     } else {
       notFound = true;
       meta = {
-        title: `Reel not found — ${BRAND.name}`,
-        description: 'This reel is not in the library.',
+        title:
+          lang === 'ar'
+            ? `المقطع غير موجود — ${BRAND.name}`
+            : `Reel not found — ${BRAND.name}`,
+        description:
+          lang === 'ar' ? 'هذا المقطع غير موجود في المكتبة.' : 'This reel is not in the library.',
         image: defaultImage,
-        imageAlt: `${BRAND.name} — ${BRAND.tagline}`,
-        canonical: `${url.origin}${url.pathname}`,
+        imageAlt: `${BRAND.name} — ${localeMeta.tagline}`,
+        canonical: `${origin}${url.pathname}`,
         ogType: 'website',
         noindex: true
       };
     }
-  } else {
+  } else if (path === '/') {
+    videos = await listVideos(env, { lang, limit: 100, sort: 'curated' });
+    alternates = [
+      { lang: 'en', href: `${origin}/` },
+      { lang: 'ar', href: `${origin}/ar` }
+    ];
     meta = {
-      title: `Studio — ${BRAND.name}`,
-      description: `The ${BRAND.name} publishing studio.`,
+      ...meta,
+      description: localeMeta.description,
+      canonical: homeHref
+    };
+  } else {
+    notFound = true;
+    meta = {
+      title: lang === 'ar' ? `الصفحة غير موجودة — ${BRAND.name}` : `Page not found — ${BRAND.name}`,
+      description:
+        lang === 'ar' ? 'هذه الصفحة غير موجودة في المكتبة.' : 'This page is not in the library.',
       image: defaultImage,
-      imageAlt: `${BRAND.name} studio`,
-      canonical: `${url.origin}/admin`,
+      imageAlt: `${BRAND.name} — ${localeMeta.tagline}`,
+      canonical: `${origin}${url.pathname}`,
       ogType: 'website',
       noindex: true
     };
@@ -213,10 +258,16 @@ async function serveDocument(request: Request, env: Env, url: URL): Promise<Resp
   const seo =
     isAdmin || notFound
       ? { headExtras: '', fallbackHtml: '', jsonLd: '' }
-      : buildSeoBundle(url.origin, nonce, pageKind, videos, currentVideo);
+      : buildSeoBundle(origin, nonce, pageKind, lang, videos, currentVideo, alternates);
 
   const rewriter = new HTMLRewriter();
   rewriter
+    .on('html', {
+      element(element) {
+        element.setAttribute('lang', localeMeta.htmlLang);
+        element.setAttribute('dir', localeMeta.dir);
+      }
+    })
     .on('title', {
       element(element) {
         element.setInnerContent(meta.title);
@@ -310,6 +361,7 @@ async function serveDocument(request: Request, env: Env, url: URL): Promise<Resp
 
   const transformed = rewriter.transform(assetResponse);
   const headers = documentHeaders(secure, nonce);
+  headers.set('content-language', localeMeta.htmlLang);
   headers.set('x-robots-tag', robotsContent(meta.noindex));
   return new Response(request.method === 'HEAD' ? null : transformed.body, {
     status: notFound ? 404 : 200,
@@ -326,22 +378,75 @@ async function serveSitemap(request: Request, env: Env, url: URL): Promise<Respo
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response('Method not allowed', { status: 405 });
   }
-  const videos = await listVideos(env, { limit: 500, sort: 'newest' });
-  const latest = videos.reduce((value, video) => {
+  const [english, arabic] = await Promise.all([
+    listVideos(env, { lang: 'en', limit: 500, sort: 'newest' }),
+    listVideos(env, { lang: 'ar', limit: 500, sort: 'newest' })
+  ]);
+  const groups = new Map<string, Partial<Record<VideoLang, PublicVideo>>>();
+  for (const video of [...english, ...arabic]) {
+    const group = groups.get(video.id) ?? {};
+    group[video.lang] = video;
+    groups.set(video.id, group);
+  }
+  const allVideos = [...english, ...arabic];
+  const latest = allVideos.reduce((value, video) => {
     const time = Date.parse(video.updatedAt);
     return Number.isFinite(time) && time > value ? time : value;
   }, 0);
   const origin = url.origin;
+  const lastmod = latest ? isoDate(new Date(latest).toISOString()).slice(0, 10) : '';
 
-  const videoEntries = videos.map((video) => {
-    const loc = `${origin}/watch/${encodeURIComponent(video.slug)}`;
-    const poster = video.posterUrl ? `${origin}${video.posterUrl}` : `${origin}/og-default.jpg?v=3`;
-    const content = `${origin}${video.videoUrl}`;
-    const tags = video.tags
-      .map((tag) => `<video:tag>${escapeXml(tag)}</video:tag>`)
-      .join('');
-    return `<url>
+  const alternateLinks = (
+    slug: string | null,
+    group?: Partial<Record<VideoLang, PublicVideo>>
+  ): string => {
+    const available = VIDEO_LANGS.filter((lang) => {
+      if (slug === null) return true;
+      if (group) return Boolean(group[lang]);
+      return true;
+    });
+    const href = (lang: VideoLang) =>
+      `${origin}${slug === null ? localePath(lang, '/') : localePath(lang, `/watch/${encodeURIComponent(slug)}`)}`;
+    const preferred = available.includes('en') ? 'en' : available[0];
+    return [
+      ...available.map(
+        (lang) =>
+          `<xhtml:link rel="alternate" hreflang="${lang}" href="${escapeXml(href(lang))}"/>`
+      ),
+      preferred
+        ? `<xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(href(preferred))}"/>`
+        : ''
+    ]
+      .filter(Boolean)
+      .join('\n  ');
+  };
+
+  const homeEntries = VIDEO_LANGS.map(
+    (lang) => `<url>
+  <loc>${escapeXml(`${origin}${localePath(lang, '/')}`)}</loc>
+  ${alternateLinks(null)}
+  ${lastmod ? `<lastmod>${escapeXml(lastmod)}</lastmod>` : ''}
+  <changefreq>weekly</changefreq>
+  <priority>1.0</priority>
+</url>`
+  );
+
+  const videoEntries: string[] = [];
+  for (const group of groups.values()) {
+    for (const lang of VIDEO_LANGS) {
+      const video = group[lang];
+      if (!video) continue;
+      const loc = `${origin}${localePath(lang, `/watch/${encodeURIComponent(video.slug)}`)}`;
+      const poster = video.posterUrl
+        ? `${origin}${video.posterUrl}`
+        : `${origin}/og-default.jpg?v=5`;
+      const content = `${origin}${video.videoUrl}`;
+      const tags = video.tags
+        .map((tag) => `<video:tag>${escapeXml(tag)}</video:tag>`)
+        .join('');
+      videoEntries.push(`<url>
   <loc>${escapeXml(loc)}</loc>
+  ${alternateLinks(video.slug, group)}
   <lastmod>${escapeXml(isoDate(video.updatedAt).slice(0, 10))}</lastmod>
   <changefreq>monthly</changefreq>
   <priority>0.8</priority>
@@ -355,19 +460,12 @@ async function serveSitemap(request: Request, env: Env, url: URL): Promise<Respo
     <video:family_friendly>yes</video:family_friendly>
     ${tags}
   </video:video>
-</url>`;
-  });
+</url>`);
+    }
+  }
 
-  const entries = [
-    `<url>
-  <loc>${escapeXml(`${origin}/`)}</loc>
-  ${latest ? `<lastmod>${escapeXml(isoDate(new Date(latest).toISOString()).slice(0, 10))}</lastmod>` : ''}
-  <changefreq>weekly</changefreq>
-  <priority>1.0</priority>
-</url>`,
-    ...videoEntries
-  ];
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\n${entries.join('\n')}\n</urlset>`;
+  const entries = [...homeEntries, ...videoEntries];
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${entries.join('\n')}\n</urlset>`;
   const headers = new Headers({
     'content-type': 'application/xml; charset=utf-8',
     'cache-control': 'public, max-age=3600',
@@ -387,24 +485,48 @@ function serveRobots(url: URL): Response {
 }
 
 async function serveLlms(request: Request, env: Env, url: URL, full: boolean): Promise<Response> {
-  const videos = await listVideos(env, { limit: 200, sort: 'newest' });
-  return machineResponse(request.method, buildLlms(url.origin, videos, full), 'text/plain; charset=utf-8');
+  const [english, arabic] = await Promise.all([
+    listVideos(env, { lang: 'en', limit: 200, sort: 'newest' }),
+    listVideos(env, { lang: 'ar', limit: 200, sort: 'newest' })
+  ]);
+  return machineResponse(
+    request.method,
+    buildLlms(url.origin, { en: english, ar: arabic }, full),
+    'text/plain; charset=utf-8'
+  );
 }
 
 async function serveCatalog(request: Request, env: Env, url: URL): Promise<Response> {
-  const videos = await listVideos(env, { limit: 200, sort: 'newest' });
-  return machineResponse(request.method, buildCatalog(url.origin, videos), 'application/json; charset=utf-8');
+  const [english, arabic] = await Promise.all([
+    listVideos(env, { lang: 'en', limit: 200, sort: 'newest' }),
+    listVideos(env, { lang: 'ar', limit: 200, sort: 'newest' })
+  ]);
+  return machineResponse(
+    request.method,
+    buildCatalog(url.origin, { en: english, ar: arabic }),
+    'application/json; charset=utf-8'
+  );
 }
 
-async function serveFeed(request: Request, env: Env, url: URL): Promise<Response> {
-  const videos = await listVideos(env, { limit: 200, sort: 'newest' });
-  return machineResponse(request.method, buildFeed(url.origin, videos), 'application/rss+xml; charset=utf-8');
+async function serveFeed(
+  request: Request,
+  env: Env,
+  url: URL,
+  lang: VideoLang
+): Promise<Response> {
+  const videos = await listVideos(env, { lang, limit: 200, sort: 'newest' });
+  return machineResponse(
+    request.method,
+    buildFeed(url.origin, videos, lang),
+    'application/rss+xml; charset=utf-8'
+  );
 }
 
 async function serveTranscript(request: Request, env: Env, url: URL): Promise<Response> {
-  const match = /^\/watch\/([^/]+)\/transcript\.txt$/.exec(url.pathname);
+  const match = /^(?:\/ar)?\/watch\/([^/]+)\/transcript\.txt$/.exec(url.pathname);
   const slug = match ? decodeURIComponent(match[1] ?? '') : '';
-  const video = slug ? await getPublicVideoBySlug(env, slug) : null;
+  const lang: VideoLang = url.pathname.startsWith('/ar/') ? 'ar' : 'en';
+  const video = slug ? await getPublicVideoBySlug(env, slug, lang) : null;
   if (!video || !video.transcript) {
     return new Response('Transcript not found.', {
       status: 404,
@@ -425,17 +547,21 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
   if (path === '/api/videos' && method === 'GET') {
     const q = url.searchParams.get('q') ?? undefined;
     const tag = url.searchParams.get('tag') ?? undefined;
+    const difficultyParam = url.searchParams.get('difficulty');
+    const difficulty = isDifficulty(difficultyParam) ? difficultyParam : undefined;
     const sortParam = url.searchParams.get('sort');
-    const allowedSorts: SortKey[] = ['curated', 'newest', 'views', 'title'];
+    const allowedSorts: SortKey[] = ['curated', 'newest', 'views', 'title', 'difficulty'];
     const sort = allowedSorts.includes(sortParam as SortKey) ? (sortParam as SortKey) : 'curated';
+    const lang: VideoLang = url.searchParams.get('lang') === 'ar' ? 'ar' : 'en';
     const limit = clampInt(url.searchParams.get('limit'), 100, 1, 200);
     const offset = clampInt(url.searchParams.get('offset'), 0, 0, 10_000);
-    const videos = await listVideos(env, { q, tag, sort, limit, offset });
+    const videos = await listVideos(env, { q, tag, sort, limit, offset, lang, difficulty });
     return json({ videos });
   }
 
   if (path === '/api/tags' && method === 'GET') {
-    return json({ tags: await listTags(env) });
+    const lang: VideoLang = url.searchParams.get('lang') === 'ar' ? 'ar' : 'en';
+    return json({ tags: await listTags(env, lang) });
   }
 
   if (path === '/api/admin/login' && method === 'POST') {
@@ -545,7 +671,12 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
 
   const publicVideoMatch = /^\/api\/videos\/([^/]+)$/.exec(path);
   if (publicVideoMatch && method === 'GET') {
-    const video = await getPublicVideoBySlug(env, decodeURIComponent(publicVideoMatch[1] ?? ''));
+    const lang: VideoLang = url.searchParams.get('lang') === 'ar' ? 'ar' : 'en';
+    const video = await getPublicVideoBySlug(
+      env,
+      decodeURIComponent(publicVideoMatch[1] ?? ''),
+      lang
+    );
     if (!video) return apiError(404, 'not_found');
     return json({ video });
   }
@@ -579,14 +710,24 @@ export default {
         return await serveCatalog(request, env, url);
       }
       if (url.pathname === '/feed.xml') {
-        return await serveFeed(request, env, url);
+        return await serveFeed(request, env, url, 'en');
       }
-      if (/^\/watch\/[^/]+\/transcript\.txt$/.test(url.pathname)) {
+      if (url.pathname === '/ar/feed.xml') {
+        return await serveFeed(request, env, url, 'ar');
+      }
+      if (/^(?:\/ar)?\/watch\/[^/]+\/transcript\.txt$/.test(url.pathname)) {
         return await serveTranscript(request, env, url);
+      }
+      if (url.pathname === '/ar/') {
+        const target = new URL(url);
+        target.pathname = '/ar';
+        return Response.redirect(target.toString(), 301);
       }
       if (
         url.pathname === '/' ||
         url.pathname.startsWith('/watch/') ||
+        url.pathname === '/ar' ||
+        url.pathname.startsWith('/ar/') ||
         url.pathname === '/admin' ||
         url.pathname.startsWith('/admin/')
       ) {

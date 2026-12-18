@@ -12,7 +12,12 @@ export default defineConfig({
       '/api': { target: API_TARGET, changeOrigin: false },
       '/media': { target: API_TARGET, changeOrigin: false },
       '/sitemap.xml': { target: API_TARGET, changeOrigin: false },
-      '/robots.txt': { target: API_TARGET, changeOrigin: false }
+      '/robots.txt': { target: API_TARGET, changeOrigin: false },
+      '/feed.xml': { target: API_TARGET, changeOrigin: false },
+      '/ar/feed.xml': { target: API_TARGET, changeOrigin: false },
+      '/catalog.json': { target: API_TARGET, changeOrigin: false },
+      '/llms.txt': { target: API_TARGET, changeOrigin: false },
+      '/llms-full.txt': { target: API_TARGET, changeOrigin: false }
     }
   },
   build: {

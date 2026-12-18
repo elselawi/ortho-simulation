@@ -20,6 +20,8 @@
       "/api/*",
       "/media/*",
       "/watch/*",
+      "/ar",
+      "/ar/*",
       "/admin",
       "/admin/*",
       "/sitemap.xml",

@@ -8,11 +8,13 @@ import {
   RefreshCw,
   Users
 } from 'lucide-react';
-import type { AdminAnalytics } from '../../shared/types';
+import type { AdminAnalytics, AdminVideo, AnalyticsReel, VideoLang } from '../../shared/types';
+import { localePath } from '../../shared/locales';
 import { formatCount } from '../lib/format';
 
 interface AnalyticsPanelProps {
   analytics: AdminAnalytics | null;
+  videos: AdminVideo[] | null;
   loading: boolean;
   error: string | null;
   onRefresh: () => void;
@@ -47,7 +49,16 @@ function EmptyRow({ children }: { children: string }) {
   return <p className="analytics-empty">{children}</p>;
 }
 
-export function AnalyticsPanel({ analytics, loading, error, onRefresh }: AnalyticsPanelProps) {
+function reelLanguage(reel: AnalyticsReel, videos: AdminVideo[] | null): VideoLang {
+  const recorded: VideoLang = reel.language === 'ar' ? 'ar' : 'en';
+  const video = videos?.find((item) => item.slug === reel.slug);
+  if (!video || video.locales[recorded].complete) return recorded;
+  if (video.locales.en.complete) return 'en';
+  if (video.locales.ar.complete) return 'ar';
+  return recorded;
+}
+
+export function AnalyticsPanel({ analytics, videos, loading, error, onRefresh }: AnalyticsPanelProps) {
   const days = useMemo(() => lastFourteenDays(analytics), [analytics]);
   const maxDay = Math.max(1, ...days.map((day) => Math.max(day.pageviews, day.plays)));
   const summary = analytics?.summary;
@@ -207,22 +218,26 @@ export function AnalyticsPanel({ analytics, loading, error, onRefresh }: Analyti
                     <span>Plays</span>
                     <span>Viewers</span>
                   </div>
-                  {analytics.topReels.map((reel) => (
-                    <a
-                      key={`${reel.slug}-${reel.title}`}
-                      className="analytics-reel"
-                      href={`/watch/${reel.slug}`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <span className="analytics-reel__title">
-                        {reel.title}
-                        <ArrowUpRight size={12} aria-hidden="true" />
-                      </span>
-                      <span>{formatCount(reel.plays)}</span>
-                      <span>{formatCount(reel.viewers)}</span>
-                    </a>
-                  ))}
+                  {analytics.topReels.map((reel) => {
+                    const language = reelLanguage(reel, videos);
+                    return (
+                      <a
+                        key={`${reel.slug}-${reel.language ?? 'legacy'}-${language}-${reel.title}`}
+                        className="analytics-reel"
+                        href={localePath(language, `/watch/${reel.slug}`)}
+                        target="_blank"
+                        rel="noreferrer"
+                        lang={language}
+                      >
+                        <span className="analytics-reel__title">
+                          {reel.title}
+                          <ArrowUpRight size={12} aria-hidden="true" />
+                        </span>
+                        <span>{formatCount(reel.plays)}</span>
+                        <span>{formatCount(reel.viewers)}</span>
+                      </a>
+                    );
+                  })}
                 </div>
               ) : (
                 <EmptyRow>No reel plays recorded yet.</EmptyRow>

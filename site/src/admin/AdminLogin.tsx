@@ -155,7 +155,7 @@ export function AdminLogin({ onSuccess }: { onSuccess: (session: AdminSession) =
             <span>
               © {BRAND.year} {BRAND.name}
             </span>
-            <span>Clinical motion library</span>
+            <span>Clinical 3D graphics for orthodontists</span>
           </div>
         </div>
       </main>

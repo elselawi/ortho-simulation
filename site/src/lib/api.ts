@@ -7,6 +7,7 @@ import type {
   StatsResponse,
   TagsResponse,
   UploadedMedia,
+  VideoLang,
   VideoDraftPayload,
   VideosResponse,
   AdminVideosResponse
@@ -57,18 +58,20 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return payload as T;
 }
 
-export async function fetchVideos(): Promise<PublicVideo[]> {
-  const data = await request<VideosResponse>('/api/videos?limit=200');
+export async function fetchVideos(lang: VideoLang = 'en'): Promise<PublicVideo[]> {
+  const data = await request<VideosResponse>(`/api/videos?limit=200&lang=${lang}`);
   return data.videos;
 }
 
-export async function fetchTags(): Promise<TagsResponse['tags']> {
-  const data = await request<TagsResponse>('/api/tags');
+export async function fetchTags(lang: VideoLang = 'en'): Promise<TagsResponse['tags']> {
+  const data = await request<TagsResponse>(`/api/tags?lang=${lang}`);
   return data.tags;
 }
 
-export async function fetchVideo(slug: string): Promise<PublicVideo> {
-  const data = await request<{ video: PublicVideo }>(`/api/videos/${encodeURIComponent(slug)}`);
+export async function fetchVideo(slug: string, lang: VideoLang = 'en'): Promise<PublicVideo> {
+  const data = await request<{ video: PublicVideo }>(
+    `/api/videos/${encodeURIComponent(slug)}?lang=${lang}`
+  );
   return data.video;
 }
 

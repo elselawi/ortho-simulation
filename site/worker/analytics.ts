@@ -3,7 +3,8 @@ import type {
   AnalyticsBreakdown,
   AnalyticsDailyPoint,
   AnalyticsReel,
-  AnalyticsSummary
+  AnalyticsSummary,
+  VideoLang
 } from '../shared/types';
 import type { Env } from './auth';
 import { apiError, json } from './http';
@@ -61,11 +62,12 @@ SELECT
   toString(properties.reel_slug) AS slug,
   toString(properties.reel_title) AS title,
   count() AS plays,
-  uniqExact(distinct_id) AS viewers
+  uniqExact(distinct_id) AS viewers,
+  coalesce(nullIf(toString(properties.language), ''), 'en') AS language
 FROM events
 WHERE event = 'reel_play' AND timestamp >= now() - interval 30 day
   AND ${PRODUCTION_TRAFFIC}
-GROUP BY slug, title
+GROUP BY slug, title, language
 ORDER BY plays DESC
 LIMIT 8
 `;
@@ -195,11 +197,14 @@ function parseReels(rows: unknown[][]): AnalyticsReel[] {
   return rows
     .map((row) => {
       const slug = textValue(row[0]);
+      const language: VideoLang = textValue(row[4]) === 'ar' ? 'ar' : 'en';
       return {
         slug,
         title: textValue(row[1], slug),
         plays: numberValue(row[2]),
-        viewers: numberValue(row[3])
+        viewers: numberValue(row[3]),
+        // Events written before language tracking was added remain English.
+        language
       };
     })
     .filter((reel) => reel.slug.length > 0);

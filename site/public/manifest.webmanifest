@@ -1,7 +1,7 @@
 {
-  "name": "orthoreels — Clinical motion library",
+  "name": "orthoreels — Clinical 3D graphics for orthodontists",
   "short_name": "orthoreels",
-  "description": "A curated motion library of orthodontic cases, biomechanics and finishing sequences.",
+  "description": "A curated library of orthodontic cases and some biomechanics that are useful every day, shown in 3D.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

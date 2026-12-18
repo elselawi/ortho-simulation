@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { AdminAnalytics, AdminStats, AdminVideo, VideoDraftPayload, VideoStatus } from '../../shared/types';
+import { DIFFICULTY_LABELS } from '../../shared/types';
 import {
   ApiError,
   adminDeleteVideo,
@@ -34,6 +35,7 @@ import { formatBytes, formatCount, formatDate, formatDuration } from '../lib/for
 import { useDocumentTitle } from '../lib/hooks';
 import { useToast } from '../components/Toast';
 import { BRAND } from '../../shared/brand';
+import { localePath } from '../../shared/locales';
 import { BrandLink } from '../components/Brand';
 import { Dialog } from '../components/Dialog';
 import { AnalyticsPanel } from './AnalyticsPanel';
@@ -53,21 +55,41 @@ function payloadFromVideo(
   patch: { status?: VideoStatus; featured?: boolean }
 ): VideoDraftPayload {
   return {
-    title: video.title,
-    description: video.description,
+    difficulty: video.difficulty,
     tags: video.tags,
-    transcript: video.transcript,
     status: patch.status ?? video.status,
     featured: patch.featured ?? video.featured,
-    videoKey: video.videoKey,
-    posterKey: video.posterKey,
-    previewKey: video.previewKey,
-    mimeType: video.mimeType,
-    sizeBytes: video.sizeBytes,
-    durationSeconds: video.durationSeconds,
-    width: video.width,
-    height: video.height
+    // Shared quick actions must not remove or rewrite either language variant.
+    locales: {}
   };
+}
+
+function displayTitle(video: AdminVideo): string {
+  return video.locales.en.title || video.locales.ar.title || 'Untitled reel';
+}
+
+function publicPathForVideo(video: AdminVideo): string {
+  const lang = video.locales.en.complete ? 'en' : video.locales.ar.complete ? 'ar' : 'en';
+  return localePath(lang, `/watch/${video.slug}`);
+}
+
+function displayDescription(video: AdminVideo): string {
+  return video.locales.en.description || video.locales.ar.description;
+}
+
+function posterFor(video: AdminVideo): string | null {
+  return video.locales.en.posterUrl ?? video.locales.ar.posterUrl;
+}
+
+function durationFor(video: AdminVideo): number {
+  return video.locales.en.durationSeconds || video.locales.ar.durationSeconds;
+}
+
+function sizeFor(video: AdminVideo): number {
+  return (
+    video.locales.en.sizeBytes +
+    video.locales.ar.sizeBytes
+  );
 }
 
 export function AdminDashboard({ username, onSignOut, onUnauthorized }: AdminDashboardProps) {
@@ -158,8 +180,11 @@ export function AdminDashboard({ username, onSignOut, onUnauthorized }: AdminDas
       if (statusFilter !== 'all' && video.status !== statusFilter) return false;
       if (!term) return true;
       return (
-        video.title.toLowerCase().includes(term) ||
-        video.description.toLowerCase().includes(term) ||
+        video.locales.en.title.toLowerCase().includes(term) ||
+        video.locales.ar.title.toLowerCase().includes(term) ||
+        video.locales.en.description.toLowerCase().includes(term) ||
+        video.locales.ar.description.toLowerCase().includes(term) ||
+        DIFFICULTY_LABELS[video.difficulty].toLowerCase().includes(term) ||
         video.tags.some((tag) => tag.toLowerCase().includes(term))
       );
     });
@@ -193,7 +218,7 @@ export function AdminDashboard({ username, onSignOut, onUnauthorized }: AdminDas
   };
 
   const copyLink = async (video: AdminVideo) => {
-    const url = `${window.location.origin}/watch/${video.slug}`;
+    const url = `${window.location.origin}${publicPathForVideo(video)}`;
     try {
       await navigator.clipboard.writeText(url);
       toast('Public link copied.', 'success');
@@ -244,7 +269,7 @@ export function AdminDashboard({ username, onSignOut, onUnauthorized }: AdminDas
     {
       label: 'R2 media',
       value: stats ? formatBytes(stats.mediaBytes) : '—',
-      note: 'Video and posters',
+      note: 'Both languages',
       Icon: HardDrive
     }
   ];
@@ -282,8 +307,9 @@ export function AdminDashboard({ username, onSignOut, onUnauthorized }: AdminDas
               Studio<span>.</span>
             </h1>
             <p>
-              Add a case, write the note, tag the procedure. Published reels appear in the public
-              library and vertical feed immediately.
+              Add a case with its English and Arabic videos, write both case notes and transcripts,
+              tag the procedure. Each completed language appears in that language's library and
+              vertical feed immediately.
             </p>
           </div>
           <div className="admin-hero__actions">
@@ -313,6 +339,7 @@ export function AdminDashboard({ username, onSignOut, onUnauthorized }: AdminDas
 
         <AnalyticsPanel
           analytics={analytics}
+          videos={videos}
           loading={analyticsLoading}
           error={analyticsError}
           onRefresh={() => void loadAnalytics(true)}
@@ -432,23 +459,34 @@ export function AdminDashboard({ username, onSignOut, onUnauthorized }: AdminDas
             <div className="admin-list">
               {filtered.map((video) => {
                 const isBusy = busyId === video.id;
+                const title = displayTitle(video);
+                const description = displayDescription(video);
+                const poster = posterFor(video);
+                const arabicTitle = video.locales.ar.title;
                 return (
                   <article key={video.id} className={`admin-row ${isBusy ? 'is-busy' : ''}`.trim()}>
                     <div className="admin-row__reel">
                       <a
-                        href={`/watch/${video.slug}`}
+                        href={publicPathForVideo(video)}
                         target="_blank"
                         rel="noreferrer"
                         className="admin-row__poster"
-                        aria-label={`Open ${video.title}`}
+                        aria-label={`Open ${title}`}
                       >
-                        {video.posterUrl ? <img src={video.posterUrl} alt="" loading="lazy" /> : <span>{video.title.slice(0, 1)}</span>}
+                        {poster ? <img src={poster} alt="" loading="lazy" /> : <span>{title.slice(0, 1)}</span>}
                       </a>
                       <div className="admin-row__copy">
                         <div className="admin-row__titleline">
-                          <a href={`/watch/${video.slug}`} target="_blank" rel="noreferrer">
-                            <h3>{video.title}</h3>
+                          <a href={publicPathForVideo(video)} target="_blank" rel="noreferrer">
+                            <h3>{title}</h3>
                           </a>
+                          <span className={`difficulty-badge difficulty-badge--${video.difficulty}`}>
+                            {DIFFICULTY_LABELS[video.difficulty]}
+                          </span>
+                          <span className="admin-row__langs">
+                            <span className={`lang-pill ${video.locales.en.complete ? 'is-on' : ''}`.trim()}>EN</span>
+                            <span className={`lang-pill ${video.locales.ar.complete ? 'is-on' : ''}`.trim()}>AR</span>
+                          </span>
                           {video.featured && (
                             <span className="featured-pill">
                               <Sparkles size={11} aria-hidden="true" />
@@ -464,9 +502,14 @@ export function AdminDashboard({ username, onSignOut, onUnauthorized }: AdminDas
                           ))}
                           {video.tags.length > 5 && <span className="tag tag--tiny tag--ghost">+{video.tags.length - 5}</span>}
                         </div>
-                        <p className="admin-row__description">{video.description || 'No case note yet.'}</p>
+                        {video.locales.en.title && arabicTitle && (
+                          <p className="admin-row__title-alt" lang="ar" dir="rtl">
+                            {arabicTitle}
+                          </p>
+                        )}
+                        <p className="admin-row__description">{description || 'No case note yet.'}</p>
                         <p className="admin-row__meta">
-                          {formatDuration(video.durationSeconds)} <i>·</i> {formatBytes(video.sizeBytes)} <i>·</i>{' '}
+                          {formatDuration(durationFor(video))} <i>·</i> {formatBytes(sizeFor(video))} <i>·</i>{' '}
                           {formatDate(video.createdAt)}
                         </p>
                       </div>
@@ -549,7 +592,7 @@ export function AdminDashboard({ username, onSignOut, onUnauthorized }: AdminDas
                           type="button"
                           className="icon-button icon-button--danger"
                           onClick={() => setDeleting(video)}
-                          aria-label={`Delete ${video.title}`}
+                          aria-label={`Delete ${title}`}
                           title="Delete reel"
                           disabled={isBusy}
                         >
@@ -605,10 +648,10 @@ export function AdminDashboard({ username, onSignOut, onUnauthorized }: AdminDas
             <Trash2 size={22} aria-hidden="true" />
           </span>
           <p className="eyebrow">Permanent action</p>
-          <h2>Delete “{deleting?.title}”?</h2>
+          <h2>Delete “{deleting ? displayTitle(deleting) : ''}”?</h2>
           <p>
-            This removes the reel from the library and permanently deletes its video and poster from
-            Cloudflare R2. It cannot be undone.
+            This removes the case from both language libraries and permanently deletes the English
+            and Arabic videos and posters from Cloudflare R2. It cannot be undone.
           </p>
           <div className="confirm-dialog__actions">
             <button

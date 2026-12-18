@@ -19,17 +19,31 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
 
   render(): ReactNode {
     if (!this.state.hasError) return this.props.children;
+    const arabic =
+      typeof document !== 'undefined' && document.documentElement.lang === 'ar';
     return (
       <div className="app-error">
         <BrandLink />
-        <p className="eyebrow">A frame dropped</p>
+        <p className="eyebrow">{arabic ? 'سقط إطار' : 'A frame dropped'}</p>
         <h1>
-          Something went <em>out of frame.</em>
+          {arabic ? (
+            <>
+              خرج شيء <em>عن الإطار.</em>
+            </>
+          ) : (
+            <>
+              Something went <em>out of frame.</em>
+            </>
+          )}
         </h1>
-        <p>The interface hit an unexpected error. Reloading usually brings it back.</p>
+        <p>
+          {arabic
+            ? 'واجهت الواجهة خطأً غير متوقع. إعادة التحميل تعيدها عادةً.'
+            : 'The interface hit an unexpected error. Reloading usually brings it back.'}
+        </p>
         <button type="button" className="button button--mint" onClick={() => window.location.reload()}>
           <RotateCcw size={15} aria-hidden="true" />
-          Reload the site
+          {arabic ? 'إعادة تحميل الموقع' : 'Reload the site'}
         </button>
       </div>
     );

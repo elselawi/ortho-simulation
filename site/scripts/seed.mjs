@@ -8,8 +8,11 @@
  *   ORTHOREELS_BASE_URL=https://cusp-ortho.alisaleem.workers.dev \
  *   ADMIN_USERNAME=... ADMIN_PASSWORD=... node scripts/seed.mjs
  *
- * The script logs in with the admin credentials, skips any reel whose title
- * already exists, then uploads media through the same API the studio uses.
+ * Each entry can carry an optional `ar` block with its own title, description,
+ * transcript, video and poster. The English video/poster remain at the top
+ * level. Shared fields (slug, tags, visibility, featured, counters) belong to
+ * the case as a whole.
+ *
  * Source media is expected in `site/.seed/` (git-ignored).
  */
 import { readFile, stat } from 'node:fs/promises';
@@ -52,7 +55,16 @@ The screws come out, and a passive wire lets the bite settle.
 
 Two point three millimetres of overbite, normal overjet, midlines on.`,
     durationSeconds: 89.5,
-    featured: true
+    featured: true,
+    difficulty: 'hard'
+    // ar: {
+    //   file: 'deep-bite-tad-anterior-intrusion-ar.mp4',
+    //   poster: 'full-poster-ar.jpg',
+    //   title: 'العضة العميقة — إدخال أمامي بالزرعات الدقيقة',
+    //   description: '…',
+    //   transcript: '…',
+    //   durationSeconds: 91
+    // }
   },
   {
     file: 'diagnosis.mp4',
@@ -67,7 +79,8 @@ From the front, the overlap is the whole problem: the lower incisors almost disa
 
 In profile, the uppers sit 1.5 mm forward, tipped 10 degrees; the lower incisors over-erupted on a retruded curve of Spee.`,
     durationSeconds: 22.35,
-    featured: false
+    featured: false,
+    difficulty: 'basic'
   },
   {
     file: 'technique.mp4',
@@ -82,7 +95,8 @@ Each chain runs from the screw head to the wire at the central–lateral embrasu
 
 Eighty grams, pulling up and back. The segment intrudes as it retracts, while a six-to-six chain holds the arch together.`,
     durationSeconds: 17.6,
-    featured: false
+    featured: false,
+    difficulty: 'medium'
   },
   {
     file: 'finishing.mp4',
@@ -97,7 +111,8 @@ The screws come out, and a passive wire lets the bite settle.
 
 Two point three millimetres of overbite, normal overjet, midlines on.`,
     durationSeconds: 24,
-    featured: false
+    featured: false,
+    difficulty: 'medium'
   }
 ];
 
@@ -141,6 +156,70 @@ async function upload(cookie, kind, path, contentType) {
   return json(response);
 }
 
+function localePayload(locale) {
+  if (!locale || !locale.videoKey) return null;
+  return {
+    title: locale.title,
+    description: locale.description,
+    transcript: locale.transcript,
+    videoKey: locale.videoKey,
+    posterKey: locale.posterKey,
+    previewKey: locale.previewKey,
+    durationSeconds: locale.durationSeconds,
+    width: locale.width,
+    height: locale.height
+  };
+}
+
+function sameLocale(current, target) {
+  if (!current || !target) return false;
+  return (
+    current.title === target.title &&
+    current.description === target.description &&
+    current.transcript === target.transcript &&
+    current.videoKey === target.videoKey &&
+    current.posterKey === target.posterKey &&
+    current.durationSeconds === target.durationSeconds
+  );
+}
+
+async function uploadLocale(cookie, data, label) {
+  const videoPath = join(SEED_DIR, data.file);
+  const posterPath = join(SEED_DIR, data.poster);
+  const fileStat = await stat(videoPath);
+  console.log(`  uploading ${label} ${data.file} (${(fileStat.size / 1024 / 1024).toFixed(1)} MB)`);
+  const media = await upload(cookie, 'video', videoPath, 'video/mp4');
+  const poster = await upload(cookie, 'poster', posterPath, 'image/jpeg');
+  return {
+    title: data.title,
+    description: data.description,
+    transcript: data.transcript,
+    videoKey: media.key,
+    posterKey: poster.key,
+    previewKey: null,
+    durationSeconds: data.durationSeconds,
+    width: 1080,
+    height: 1920
+  };
+}
+
+async function buildLocale(cookie, current, data, label) {
+  if (current?.videoKey) {
+    return {
+      title: data.title,
+      description: data.description,
+      transcript: data.transcript,
+      videoKey: current.videoKey,
+      posterKey: current.posterKey,
+      previewKey: current.previewKey,
+      durationSeconds: data.durationSeconds ?? current.durationSeconds,
+      width: current.width,
+      height: current.height
+    };
+  }
+  return uploadLocale(cookie, data, label);
+}
+
 async function main() {
   if (!USERNAME || !PASSWORD) {
     throw new Error('Set ADMIN_USERNAME and ADMIN_PASSWORD (or use --env-file=.dev.vars).');
@@ -158,31 +237,36 @@ async function main() {
   const existing = await json(
     await fetch(`${BASE_URL}/api/admin/videos`, { headers: { cookie } })
   );
-  const existingByTitle = new Map(existing.videos.map((video) => [video.title, video]));
+  const existingByTitle = new Map(
+    existing.videos.map((video) => [video.locales.en.title || video.locales.ar.title, video])
+  );
 
   for (const video of VIDEOS) {
     const current = existingByTitle.get(video.title);
+    const en = await buildLocale(cookie, current?.locales.en, video, 'English');
+    const ar = video.ar
+      ? await buildLocale(cookie, current?.locales.ar, video.ar, 'Arabic')
+      : localePayload(current?.locales.ar);
+
+    if (
+      current &&
+      current.difficulty === video.difficulty &&
+      sameLocale(current.locales.en, en) &&
+      (ar ? sameLocale(current.locales.ar, ar) : !current.locales.ar.complete)
+    ) {
+      console.log(`  skip (exists): ${video.title}`);
+      continue;
+    }
+
+    const payload = {
+      difficulty: video.difficulty,
+      tags: video.tags,
+      status: 'published',
+      featured: video.featured,
+      locales: { en, ar }
+    };
+
     if (current) {
-      if ((current.transcript ?? '') === video.transcript) {
-        console.log(`  skip (exists): ${video.title}`);
-        continue;
-      }
-      const payload = {
-        title: current.title,
-        description: current.description,
-        tags: current.tags,
-        transcript: video.transcript,
-        status: current.status,
-        featured: current.featured,
-        videoKey: current.videoKey,
-        posterKey: current.posterKey,
-        previewKey: current.previewKey,
-        mimeType: current.mimeType,
-        sizeBytes: current.sizeBytes,
-        durationSeconds: current.durationSeconds,
-        width: current.width,
-        height: current.height
-      };
       await json(
         await fetch(`${BASE_URL}/api/admin/videos/${current.id}`, {
           method: 'PATCH',
@@ -190,44 +274,24 @@ async function main() {
           body: JSON.stringify(payload)
         })
       );
-      console.log(`  transcript updated: ${video.title}`);
-      continue;
+      console.log(`  updated: ${video.title}`);
+    } else {
+      const created = await json(
+        await fetch(`${BASE_URL}/api/admin/videos`, {
+          method: 'POST',
+          headers: { cookie, 'content-type': 'application/json' },
+          body: JSON.stringify(payload)
+        })
+      );
+      console.log(`  published: ${created.video.locales.en.title} → /watch/${created.video.slug}`);
     }
-    const videoPath = join(SEED_DIR, video.file);
-    const posterPath = join(SEED_DIR, video.poster);
-    const fileStat = await stat(videoPath);
-    console.log(`  uploading ${video.file} (${(fileStat.size / 1024 / 1024).toFixed(1)} MB)`);
-    const media = await upload(cookie, 'video', videoPath, 'video/mp4');
-    const poster = await upload(cookie, 'poster', posterPath, 'image/jpeg');
-
-    const payload = {
-      title: video.title,
-      description: video.description,
-      tags: video.tags,
-      transcript: video.transcript,
-      status: 'published',
-      featured: video.featured,
-      videoKey: media.key,
-      posterKey: poster.key,
-      previewKey: null,
-      mimeType: media.contentType,
-      sizeBytes: media.size,
-      durationSeconds: video.durationSeconds,
-      width: 1080,
-      height: 1920
-    };
-    const created = await json(
-      await fetch(`${BASE_URL}/api/admin/videos`, {
-        method: 'POST',
-        headers: { cookie, 'content-type': 'application/json' },
-        body: JSON.stringify(payload)
-      })
-    );
-    console.log(`  published: ${created.video.title} → /watch/${created.video.slug}`);
   }
 
   const result = await json(await fetch(`${BASE_URL}/api/videos?limit=100`));
-  console.log(`\nLibrary now has ${result.videos.length} published reel(s).`);
+  const arabic = await json(await fetch(`${BASE_URL}/api/videos?limit=100&lang=ar`));
+  console.log(
+    `\nLibrary now has ${result.videos.length} English reel(s) and ${arabic.videos.length} Arabic reel(s).`
+  );
 }
 
 main().catch((error) => {

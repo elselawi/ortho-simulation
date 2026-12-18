@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AdminSession, PublicVideo, TagSummary } from '../../shared/types';
+import type { AdminSession, AdminVideo, PublicVideo, TagSummary, VideoLang } from '../../shared/types';
 import {
   ApiError,
   adminFetchVideos,
@@ -13,11 +13,11 @@ interface VideoCache {
   at: number;
 }
 
-let videoCache: VideoCache | null = null;
-let inflight: Promise<PublicVideo[]> | null = null;
+const videoCaches = new Map<VideoLang, VideoCache>();
+const inflight = new Map<VideoLang, Promise<PublicVideo[]>>();
 
-export function primeVideoCache(videos: PublicVideo[]): void {
-  videoCache = { videos, at: Date.now() };
+export function primeVideoCache(videos: PublicVideo[], lang: VideoLang = 'en'): void {
+  videoCaches.set(lang, { videos, at: Date.now() });
 }
 
 export interface VideosState {
@@ -25,11 +25,12 @@ export interface VideosState {
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
+  upsertVideo: (video: PublicVideo) => void;
 }
 
-export function useVideos(): VideosState {
-  const [videos, setVideos] = useState<PublicVideo[]>(() => videoCache?.videos ?? []);
-  const [loading, setLoading] = useState(() => !videoCache);
+export function useVideos(lang: VideoLang = 'en'): VideosState {
+  const [videos, setVideos] = useState<PublicVideo[]>(() => videoCaches.get(lang)?.videos ?? []);
+  const [loading, setLoading] = useState(() => !videoCaches.get(lang));
   const [error, setError] = useState<string | null>(null);
   const mounted = useRef(true);
 
@@ -41,16 +42,21 @@ export function useVideos(): VideosState {
   }, []);
 
   const load = useCallback(async (force = false) => {
-    if (!force && videoCache && Date.now() - videoCache.at < 20_000) {
-      setVideos(videoCache.videos);
+    const cached = videoCaches.get(lang);
+    if (!force && cached && Date.now() - cached.at < 20_000) {
+      setVideos(cached.videos);
       setLoading(false);
       return;
     }
-    setLoading(videoCache === null);
+    setLoading(cached === undefined);
     try {
-      if (!inflight) inflight = fetchVideos();
-      const next = await inflight;
-      videoCache = { videos: next, at: Date.now() };
+      let pending = inflight.get(lang);
+      if (!pending) {
+        pending = fetchVideos(lang);
+        inflight.set(lang, pending);
+      }
+      const next = await pending;
+      videoCaches.set(lang, { videos: next, at: Date.now() });
       if (mounted.current) {
         setVideos(next);
         setError(null);
@@ -62,37 +68,58 @@ export function useVideos(): VideosState {
         setLoading(false);
       }
     } finally {
-      inflight = null;
+      inflight.delete(lang);
     }
-  }, []);
+  }, [lang]);
 
   useEffect(() => {
+    setVideos(videoCaches.get(lang)?.videos ?? []);
     void load();
-  }, [load]);
+  }, [lang, load]);
 
   const refresh = useCallback(async () => {
     await load(true);
   }, [load]);
 
-  return { videos, loading, error, refresh };
+  const upsertVideo = useCallback(
+    (video: PublicVideo) => {
+      const cached = videoCaches.get(lang);
+      const next = cached
+        ? cached.videos.some((item) => item.id === video.id)
+          ? cached.videos.map((item) => (item.id === video.id ? video : item))
+          : [...cached.videos, video]
+        : [video];
+      videoCaches.set(lang, { videos: next, at: Date.now() });
+      if (mounted.current) {
+        setVideos(next);
+        setError(null);
+        setLoading(false);
+      }
+    },
+    [lang]
+  );
+
+  return { videos, loading, error, refresh, upsertVideo };
 }
 
-let tagCache: { tags: TagSummary[]; at: number } | null = null;
+const tagCaches = new Map<VideoLang, { tags: TagSummary[]; at: number }>();
 
-export function useTags(): { tags: TagSummary[]; loading: boolean } {
-  const [tags, setTags] = useState<TagSummary[]>(tagCache?.tags ?? []);
-  const [loading, setLoading] = useState(!tagCache);
+export function useTags(lang: VideoLang = 'en'): { tags: TagSummary[]; loading: boolean } {
+  const [tags, setTags] = useState<TagSummary[]>(() => tagCaches.get(lang)?.tags ?? []);
+  const [loading, setLoading] = useState(() => !tagCaches.get(lang));
 
   useEffect(() => {
     let active = true;
-    if (tagCache && Date.now() - tagCache.at < 60_000) {
-      setTags(tagCache.tags);
+    const cached = tagCaches.get(lang);
+    if (cached && Date.now() - cached.at < 60_000) {
+      setTags(cached.tags);
       setLoading(false);
       return;
     }
-    fetchTags()
+    setLoading(true);
+    fetchTags(lang)
       .then((next) => {
-        tagCache = { tags: next, at: Date.now() };
+        tagCaches.set(lang, { tags: next, at: Date.now() });
         if (active) {
           setTags(next);
           setLoading(false);
@@ -104,7 +131,7 @@ export function useTags(): { tags: TagSummary[]; loading: boolean } {
     return () => {
       active = false;
     };
-  }, []);
+  }, [lang]);
 
   return { tags, loading };
 }
@@ -139,12 +166,12 @@ export function useAdminSession(): AdminSessionState & { setSession: (session: A
 }
 
 export function useAdminLibrary(): {
-  videos: PublicVideo[] | null;
+  videos: AdminVideo[] | null;
   loading: boolean;
   error: string | null;
   reload: () => Promise<void>;
 } {
-  const [videos, setVideos] = useState<PublicVideo[] | null>(null);
+  const [videos, setVideos] = useState<AdminVideo[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 

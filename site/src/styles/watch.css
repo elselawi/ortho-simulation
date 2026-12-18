@@ -24,7 +24,7 @@
 .watch-page--loading .brand-link {
   position: absolute;
   top: 28px;
-  left: 32px;
+  inset-inline-start: 32px;
 }
 
 .watch-loader {
@@ -199,13 +199,14 @@
 .watch-clean-exit {
   position: fixed;
   top: max(18px, env(safe-area-inset-top));
-  right: clamp(18px, 3vw, 38px);
+  inset-inline-end: clamp(18px, 3vw, 38px);
   z-index: 90;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 34px;
-  padding: 0 13px 0 10px;
+  padding-block: 0;
+  padding-inline: 10px 13px;
   border: 1px solid rgba(199, 210, 254, 0.24);
   border-radius: 999px;
   background: rgba(8, 8, 8, 0.42);
@@ -243,7 +244,7 @@
 .watch-dots {
   position: fixed;
   top: 50%;
-  right: clamp(12px, 2vw, 26px);
+  inset-inline-end: clamp(12px, 2vw, 26px);
   z-index: 30;
   display: flex;
   flex-direction: column;
@@ -522,7 +523,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 0;
+  inset-inline-start: 0;
   border-radius: inherit;
   background: var(--accent-soft);
 }
@@ -599,7 +600,7 @@
 }
 
 .watch-controls__state {
-  margin-left: 5px;
+  margin-inline-start: 5px;
   font-size: 8.5px;
   font-weight: 500;
   letter-spacing: 0.08em;
@@ -614,7 +615,7 @@
 }
 
 .watch-controls__row .watch-control:last-child {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 /* side panel */
@@ -634,7 +635,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding-right: 8px;
+  padding-inline-end: 8px;
   scrollbar-width: thin;
 }
 
@@ -647,8 +648,12 @@
   color: var(--muted-2);
 }
 
+.watch-side__difficulty {
+  margin-inline-start: 8px;
+}
+
 .watch-side__featured {
-  margin-left: 10px;
+  margin-inline-start: 10px;
   padding: 4px 7px;
   border: 1px solid rgba(165, 180, 252, 0.25);
   border-radius: 999px;
@@ -733,6 +738,16 @@
   gap: 6px;
 }
 
+.watch-side__lang {
+  display: flex;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.watch-side__lang + .watch-side__actions {
+  margin-top: 10px;
+}
+
 .watch-side__actions {
   display: flex;
   flex-wrap: wrap;
@@ -801,7 +816,7 @@
   justify-content: center;
   min-width: 19px;
   height: 19px;
-  margin-right: 2px;
+  margin-inline-end: 2px;
   border: 1px solid var(--line);
   border-radius: 4px;
   color: var(--text-soft);
@@ -836,7 +851,7 @@
   border-top: 1px solid var(--line);
   background: none;
   color: var(--text);
-  text-align: left;
+  text-align: start;
   transition: color 0.25s ease;
 }
 
@@ -865,7 +880,7 @@
   flex-direction: column;
   gap: 3px;
   min-width: 0;
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 
 .watch-next__copy small {
@@ -1000,7 +1015,7 @@
 .transcript-dialog__body {
   max-height: 46vh;
   margin: 24px 0;
-  padding-right: 10px;
+  padding-inline-end: 10px;
   overflow-y: auto;
   color: var(--text-soft);
   font-size: 14px;
@@ -1090,9 +1105,9 @@
 
   .watch-mobile__copy {
     position: absolute;
-    right: 86px;
+    inset-inline-start: 18px;
+    inset-inline-end: 86px;
     bottom: calc(84px + env(safe-area-inset-bottom));
-    left: 18px;
     z-index: 2;
     pointer-events: auto;
     animation: rise 0.5s var(--ease) both;
@@ -1176,13 +1191,32 @@
 
   .watch-rail {
     position: absolute;
-    right: 12px;
+    inset-inline-end: 12px;
     bottom: calc(94px + env(safe-area-inset-bottom));
     z-index: 3;
     display: flex;
     flex-direction: column;
     gap: 15px;
     pointer-events: auto;
+  }
+
+  .watch-rail__lang {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 1px;
+  }
+
+  .watch-rail__lang .lang-switch {
+    background: rgba(7, 7, 7, 0.36);
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  .watch-rail__lang .lang-switch__option {
+    color: rgba(255, 255, 255, 0.78);
+  }
+
+  .watch-rail__lang .lang-switch__option.is-active {
+    color: #fff;
   }
 
   .watch-rail__button {
@@ -1305,11 +1339,11 @@
 
 @media (max-width: 460px) {
   .watch-mobile__copy {
-    right: 76px;
+    inset-inline-end: 76px;
   }
 
   .watch-rail {
-    right: 9px;
+    inset-inline-end: 9px;
     gap: 13px;
   }
 
@@ -1394,6 +1428,6 @@
 
   .watch-page--loading .brand-link {
     top: 22px;
-    left: 20px;
+    inset-inline-start: 20px;
   }
 }
