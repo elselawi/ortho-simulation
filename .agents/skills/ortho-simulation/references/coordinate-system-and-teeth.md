@@ -87,7 +87,7 @@ net buccolingual = buccal - lingual - palatal
 net vertical   = occlusal + extrusion - intrusion
 ```
 
-**`bracket` object fields:** `{ placement, slotSize, hook, inverted, ligatureColor, visible }`. `visible: false`
+**`bracket` object fields:** `{ placement, slotSize, hook, inverted, resinPad, placementError, ligatureColor, visible }`. `visible: false`
 hides the mounted bracket; `bracket: false` is the plain debond form. `inverted: true` rotates the
 bracket 180° in the coronal plane about the labiolingual axis: the slot is symmetric and still
 seats the wire, while the integral hook moves from the apical-distal wing to the coronal-mesial
@@ -175,6 +175,33 @@ solved, and added resin does not automatically translate the tooth lingually: pr
 any teaching movement in `teeth` and explain that its amount is illustrative. In finishing,
 account for the possible small lingual in-out change at a fixed wire path, slot play,
 ligation, stiffness and the alveolar envelope.
+
+### Bracket placement errors
+
+For placement-accuracy demonstrations, move the rigid bracket without changing the tooth:
+
+```ts
+teeth: {
+  '12': { bracket: { placementError: { mesialOffset: 0, buccalOffset: 0.25, angulation: 0, rotation: 8 } } },
+  '13': { bracket: { placementError: { angulation: 10 } } },
+  '14': { bracket: { placementError: { mesialOffset: 0.9 } } }
+}
+```
+
+| Field | Unit | Positive direction |
+|---|---:|---|
+| `mesialOffset` | mm | Bracket moves mesially from the centered crown |
+| `buccalOffset` | mm | Bracket moves outward along the buccal/labial normal |
+| `angulation` | degrees | Coronal-plane tilt: the mesial tie-wing moves occlusally |
+| `rotation` | degrees | Turns about the FACC: the mesial tie-wing moves labially/buccally |
+
+These are geometric offsets of the mounted bracket (and its slot anchors), so the archwire visibly
+deflects through a malpositioned slot. They do not calculate the tooth movement that follows: put
+the expected endpoint in `teeth` and keep it illustrative. `{}` clears a previous error; the
+whole object is replaced on each stage, not deep-merged. A bracket can combine placement errors
+with `placement`, `resinPad`, and `inverted`. Validator limits are ±3 mm mesiodistally,
+−1.5..3 mm buccolingually, and ±25° for each rotation. Use the tools to teach recognition and
+early correction, not to imply a force or bond-failure sim.
 
 ---
 

@@ -69,6 +69,21 @@ function validateAnchorRef(ref, ctxLabel, definedNamedIds, errors) {
       }
     }
   }
+  if (Array.isArray(ref.between)) {
+    if (ref.between.length !== 2) {
+      errors.push(`${ctxLabel}: span between must contain exactly 2 anchors.`);
+    } else {
+      ref.between.forEach((child, i) => validateAnchorRef(child, `${ctxLabel}.between[${i}]`, definedNamedIds, errors));
+    }
+    if (ref.t !== undefined && (typeof ref.t !== 'number' || !Number.isFinite(ref.t) || ref.t < 0 || ref.t > 1)) {
+      errors.push(`${ctxLabel}: span t must be a finite number in [0, 1].`);
+    }
+    for (const key of ['buccalOffset', 'occlusalOffset']) {
+      if (ref[key] !== undefined && (typeof ref[key] !== 'number' || !Number.isFinite(ref[key]))) {
+        errors.push(`${ctxLabel}: span ${key} must be a finite number.`);
+      }
+    }
+  }
   if (Array.isArray(ref.betweenTeeth)) {
     if (ref.betweenTeeth.length !== 2) {
       errors.push(`${ctxLabel}: betweenTeeth must contain exactly 2 tooth IDs.`);
@@ -128,6 +143,63 @@ export function validateWires(wires, ctxLabel, errors) {
         }
       }
     }
+    if (w.engagement !== undefined) {
+      const label = `${ctxLabel}.wires.${key}.engagement`;
+      if (!Array.isArray(w.engagement)) {
+        errors.push(`${label}: must be an array.`);
+      } else {
+        const arch = key === 'upper' || key === 'lower' ? key : (w.arch || 'upper');
+        const order = (Array.isArray(w.teeth) ? w.teeth : arch === 'upper' ? UPPER_BRACKETED_ORDER : LOWER_BRACKETED_ORDER).map(resolveToothId);
+        const resolved = new Map();
+        for (const [index, entry] of w.engagement.entries()) {
+          const at = `${label}[${index}]`;
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+            errors.push(`${at}: must be an object with tooth, optional seat, between and buccalOffset.`);
+            continue;
+          }
+          const fdi = resolveToothId(entry.tooth);
+          if (!fdi) {
+            errors.push(`${at}.tooth: invalid tooth ID "${entry.tooth}".`);
+            continue;
+          }
+          if (resolved.has(fdi)) errors.push(`${at}.tooth: duplicate engagement for ${fdi}.`);
+          const toothIndex = order.indexOf(fdi);
+          if (toothIndex < 0) errors.push(`${at}.tooth: ${fdi} is not in this wire's teeth list.`);
+          if (toothIndex === 0 || toothIndex === order.length - 1) {
+            errors.push(`${at}.tooth: engagement requires an interior tooth with seated neighbours on both sides.`);
+          }
+          const seat = entry.seat ?? 1;
+          if (typeof seat !== 'number' || !Number.isFinite(seat) || seat < 0 || seat > 1) {
+            errors.push(`${at}.seat: must be a finite number in [0, 1].`);
+          }
+          if (entry.buccalOffset !== undefined && (typeof entry.buccalOffset !== 'number' || !Number.isFinite(entry.buccalOffset) || entry.buccalOffset < 0)) {
+            errors.push(`${at}.buccalOffset: must be finite and nonnegative.`);
+          }
+          resolved.set(fdi, { seat, entry, toothIndex, at });
+          if (entry.between !== undefined) {
+            if (!Array.isArray(entry.between) || entry.between.length !== 2) {
+              errors.push(`${at}.between: must contain exactly two tooth IDs.`);
+            } else {
+              const pair = entry.between.map(resolveToothId);
+              if (pair.some((tooth) => !tooth)) errors.push(`${at}.between: invalid tooth ID.`);
+              else if (pair[0] === pair[1]) errors.push(`${at}.between: anchors must be distinct.`);
+              else if (!pair.every((tooth) => order.includes(tooth))) errors.push(`${at}.between: anchors must be in this wire's teeth list.`);
+              else if (toothIndex >= 0 && !(Math.min(order.indexOf(pair[0]), order.indexOf(pair[1])) < toothIndex && toothIndex < Math.max(order.indexOf(pair[0]), order.indexOf(pair[1])))) {
+                errors.push(`${at}.between: anchors must lie on opposite sides of ${fdi}.`);
+              }
+            }
+          }
+        }
+        for (const { entry, at } of resolved.values()) {
+          if (!Array.isArray(entry.between)) continue;
+          for (const tooth of entry.between) {
+            const fdi = resolveToothId(tooth);
+            const anchor = fdi ? resolved.get(fdi) : undefined;
+            if (anchor && (anchor.entry.seat ?? 1) < 1) errors.push(`${at}.between: ${fdi} must be fully seated (seat 1 or omitted).`);
+          }
+        }
+      }
+    }
     if (Array.isArray(w.loops)) {
       for (const lp of w.loops) {
         if (!Array.isArray(lp.between) || lp.between.length !== 2) {
@@ -184,6 +256,11 @@ function validateAuxiliaries(auxList, ctxLabel, errors) {
     }
     if (aux.anchor) validateAnchorRef(aux.anchor, `${label}.anchor`, definedNamedIds, errors);
     if (aux.from) validateAnchorRef(aux.from, `${label}.from`, definedNamedIds, errors);
+    if (Array.isArray(aux.through)) {
+      for (let j = 0; j < aux.through.length; j++) {
+        validateAnchorRef(aux.through[j], `${label}.through[${j}]`, definedNamedIds, errors);
+      }
+    }
     if (aux.to) validateAnchorRef(aux.to, `${label}.to`, definedNamedIds, errors);
     if (aux.origin) validateAnchorRef(aux.origin, `${label}.origin`, definedNamedIds, errors);
     if (aux.target) validateAnchorRef(aux.target, `${label}.target`, definedNamedIds, errors);
@@ -211,6 +288,26 @@ function validateBracketSpec(bSpec, ctxLabel, errors) {
     const clean = String(bSpec.slotSize).replace(/["'\s]/g, '');
     if (!VALID_SLOT_SIZES.has(clean)) {
       errors.push(`${ctxLabel}: invalid slotSize "${bSpec.slotSize}" (use "0.018" or "0.022").`);
+    }
+  }
+  if (bSpec.placementError !== undefined) {
+    const err = bSpec.placementError;
+    if (!err || typeof err !== 'object' || Array.isArray(err)) {
+      errors.push(`${ctxLabel}.placementError: use an object with optional mesialOffset, buccalOffset, angulation, rotation.`);
+    } else {
+      const limits = {
+        mesialOffset: [-3, 3, 'mm'],
+        buccalOffset: [-1.5, 3, 'mm'],
+        angulation: [-25, 25, 'degrees'],
+        rotation: [-25, 25, 'degrees'],
+      };
+      for (const [field, [min, max, unit]] of Object.entries(limits)) {
+        const value = err[field];
+        if (value === undefined) continue;
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) {
+          errors.push(`${ctxLabel}.placementError.${field}: must be a finite number in [${min}, ${max}] ${unit}.`);
+        }
+      }
     }
   }
   for (const field of ['placement', 'upperPlacement', 'lowerPlacement']) {

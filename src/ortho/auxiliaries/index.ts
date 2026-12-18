@@ -25,6 +25,7 @@ import { createTractionChainAuxiliary } from './tractionChain.ts';
 import { createExpanderAuxiliary } from './expander.ts';
 import { createClassIICorrectorAuxiliary } from './classIICorrector.ts';
 import { createFixedRetainerAuxiliary } from './fixedRetainer.ts';
+import { createWireTieAuxiliary } from './wireTie.ts';
 import { DynamicArchwire } from './archwire.ts';
 import type {
   AuxSpec,
@@ -37,6 +38,7 @@ import type {
   ExpanderSpec,
   FixedRetainerSpec,
   ForceVectorSpec,
+  WireTieSpec,
   HookSpec,
   LigatureWireSpec,
   OpeningCoilSpec,
@@ -90,6 +92,7 @@ export interface AuxSpecByType {
   expander: ExpanderSpec;
   classIICorrector: ClassIICorrectorSpec;
   fixedRetainer: FixedRetainerSpec;
+  wireTie: WireTieSpec;
 }
 
 export type AuxiliaryFactoryMap = {
@@ -115,7 +118,8 @@ export const AUXILIARY_FACTORIES: AuxiliaryFactoryMap = {
   tractionChain: createTractionChainAuxiliary,
   expander: createExpanderAuxiliary,
   classIICorrector: createClassIICorrectorAuxiliary,
-  fixedRetainer: createFixedRetainerAuxiliary
+  fixedRetainer: createFixedRetainerAuxiliary,
+  wireTie: createWireTieAuxiliary
 };
 
 /**
@@ -214,9 +218,17 @@ export const AUXILIARY_CATALOG = [
     type: 'ligatureWire',
     name: 'Steel Ligature Wires (Short & Figure-8)',
     category: 'Ligation & Consolidation',
-    description: 'Dead-soft .010" SS single-tooth short ties (with twisted tucked pigtail), continuous multi-tooth Figure-8 consolidation ties, passive canine lacebacks, and Kobayashi hook ties.',
+    description: 'Dead-soft .010" SS single-tooth short ties (with twisted tucked pigtail), wing-pair ties for the side opposite a rotation wedge, continuous multi-tooth Figure-8 consolidation ties, passive canine lacebacks, and Kobayashi hook ties.',
     requiredFields: ['tooth|teeth|anchors'],
     example: `{ type: 'ligatureWire', style: 'figure8', teeth: ['13','12','11','21','22','23'] }`
+  },
+  {
+    type: 'wireTie',
+    name: 'Active Wire Tie / Threaded Segment',
+    category: 'Wire Mechanics',
+    description: 'Short active wire segment — for example a 12 (0.012") NiTi wire — that can run from a bonded eyelet/attachment to a live archwire point, or be threaded from a bracket through an eyelet (and any number of intermediate anchors) around part or all of an arch (from → through → to).',
+    requiredFields: ['from', 'to'],
+    example: `{ type: 'wireTie', id: 'niti-12', from: { tooth: '41', site: 'slot' }, through: [{ aux: 'micro-eyelet' }], to: { tooth: '32', site: 'slot' }, alloy: 'niti', wireRadius: 0.18, threadInset: 0.37 }`
   },
   {
     type: 'rotationWedge',
@@ -315,7 +327,8 @@ export function auxiliaryUpdatePriority(type: string): number {
     type === 'fixedRetainer' ||
     type === 'rotationWedge' ||
     type === 'torquingSpring' ||
-    type === 'ligatureWire'
+    type === 'ligatureWire' ||
+    type === 'wireTie'
   ) {
     return 1;
   }

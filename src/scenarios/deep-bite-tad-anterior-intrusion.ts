@@ -22,7 +22,7 @@
  *     of the figure-8 ligature: it consolidates the arch, resists labial flaring from the
  *     intrusive pull, and adds a light continuous retractive force that reduces the incisor
  *     protrusion as the segment intrudes.
- *  4. Archwire progression 0.014" NiTi → 0.016" NiTi → 0.016x0.022" NiTi → 0.019x0.025" SS,
+ *  4. Archwire progression 0.014" NiTi → 0.016" NiTi → 0.018x0.025" SS → 0.019x0.025" SS,
  *     with a 0.017x0.025" TMA reverse Curve-of-Spee lower wire, then passive finishing.
  */
 
@@ -143,9 +143,9 @@ export default {
       description:
         'Bilateral mini-implants are loaded. Each chain runs from the TAD head to the archwire at the central–lateral embrasure, so the pull is up (intrusive) and back (distal) — rose arrow = net 80 g along the chain, cyan = ≈62 g upward component (with the U1 center of resistance), violet = ≈44 g backward component; each TAD chain also draws the crowns ~25 g palatally, so the protruded segment retracts as it intrudes. The 6-to-6 power chain over every bracket replaces the figure-8 ligature: it consolidates the arch, resists the labial flaring moment and adds continuous retraction, with the torque uprighting from +10° to +5°.',
       mechanicsNote:
-        '0.016x0.022" NiTi · 2 × interradicular TAD (U2/U3, 7.5 mm apical, 25° insertion) · 80 g power chain per side to the wire at U1/U2 · 6-to-6 retraction chain · ~0.45 mm incisor intrusion, ~0.75 mm retraction.',
+        '0.018x0.025" SS · 2 × interradicular TAD (U2/U3, 7.5 mm apical, 25° insertion) · 80 g power chain per side to the wire at U1/U2 · 6-to-6 retraction chain · ~0.45 mm incisor intrusion, ~0.75 mm retraction.',
       wires: {
-        upper: { alloy: 'niti', size: '0.016x0.022"', profile: 'rectangular', visible: true },
+        upper: { alloy: 'ss', size: '0.018x0.025"', profile: 'rectangular', visible: true },
         lower: { alloy: 'niti', size: '0.016x0.022"', profile: 'rectangular', visible: true }
       },
       teeth: {

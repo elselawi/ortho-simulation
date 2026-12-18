@@ -17,8 +17,9 @@ import * as THREE from 'three';
 import { UPPER_BRACKETED_ORDER, LOWER_BRACKETED_ORDER } from '../constants/dentalData.ts';
 import { resolveToothId } from '../core/toothIds.ts';
 import type { AuxContext } from './index.ts';
-import type { ArchName, WireClearanceBendSpec, WireLoopSpec, WireProfile, WireSpec } from '../core/scenarioTypes.ts';
+import type { ArchName, WireClearanceBendSpec, WireEngagementSpec, WireLoopSpec, WireProfile, WireSpec } from '../core/scenarioTypes.ts';
 import { getWedgeWireBow } from './wireDeflections.ts';
+import { resolveEngagementPoints } from './wireEngagement.ts';
 import { buildClearanceBendPoints } from './clearanceBendGeometry.ts';
 
 /**
@@ -40,6 +41,8 @@ export interface WireSlotNode {
   up: THREE.Vector3;
   /** Bracket-local mesiodistal (+X) axis in world space. */
   axisMesial: THREE.Vector3;
+  /** True anatomical mesial direction, used to map a wedge's side onto the two seat edges. */
+  anatomicalMesial: THREE.Vector3;
   /** Clear mesiodistal half-width of the bracket's labial slot opening (mm). */
   halfSpan: number;
 }
@@ -55,6 +58,7 @@ export interface ResolvedWireSpec extends Required<Pick<WireSpec, 'alloy' | 'siz
   reverseCurveOfSpee?: boolean | number;
   distalOverhang?: number;
   segments?: WireSpec[];
+  engagement?: WireEngagementSpec[];
 }
 
 export function parseWireDimensions(
@@ -313,12 +317,24 @@ export class DynamicArchwire {
         axisMesial.setFromMatrixColumn(bracketGroup.matrixWorld, 0).normalize();
       }
 
+      // Engagement-aware wires use the physical bracket frame for both the slot centre and
+      // its labial/up axes. The generic anchor normal is tooth-frame unless a resin pad is
+      // present, which is not exact enough for a rotated slot or a straight bridge chord.
+      const useBracketFrame = Boolean(this.spec.engagement?.length && bracketGroup);
+      const bracketNormal = useBracketFrame && bracketGroup
+        ? new THREE.Vector3(0, 0, 1).transformDirection(bracketGroup.matrixWorld).normalize()
+        : anchor.normal.clone();
+      const bracketUp = useBracketFrame && bracketGroup
+        ? new THREE.Vector3(0, 1, 0).transformDirection(bracketGroup.matrixWorld).normalize()
+        : anchor.up.clone();
+
       slotNodes.push({
         fdi,
         pos: anchor.position.clone(),
-        normal: anchor.normal.clone(),
-        up: anchor.up.clone(),
+        normal: bracketNormal,
+        up: bracketUp,
         axisMesial,
+        anatomicalMesial: anchor.tangent.clone(),
         halfSpan: entry.bracketSlotHalfSpan
       });
     }
@@ -355,30 +371,68 @@ export class DynamicArchwire {
       return half;
     });
 
-    // Build control points including smooth distal overhang tails past terminal molar tubes
+    // A rotation wedge lifts the wire ONLY on the cushion side. The opposite seat edge stays at
+    // the bracket slot, where the steel tie can hold the wire tight inside the bracket. Map the
+    // wedge's anatomical mesial/distal side onto the traversal-oriented axisMesial (+/-).
+    const wedgeLift = (node: WireSlotNode, positiveSide: boolean): number => {
+      const bow = getWedgeWireBow(node.fdi);
+      if (!bow || bow.arch !== arch) return 0;
+      const mesialIsPositive = node.anatomicalMesial.dot(node.axisMesial) >= 0;
+      const liftIsPositive = (bow.side === 'mesial') === mesialIsPositive;
+      return liftIsPositive === positiveSide ? bow.amplitude : 0;
+    };
+    const seatLiftA = slotNodes.map((node) => wedgeLift(node, false));
+    const seatLiftB = slotNodes.map((node) => wedgeLift(node, true));
+
+    // Build the ordinary live-slot points first. Engagement is then applied as a geometric
+    // override, so wires without the new declaration retain their original path exactly.
+    const slotCenters = slotNodes.map((node, i) =>
+      node.pos.clone().addScaledVector(node.normal, (seatLiftA[i] + seatLiftB[i]) * 0.5)
+    );
+    const slotSeatA = slotNodes.map((node, i) =>
+      node.pos.clone().addScaledVector(node.axisMesial, -seatHalf[i]).addScaledVector(node.normal, seatLiftA[i])
+    );
+    const slotSeatB = slotNodes.map((node, i) =>
+      node.pos.clone().addScaledVector(node.axisMesial, seatHalf[i]).addScaledVector(node.normal, seatLiftB[i])
+    );
+    const engagementPoints = resolveEngagementPoints(
+      slotNodes, slotCenters, slotSeatA, slotSeatB, seatHalf, this.spec.engagement
+    );
+
+    // Ordinary spans remain Catmull-Rom curves. A fully bridged tooth is emitted as explicit
+    // line segments; otherwise even collinear control points can bow under spline tangents.
     const controlPts: THREE.Vector3[] = [];
     const curveParts: THREE.Curve<THREE.Vector3>[] = [];
+    let lastPoint: THREE.Vector3 | null = null;
     let clearanceSamples = 0;
     const flushOrdinarySpan = () => {
       if (controlPts.length >= 2) {
         curveParts.push(new THREE.CatmullRomCurve3([...controlPts], false, 'centripetal', 0.5));
       }
+      if (controlPts.length > 0) lastPoint = controlPts[controlPts.length - 1].clone();
       controlPts.length = 0;
     };
-    const firstDir = slotNodes[0].pos.clone().sub(slotNodes[1].pos).normalize();
-    const lastDir = slotNodes[slotNodes.length - 1].pos
+    const pushControl = (point: THREE.Vector3) => {
+      if (controlPts.length === 0 && lastPoint) controlPts.push(lastPoint.clone());
+      const previous = controlPts[controlPts.length - 1];
+      if (!previous || previous.distanceToSquared(point) > 1e-10) controlPts.push(point.clone());
+    };
+    const appendLine = (point: THREE.Vector3) => {
+      if (controlPts.length > 0) flushOrdinarySpan();
+      if (lastPoint && lastPoint.distanceToSquared(point) > 1e-10) {
+        curveParts.push(new THREE.LineCurve3(lastPoint.clone(), point.clone()));
+      }
+      lastPoint = point.clone();
+    };
+    const firstDir = engagementPoints[0].center.clone().sub(engagementPoints[1].center).normalize();
+    const lastDir = engagementPoints[engagementPoints.length - 1].center
       .clone()
-      .sub(slotNodes[slotNodes.length - 2].pos)
+      .sub(engagementPoints[engagementPoints.length - 2].center)
       .normalize();
 
     const overhang = this.spec.distalOverhang ?? 1.4;
-    // Extend the tail from the seated slot edge (not the slot centre) so the point order
-    // stays monotonic and the tail cannot fold back through the terminal tube.
-    const firstNode = slotNodes[0];
-    const lastNode = slotNodes[slotNodes.length - 1];
-    controlPts.push(
-      firstNode.pos.clone().addScaledVector(firstNode.axisMesial, -seatHalf[0]).addScaledVector(firstDir, overhang)
-    );
+    // Extend the tail from the final seat edge, including any declared bridge clearance.
+    pushControl(engagementPoints[0].seatA.clone().addScaledVector(firstDir, overhang));
 
     const loopDefs = Array.isArray(this.spec.loops) ? this.spec.loops : [];
     const clearanceDefs = Array.isArray(this.spec.clearanceBends) ? this.spec.clearanceBends : [];
@@ -397,29 +451,29 @@ export class DynamicArchwire {
 
     for (let i = 0; i < slotNodes.length; i++) {
       const node = slotNodes[i];
-      const pt = node.pos.clone();
-
-      // A seated elastomeric rotation wedge fills the slot channel behind the wire: the wire
-      // rides labially over the cushion instead of seating in the slot, with a smooth local
-      // deflection into the neighbouring brackets (the wedge couples the wing lingualward).
-      const wedgeBow = getWedgeWireBow(node.fdi);
-      if (wedgeBow && wedgeBow.arch === arch) {
-        pt.addScaledVector(node.normal, wedgeBow.amplitude);
+      const point = engagementPoints[i];
+      if (point.bridged) {
+        // A passive bridge is genuinely straight across the unseated bracket, not a spline
+        // through its rotated slot. The next ordinary span starts at this final seat edge.
+        appendLine(point.seatA);
+        appendLine(point.center);
+        appendLine(point.seatB);
+        this.slotMap.set(node.fdi, { pos: point.center.clone(), controlIndex: -1, node });
+      } else {
+        // Seated wires retain three points across the physical slot width. On a wedge tooth
+        // one edge rides over the cushion while the other remains at the slot.
+        pushControl(point.seatA);
+        pushControl(point.center);
+        pushControl(point.seatB);
+        this.slotMap.set(node.fdi, { pos: point.center.clone(), controlIndex: controlPts.length - 2, node });
       }
 
-      // Seat the wire *inside* the slot across the bracket's mesiodistal width instead of
-      // threading a single point: a lone spline node lets the thick rectangular section
-      // rotate and cut diagonally through the slot walls and tie-wings.
-      const half = seatHalf[i];
-      const seatA = pt.clone().addScaledVector(node.axisMesial, -half);
-      const seatB = pt.clone().addScaledVector(node.axisMesial, half);
-      controlPts.push(seatA, pt, seatB);
-      this.slotMap.set(node.fdi, { pos: pt.clone(), controlIndex: controlPts.length - 2, node });
-
-      // Check if a closing loop sits between slotNodes[i] and slotNodes[i+1]
-      if (i < slotNodes.length - 1) {
+      // Check if a closing loop sits between slotNodes[i] and slotNodes[i+1]. A following
+      // bridge owns its own straight connection, so do not add a loop/sag across that span.
+      if (i < slotNodes.length - 1 && !engagementPoints[i + 1].bridged) {
         const nextNode = slotNodes[i + 1];
-        const nextSeat = nextNode.pos.clone().addScaledVector(nextNode.axisMesial, -seatHalf[i + 1]);
+        const nextSeat = engagementPoints[i + 1].seatA;
+        const seatB = point.seatB;
         const matchingLoop = loopDefs.find((lp: WireLoopSpec) => {
           if (!Array.isArray(lp.between) || lp.between.length !== 2) return false;
           const a = resolveToothId(lp.between[0]);
@@ -445,10 +499,11 @@ export class DynamicArchwire {
             bendPath.add(new THREE.LineCurve3(bendPoints[j - 1], bendPoints[j]));
           }
           curveParts.push(bendPath);
+          lastPoint = nextSeat.clone();
           clearanceSamples += bendPoints.length;
         } else if (matchingLoop) {
           const loopPts = buildLoopPoints(seatB, nextSeat, arch, matchingLoop);
-          controlPts.push(...loopPts);
+          for (const loopPoint of loopPts) pushControl(loopPoint);
         } else if (speeDepth > 0) {
           // Inter-bracket sag: the engaged wire bows between the seats while every slot control
           // point stays ON the slot centreline, so the curve never unseats from a bracket.
@@ -456,17 +511,17 @@ export class DynamicArchwire {
           const normPos = (i + 0.5) / Math.max(1, slotNodes.length - 1);
           const wave = Math.sin(normPos * Math.PI);
           mid.y += speeSign * wave * speeDepth * 0.18;
-          controlPts.push(mid);
+          pushControl(mid);
         }
       }
     }
 
-    controlPts.push(
-      lastNode.pos.clone().addScaledVector(lastNode.axisMesial, seatHalf[seatHalf.length - 1]).addScaledVector(lastDir, overhang)
-    );
+    const lastIndex = engagementPoints.length - 1;
+    pushControl(engagementPoints[lastIndex].seatB.clone().addScaledVector(lastDir, overhang));
 
-    // Preserve the original cubic path exactly for wires without a clearance bend.
-    if (curveParts.length === 0) {
+    // Preserve the original cubic path exactly for wires without a bridge or clearance bend.
+    const hasPathParts = curveParts.length > 0;
+    if (!hasPathParts) {
       this.curve = new THREE.CatmullRomCurve3(controlPts, false, 'centripetal', 0.5);
     } else {
       flushOrdinarySpan();
@@ -474,7 +529,7 @@ export class DynamicArchwire {
       for (const part of curveParts) path.add(part);
       this.curve = path;
     }
-    const totalSamples = curveParts.length === 0
+    const totalSamples = !hasPathParts
       ? Math.max(96, controlPts.length * 14)
       : Math.max(96, slotNodes.length * 56 + clearanceSamples * 2);
     const curve = this.curve;

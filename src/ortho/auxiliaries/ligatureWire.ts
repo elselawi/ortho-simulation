@@ -406,8 +406,20 @@ export function createLigatureWireAuxiliary(spec: LigatureWireSpec, context: Aux
     const dzWire = placement === 'under' ? -0.34 : 0.42;
     const dzUndercut = -0.22;
 
-    const sxCorner = corner.startsWith('mesio') ? 1 : -1;
-    const syCorner = corner.endsWith('occlusal') ? 1 : -1;
+    // An explicit single-wing anchor restricts a short tie to that wing pair. This is how a
+    // rotation-wedge bracket is tied on the wings OPPOSITE the cushion: the steel ligature pulls
+    // the lingually displaced wing labially, while the wedge sits on the other pair.
+    const wing = r.wingAttachment && r.wingAttachment.selection !== 'bothWings' ? r.wingAttachment : null;
+    const isWingPair = mode === 'short' && Boolean(wing);
+    const tieCorner = spec.pigtailCorner
+      ? spec.pigtailCorner
+      : wing
+        ? wing.selection === 'mesialWing'
+          ? 'mesiogingival'
+          : 'distogingival'
+        : corner;
+    const sxCorner = tieCorner.startsWith('mesio') ? 1 : -1;
+    const syCorner = tieCorner.endsWith('occlusal') ? 1 : -1;
 
     if (mode === 'shortFigure8') {
       // Single-tooth figure-8: wraps occlusal wings, crosses diagonally in a tight X over the slot, wraps gingival wings!
@@ -428,6 +440,28 @@ export function createLigatureWireAuxiliary(spec: LigatureWireSpec, context: Aux
       ];
       const curve = new THREE.CatmullRomCurve3(loopA, false, 'centripetal', 0.45);
       appendSweptTube(positions, indices, curve.getPoints(64), wireRadius, 7, false, true);
+    } else if (isWingPair && wing) {
+      // Half-bracket steel tie around the two tie-wings on the side named by the wing anchor.
+      // The loop is centred on that wing pair (r.position already carries the wing offset), so
+      // the cushion side of the bracket stays free for the rotation wedge.
+      const segs = 32;
+      const ringPts: THREE.Vector3[] = [];
+      const ringRx = wing.halfW * 0.96;
+      const ringRy = wing.halfH * 0.96;
+      // The labial arc must cinch down over the archwire, which the wedge has lifted only on the
+      // opposite wing pair. Keeping it at the normal over-wire height makes the tie read as
+      // holding the wire tight inside the bracket.
+      const ringLabialZ = dzWire;
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        const lx = Math.sign(ca) * Math.pow(Math.abs(ca), 0.52) * ringRx;
+        const ly = Math.sign(sa) * Math.pow(Math.abs(sa), 0.52) * ringRy;
+        const lz = dzUndercut + (ringLabialZ - dzUndercut) * Math.pow(Math.abs(ca), 2.1);
+        ringPts.push(localPt(f, lx, ly, lz));
+      }
+      appendSweptTube(positions, indices, ringPts, wireRadius, 7, true, false);
     } else {
       // Standard single-tooth steel ligature (or Kobayashi base loop) seated snugly in tie-wing undercuts
       const segs = 32;
@@ -445,7 +479,9 @@ export function createLigatureWireAuxiliary(spec: LigatureWireSpec, context: Aux
     }
 
     // Twisted pigtail or Kobayashi elastic hook exiting at the selected bracket corner
-    const exitBase = localPt(f, sxCorner * f.rx * 0.92, syCorner * f.ry * 0.76, dzWire * 0.68);
+    const knotRx = isWingPair && wing ? wing.halfW * 0.96 : f.rx;
+    const knotRy = isWingPair && wing ? wing.halfH * 0.96 : f.ry;
+    const exitBase = localPt(f, sxCorner * knotRx * 0.92, syCorner * knotRy * 0.76, dzWire * 0.68);
 
     if (mode === 'kobayashi') {
       // Short twisted base neck + formed gingival/distal elastic hook loop flaring buccally away from gingiva!
@@ -480,9 +516,9 @@ export function createLigatureWireAuxiliary(spec: LigatureWireSpec, context: Aux
       const tuckDirY = syCorner < 0 ? -1 : -1; // Always tuck slightly toward gingival embrasure for lip comfort
       const pigtailPath = [
         exitBase,
-        localPt(f, sxCorner * (f.rx + 0.32), syCorner * (f.ry + 0.08), dzWire + 0.16),
-        localPt(f, sxCorner * (f.rx + 0.66), syCorner * (f.ry * 0.55) + tuckDirY * 0.38, dzWire - 0.18),
-        localPt(f, sxCorner * (f.rx + 0.74), tuckDirY * (f.ry * 0.92), dzUndercut - 0.18)
+        localPt(f, sxCorner * (knotRx + 0.32), syCorner * (knotRy + 0.08), dzWire + 0.16),
+        localPt(f, sxCorner * (knotRx + 0.66), syCorner * (knotRy * 0.55) + tuckDirY * 0.38, dzWire - 0.18),
+        localPt(f, sxCorner * (knotRx + 0.74), tuckDirY * (knotRy * 0.92), dzUndercut - 0.18)
       ];
       appendTwistedPigtail(positions, indices, pigtailPath, wireRadius, twists);
     }

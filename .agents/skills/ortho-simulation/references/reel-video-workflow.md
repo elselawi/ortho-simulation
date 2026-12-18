@@ -143,6 +143,22 @@ them per scenario; the rules below are what make that safe:
 - Capture pages block Vite's HMR socket, so another agent's scenario edit cannot reload the page
   mid-take.
 
+**Translation variants.** For the same case in another language, keep the primary plan at
+`reels/<id>.reel.mjs` and add the secondary plan under
+`reels/variants/<id>.<locale>.reel.mjs`. Run the secondary plan with its path **and**
+`--variant <locale>` for both rendering and narration:
+
+```bash
+npm run reel -- reels/variants/<id>.<locale>.reel.mjs --variant <locale>
+npm run reel:narrate -- reels/variants/<id>.<locale>.reel.mjs --variant <locale>
+```
+
+The flag is what isolates the outputs: `recordings/<id>/<id>-<locale>-reel.{mp4,srt}` and
+`…-reel.{timeline.json,transcript.md}`, plus `<id>-<locale>-final.mp4` and `voice-<locale>/`,
+leaving the primary files and voice untouched. Never run the secondary plan without the flag.
+The secondary plan may import the primary plan and override only its title, lines and durations so
+the two languages cannot drift apart. The top-level plan still has to be named after its scenario.
+
 ```js
 export default {
   scenario: 'deep-bite-tad-anterior-intrusion', // meta.id of the scenario module

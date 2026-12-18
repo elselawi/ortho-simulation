@@ -2,7 +2,8 @@
  * Reusable Elastomeric Rotation Wedge Module (Steiner / Directional Derotation Cushion).
  *
  * Mounted on the mesial or distal tie-wing pair of a rotated twin bracket:
- *  - Molded translucent elastomeric engagement sleeve gripping the bracket tie-wings
+ *  - Molded translucent elastomeric sleeve gripping only that tie-wing pair (the opposite pair
+ *    stays free for the stainless steel ligature that completes the couple)
  *  - Sculpted triangular/trapezoidal resilient rubber wedge cushion that fills the open slot
  *    channel BEHIND the archwire on the specified side (`side: 'mesial' | 'distal'`) — the wire
  *    no longer seats in that slot: it rides labially over the cushion with a visible local
@@ -79,14 +80,14 @@ function createWedgeCushionGeometry(
   return geom;
 }
 
-function createBracketCollarGeometry(rx: number, ry: number): THREE.BufferGeometry {
+function createBracketCollarGeometry(rx: number, ry: number, cx = 0): THREE.BufferGeometry {
   const segs = 28;
   const pts: THREE.Vector3[] = [];
   for (let i = 0; i < segs; i++) {
     const a = (i / segs) * Math.PI * 2;
     const ca = Math.cos(a);
     const sa = Math.sin(a);
-    const x = Math.sign(ca) * Math.pow(Math.abs(ca), 0.52) * rx;
+    const x = cx + Math.sign(ca) * Math.pow(Math.abs(ca), 0.52) * rx;
     const y = Math.sign(sa) * Math.pow(Math.abs(sa), 0.52) * ry;
     const z = -0.18 + 0.56 * Math.pow(Math.abs(ca), 2.1);
     pts.push(new THREE.Vector3(x, y, z));
@@ -123,12 +124,12 @@ export function createRotationWedgeAuxiliary(spec: RotationWedgeSpec, context: A
   // The compressed cushion wedges the archwire out of its slot: register the labial bow so the
   // DynamicArchwire sweeps the wire riding over this cushion (cleared again on dispose)!
   if (fdi && entry) {
-    setWedgeWireBow({ fdi, arch: entry.spec.arch, amplitude: wedgeBowAmplitude(thickness) });
+    setWedgeWireBow({ fdi, arch: entry.spec.arch, side, amplitude: wedgeBowAmplitude(thickness) });
   }
 
-  // 1) Molded tie-wing engagement collar (seats around all 4 wings cleanly)
-  const collarGeom = createBracketCollarGeometry(wingOffsetX + wingW * 0.50, wingSpanY + 0.08);
-  const collarMesh = new THREE.Mesh(collarGeom, mat);
+  // 1) Molded tie-wing engagement sleeve: it grips only the wedge-side wing pair, leaving the
+  // opposite pair free for the steel ligature that completes the couple.
+  const collarMesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
   collarMesh.castShadow = true;
   pivot.add(collarMesh);
 
@@ -156,6 +157,12 @@ export function createRotationWedgeAuxiliary(spec: RotationWedgeSpec, context: A
       wingOffsetX,
       wingW,
       wingSpanY
+    );
+    collarMesh.geometry.dispose();
+    collarMesh.geometry = createBracketCollarGeometry(
+      wingW * 0.62 + 0.16,
+      wingSpanY + 0.08,
+      effectiveSign * wingOffsetX
     );
     const nubX = effectiveSign * (wingOffsetX + wingW * 0.42);
     nubTop.position.set(nubX, wingSpanY * 0.72, 0.3);
@@ -223,7 +230,7 @@ export function createRotationWedgeAuxiliary(spec: RotationWedgeSpec, context: A
         hiddenLigature.visible = true;
         hiddenLigature = null;
       }
-      collarGeom.dispose();
+      collarMesh.geometry.dispose();
       wedgeMesh.geometry.dispose();
       nubGeom.dispose();
     }

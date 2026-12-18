@@ -60,7 +60,7 @@ Auto-discovered by DSH and cross-agent tools (`.agents/skills/` standard):
 - `SKILL.md` — Concise authoring workflow & rules, including the `satisfies Scenario` type contract
 - `references/scenario-structure.md` — Module shape, stage inheritance, archwires, viewer and URL parameters
 - `references/coordinate-system-and-teeth.md` — 32-tooth lookup, movement axes, brackets and jaw offsets
-- `references/auxiliaries-catalog.md` — Anchor formats and the 19 auxiliary types
+- `references/auxiliaries-catalog.md` — Anchor formats and the 20 auxiliary types
 - `references/biomechanics-recipes.md` — 9 clinical orthodontic blueprints
 - `references/scenario-template.ts` — Copy-ready, type-checked declarative scenario template
 - `references/reel-video-workflow.md` — Deterministic 9:16 reel, transcript, captions and voice-over

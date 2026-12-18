@@ -90,6 +90,24 @@ export class AnchorResolver {
       return this.namedAnchors.get(anchor.aux)!();
     }
 
+    // 2b) Live interpolated point between two other anchors (e.g. a shaped wire bow)
+    if (Array.isArray(anchor.between) && anchor.between.length === 2) {
+      const a = this.resolve(anchor.between[0]);
+      const b = this.resolve(anchor.between[1]);
+      if (!a || !b) return null;
+      const t = Math.max(0, Math.min(1, anchor.t ?? 0.5));
+      const position = a.position.clone().lerp(b.position, t);
+      const normal = a.normal.clone().lerp(b.normal, t).normalize();
+      if (normal.lengthSq() < 1e-4) normal.set(0, 0, 1);
+      const up = a.up.clone().lerp(b.up, t).normalize();
+      if (up.lengthSq() < 1e-4) up.set(0, 1, 0);
+      const tangent = b.position.clone().sub(a.position).normalize();
+      if (tangent.lengthSq() < 1e-4) tangent.set(1, 0, 0);
+      if (anchor.buccalOffset !== undefined) position.addScaledVector(normal, anchor.buccalOffset);
+      if (anchor.occlusalOffset !== undefined) position.addScaledVector(up, anchor.occlusalOffset);
+      return { position, normal, tangent, up, arch: a.arch };
+    }
+
     // 3) Point on active archwire between two teeth
     if (Array.isArray(anchor.wireBetween) && anchor.wireBetween.length === 2) {
       const fdiA = resolveToothId(anchor.wireBetween[0]);

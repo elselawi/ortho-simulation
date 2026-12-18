@@ -1,6 +1,6 @@
 # Anchors & Auxiliaries Catalog
 
-There are **19 auxiliary `type` values**. Each is implemented in `src/ortho/auxiliaries/` and
+There are **20 auxiliary `type` values**. Each is implemented in `src/ortho/auxiliaries/` and
 updates every animation frame as teeth move. The field names, enums, and required shapes are
 compiler-checked in `src/ortho/core/scenarioTypes.ts` (`AuxSpec`, `AnchorRef`, `AnchorSite`,
 `WireSpec`, `ToothPose`); that file lists every optional tuning field. This reference covers the
@@ -30,6 +30,7 @@ Every `anchor`, `from`, `to`, `origin`, `target`, and `anchors[]` entry is an `A
 | Named attachment | `{ aux: 'hook-ur23' }` | Head of a declared hook, button/biteTurbo, Kobayashi ligature, or `wireStop`. |
 | Bone site | `{ betweenTeeth: ['15', '16'], apicalOffset: 6.5, buccalOffset: 1.0, side: 'buccal' }` | Interradicular or alveolar point for a TAD. |
 | World point | `{ world: [x, y, z] }` | Raw millimeters in scene space. |
+| Span point | `{ between: [anchorA, anchorB], t: 0.5, buccalOffset: 1.0 }` | Live point interpolated between two anchors; positive `buccalOffset` is labial/buccal, negative is lingual. Used to shape a wire bow around a rotated tooth. |
 
 `{ tad: ... }` and `{ aux: ... }` read the same named-anchor registry; the distinction is only
 clinical labeling.
@@ -244,7 +245,9 @@ appears when the origin resolves to a tooth, not to a TAD or attachment. In a st
 
 Styles: `'short' | 'shortFigure8' | 'figure8' | 'laceback' | 'kobayashi'`. `placement` is `'over'`
 (default) or `'under'`. Optional `pigtailCorner`, `replaceElastomeric`, `wireRadius`, `twists`,
-`alloy`.
+`alloy`. With `style: 'short'`, an anchor on a wing site (`mesialWing` / `distalWing` instead of a
+plain tooth string) wraps only that wing pair, leaving the opposite pair free for a rotation wedge;
+the pigtail defaults to that same side unless `pigtailCorner` overrides it.
 
 ### M. Elastomeric Rotation Wedge (`rotationWedge`)
 
@@ -264,8 +267,11 @@ The cushion fills the open slot channel BEHIND the archwire on the chosen wing a
 wire bow (scaled from `thickness`) in the shared deflection registry, so the `DynamicArchwire`
 sweeps the wire riding labially OVER the cushion instead of seating in that slot — the visible
 deflection is the fulcrum of the first-order rotational couple (wedge pushes the prominent wing
-lingualward; the rigid 0.010" SS O-tie ligating the bracket pushes the opposite wing labialward).
-The bow clears automatically when the wedge is disposed.
+lingualward; a rigid 0.010" SS tie anchored on the opposite wing pair pulls those wings labialward).
+The archwire is lifted labially only on the cushion side; the opposite seat edge stays at the slot
+so the steel tie cinches over the wire and holds it inside the bracket. The engagement sleeve
+ grips only the wedge-side wing pair, leaving the opposite pair for the tie. The bow clears
+automatically when the wedge is disposed.
 
 ### N. Archwire Stop / Gurin Lock / Sleeve (`wireStop`)
 
@@ -340,3 +346,40 @@ provides default anchors; explicit `from`/`to` override them. Optional `turns`.
   padColor: '#eef2f5'
 }
 ```
+
+### T. Active Wire Tie / Threaded Segment (`wireTie`)
+
+A short round wire — usually a 12 (0.012-inch) NiTi segment in orthodontic shorthand — with two
+modes. It can run from a bonded eyelet or attachment (`from`) to a live archwire point (`to`), or
+be threaded from the previous bracket through an intermediate attachment (`through`) and into the
+next bracket (`to`), or through every bracket around a full arch. The threaded form is how a
+rotated tooth's eyelet is engaged without placing a rectangular base wire underneath it. The
+tube follows every anchor each frame and uses the alloy's wire material.
+
+```js
+// A full continuous lower arch with the 12 NiTi wire threaded through the 31 eyelet and
+// bowed labially on the mesial side / lingually on the distal side
+{
+  type: 'wireTie',
+  id: 'niti-12',
+  from: { tooth: '47', site: 'slot' },
+  through: [
+    { tooth: '46', site: 'slot' }, /* ...through 45-42... */ { tooth: '41', site: 'slot' },
+    { between: [{ tooth: '41', site: 'slot' }, { aux: 'micro-eyelet' }], t: 0.5, buccalOffset: 1.0 },
+    { aux: 'micro-eyelet' },
+    { between: [{ aux: 'micro-eyelet' }, { tooth: '32', site: 'slot' }], t: 0.5, buccalOffset: -1.0 },
+    { tooth: '32', site: 'slot' }, /* ...through 33-36... */
+  ],
+  to: { tooth: '37', site: 'slot' },
+  alloy: 'niti',
+  wireRadius: 0.18,
+  threadInset: 0.37          // pull back to the eyelet ring centre (instead of its traction tip)
+}
+```
+
+Optional `wireRadius` (mm) is visual; `bow` only applies to the simple two-anchor form and is
+ignored when `through` is supplied. `threadInset` shifts each through point that is a named
+attachment (for example `{ aux: 'eyelet-id' }`) along its local normal (negative) so the wire can
+pass through an eyelet ring centre. Bracket-slot and ordinary tooth through-points stay on their
+sites. Poses and force arrows remain prescribed teaching geometry; no wire stiffness or
+plastic-deformation solver is implied.

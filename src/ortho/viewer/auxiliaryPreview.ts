@@ -170,6 +170,21 @@ export const AUXILIARY_PREVIEW_PRESETS: Record<string, AuxiliaryPreviewPreset> =
       { type: 'fixedRetainer', id: 'prev-ret-lower', arch: 'lower', teeth: ['43', '42', '41', '31', '32', '33'], style: 'braided' }
     ]
   },
+  wireTie: {
+    label: '12 NiTi Eyelet Tie Wire (U3 → Archwire)',
+    camera: 'threeQuarterRight',
+    auxiliaries: [
+      { type: 'button', id: 'prev-wt-eye', tooth: '13', surface: 'buccal', style: 'eyelet' },
+      {
+        type: 'wireTie',
+        id: 'prev-wt-wire',
+        from: { aux: 'prev-wt-eye' },
+        to: { wireBetween: ['12', '14'], arch: 'upper', t: 0.45 },
+        alloy: 'niti',
+        wireRadius: 0.18
+      }
+    ]
+  },
   forceVector: {
     label: 'Biomechanical Force Vectors & CR Markers',
     camera: 'threeQuarterRight',

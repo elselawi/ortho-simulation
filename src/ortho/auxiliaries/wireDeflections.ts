@@ -2,10 +2,10 @@
  * Live wire-deflection registry shared between auxiliaries and the DynamicArchwire builder.
  *
  * Elastomeric rotation wedges are squeezed BETWEEN the archwire and the prominent tie-wing, so
- * the wire no longer seats in that slot: it rides labially over the cushion with a visible
- * local deflection while the wedge presses the wing lingualward. Wedges register their bow here
- * at instantiation and clear it on dispose; every DynamicArchwire rebuild consults the registry
- * so the swept wire geometry bows over each seated cushion.
+ * the wire is lifted labially over the cushion ON THAT SIDE while the opposite side remains
+ * seated in the slot under the steel tie. Wedges register the lifted side here at
+ * instantiation and clear it on dispose; every DynamicArchwire rebuild consults the registry
+ * so the swept wire geometry tilts across the bracket instead of floating over the whole slot.
  *
  * One wedge per tooth: a second wedge on the same bracket overwrites the first entry (the
  * compressible cushion with the greater thickness wins, as registered last).
@@ -18,6 +18,8 @@ export interface WedgeWireBow {
   fdi: string;
   /** Arch of the wedged tooth — only wires on this arch bow over the cushion. */
   arch: ArchName;
+  /** Wing-pair side carrying the cushion; the opposite side stays seated in the slot. */
+  side: 'mesial' | 'distal';
   /** Labial deflection amplitude in millimetres applied to the wire at this bracket. */
   amplitude: number;
 }

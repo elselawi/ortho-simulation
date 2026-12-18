@@ -124,13 +124,16 @@ inherit. Linear values are millimetres (`1` unit `=` `1 mm`); angles are degrees
 
 ### Auxiliaries
 
-There are 19 auxiliary `type` values, all covered by the `AuxSpec` union (`button` and `biteTurbo`
+There are 20 auxiliary `type` values, all covered by the `AuxSpec` union (`button` and `biteTurbo`
 share `ButtonSpec`):
 
 - **Attachments:** `hook`, `button`, `biteTurbo`, `tad`, `wireStop`, `rotationWedge`,
   `ligatureWire`.
 - **Force delivery:** `elastic`, `powerChain`, `closingCoil`, `openingCoil`, `cantilever`,
   `tractionChain`, `classIICorrector`, `forceVector`.
+- **Short-wire mechanics:** `wireTie` — a short round wire (for example a 12/0.012" NiTi segment)
+  that can tie an eyelet or attachment to a live archwire point, or be threaded from one bracket
+  through an eyelet into the next bracket.
 - **Arches and appliances:** `palatalArch`, `expander`, `fixedRetainer`, `torquingSpring`.
 
 Give a TAD, hook, button/biteTurbo, Kobayashi ligature, or wire stop an `id` to make it an anchor

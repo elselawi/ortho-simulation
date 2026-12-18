@@ -39,6 +39,7 @@ import type {
   BracketConfig,
   BracketOption,
   BracketPlacement,
+  BracketPlacementError,
   ResinPadSpec,
   ToothBracketOption,
   ToothPosePatch,
@@ -64,6 +65,7 @@ export interface ToothEntry {
   bracketHookOpt: boolean | string | undefined;
   bracketInverted: boolean;
   bracketResinPad: ResinPadSpec | false;
+  bracketPlacementError: BracketPlacementError;
   hasBracket: boolean;
   missing: boolean;
   currentDelta: ToothPosePatch;
@@ -232,6 +234,7 @@ export class DentalModel {
         bracketHookOpt: undefined,
         bracketInverted: false,
         bracketResinPad: false,
+        bracketPlacementError: {},
         hasBracket: spec.bracketed,
         missing: false,
         currentDelta: {},
@@ -275,6 +278,7 @@ export class DentalModel {
     const hookOpt = opts.hook !== undefined ? opts.hook : entry.bracketHookOpt;
     const inverted = opts.inverted ?? entry.bracketInverted;
     const resinPad = opts.resinPad !== undefined ? opts.resinPad : entry.bracketResinPad;
+    const placementError = opts.placementError !== undefined ? opts.placementError : entry.bracketPlacementError;
     const ligColor = opts.ligatureColor;
 
     const needsRebuild =
@@ -346,11 +350,25 @@ export class DentalModel {
     const yOrtho = new THREE.Vector3().crossVectors(zAxis, xAxis).normalize();
     const bMat = new THREE.Matrix4().makeBasis(xAxis, yOrtho, zAxis);
     bracketGroup.quaternion.setFromRotationMatrix(bMat);
+    entry.bracketPlacementError = placementError ? { ...placementError } : {};
+    const mesialOffset = placementError?.mesialOffset ?? 0;
+    const buccalOffset = placementError?.buccalOffset ?? 0;
+    const angulation = placementError?.angulation ?? 0;
+    const axialRotation = placementError?.rotation ?? 0;
+    bracketGroup.position
+      .addScaledVector(xAxis, baseline.mesialSign * mesialOffset)
+      .addScaledVector(zAxis, buccalOffset);
     if (resinPad && resinPad.thicknessMm > 0) {
       const tilt = resinPadTransform(bondingPadDimensions(spec), resinPad);
       const shift = new THREE.Vector3().setFromMatrixPosition(tilt).applyQuaternion(bracketGroup.quaternion);
       bracketGroup.position.add(shift);
       bracketGroup.quaternion.multiply(new THREE.Quaternion().setFromRotationMatrix(tilt));
+    }
+    if (angulation) {
+      bracketGroup.rotateZ(baseline.mesialSign * angulation * (Math.PI / 180));
+    }
+    if (axialRotation) {
+      bracketGroup.rotateY(-baseline.mesialSign * axialRotation * (Math.PI / 180));
     }
     // A flipped bracket is the same bracket rotated 180° about its labiolingual axis. The slot
     // is symmetric and stays on the wire; the integral hook moves to the opposite occlusal/
@@ -424,6 +442,7 @@ export class DentalModel {
           options.bracket.hook !== undefined ||
           options.bracket.inverted !== undefined ||
           options.bracket.resinPad !== undefined ||
+          options.bracket.placementError !== undefined ||
           options.bracket.ligatureColor !== undefined
         ) {
           this._mountBracket(entry, options.bracket);
@@ -455,8 +474,15 @@ export class DentalModel {
       entry.hasBracket = entry.spec.bracketed;
       entry.bracketHookOpt = undefined;
       entry.bracketInverted = false;
+      entry.bracketPlacementError = {};
       if (entry.spec.bracketed) {
-        this._mountBracket(entry, { slotSize: '0.022', placement: 'mid', inverted: false, resinPad: false });
+        this._mountBracket(entry, {
+          slotSize: '0.022',
+          placement: 'mid',
+          inverted: false,
+          resinPad: false,
+          placementError: {}
+        });
       }
       if (entry.ligatureMesh) {
         entry.ligatureMesh.material = this.materials.ligatureDefault;

@@ -212,6 +212,7 @@ export class ScenarioEngine {
         hook: spec.hasIntegralHook,
         inverted: false,
         resinPad: false,
+        placementError: {},
         ligatureColor: brackets?.ligatureColor,
       };
       toothMetaOptions[spec.fdi] = {

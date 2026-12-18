@@ -38,9 +38,9 @@
  * Wire sequence — light round NiTi carries the unlock (a heavy wire fights the ramps and
  * stalls it), and a full-size rectangular wire is reserved for finishing, where the bracket
  * slot must be filled to express third-order torque: (untreated) → 0.014" round NiTi upper
- * reverse curve 2.2 → 0.016" round NiTi upper reverse curve 2.4 → 0.019x0.025" full-size SS
- * upper (finishing torque) + 0.014" NiTi lower → 0.019x0.025" SS upper + 0.016x0.022" NiTi
- * lower reverse curve 1.8 → passive 0.019x0.025" SS both arches.
+ * reverse curve 2.2 → 0.016" round NiTi upper reverse curve 2.4 → 0.016x0.022" NiTi upper
+ * + 0.014" NiTi lower → 0.019x0.025" full-size SS upper (finishing torque) + 0.016x0.022"
+ * NiTi lower reverse curve 1.8 → passive 0.019x0.025" SS both arches.
  */
 
 import type { Scenario } from '../ortho/core/scenarioTypes.ts';
@@ -250,9 +250,9 @@ export default {
       easing: 'easeInOutCubic',
       cameraHint: 'frontal',
       description:
-        'The Division 2 lock is broken: the centrals reach a Division 1 inclination (torque to 0°) as each crown tips labially and its root is driven palatally, the overbite is nearly leveled, and posterior contact is re-established. The bite now behaves like a straightforward Division 1 — so the entire lower arch is bonded immediately, and bilateral Class II elastics (upper canine hook → lower first molar hook) guide the released jaw the rest of the way while a full-size 0.019x0.025" SS upper wire fills the bracket slots to express the root torque and a light 0.014" NiTi starts lower alignment.',
+        'The Division 2 lock is broken: the centrals reach a Division 1 inclination (torque to 0°) as each crown tips labially and its root is driven palatally, the overbite is nearly leveled, and the posteriors close toward contact. The bite now behaves like a straightforward Division 1 — so the entire lower arch is bonded immediately, and bilateral Class II elastics (upper canine hook → lower first molar hook) guide the released jaw the rest of the way while a 0.016x0.022" NiTi upper wire continues leveling and a light 0.014" NiTi starts lower alignment.',
       mechanicsNote:
-        '0.019x0.025" full-size SS upper (third-order torque expression — the slot must be filled) + 0.014" NiTi lower on freshly bonded lower arch · turbos retained · bilateral Class II elastics (13 → 46, 23 → 36, ~4.5 oz pull on the freshly released bite) · centrals to torque 0° / buccal 0.6 mm, overbite residual ~0.9 mm · premolars level to the plane · lower arch releases to 1.0 mm distal, bite held open only ~0.5 mm.',
+        '0.016x0.022" NiTi upper (the full-size 0.019x0.025" SS is reserved for finishing torque once the ramps come off) + 0.014" NiTi lower on freshly bonded lower arch · turbos retained · bilateral Class II elastics (13 → 46, 23 → 36, ~4.5 oz pull on the freshly released bite) · centrals to torque 0° / buccal 0.6 mm, overbite residual ~0.9 mm · premolars level to the plane · lower arch releases to 1.0 mm distal, bite held open only ~0.5 mm.',
       teeth: {
         // The conversion: crowns labial out of the lock, roots driven palatally (torque → 0).
         // Upper arch stays bonded — bracket flags re-declared every stage.
@@ -291,7 +291,7 @@ export default {
         lower: { sagittal: -1.0, vertical: -0.5 }
       },
       wires: {
-        upper: { alloy: 'ss', size: '0.019x0.025"', profile: 'rectangular', visible: true },
+        upper: { alloy: 'niti', size: '0.016x0.022"', profile: 'rectangular', visible: true },
         lower: { alloy: 'niti', size: '0.014"', profile: 'round', visible: true }
       },
       auxiliaries: [
@@ -335,9 +335,9 @@ export default {
       easing: 'easeInOutCubic',
       cameraHint: 'threeQuarterRight',
       description:
-        'With the posterior occlusion re-established and the vertical dimension stable, the bite turbos are removed. The Class II elastics continue through settling, the lower arch advances to a 0.016x0.022" NiTi with a reverse Curve of Spee to finish leveling, and the full-size rectangular upper wire carries the last of the root torque while the mandible settles into its released position.',
+        'With the posterior occlusion re-established and the vertical dimension stable, the bite turbos are removed. The Class II elastics continue through settling, the lower arch advances to a 0.016x0.022" NiTi with a reverse Curve of Spee to finish leveling, and a full-size 0.019x0.025" SS upper wire is placed to carry the last of the root torque while the mandible settles into its released position.',
       mechanicsNote:
-        '0.019x0.025" full-size SS upper retained · 0.016x0.022" NiTi lower with 1.8 mm reverse Curve of Spee · bite turbos removed · bilateral Class II elastics continued through settling · residual lower extrusion 0.3 mm and premolar intrusion 0.15 mm close out; lower arch within 0.3 mm of Class I.',
+        '0.019x0.025" full-size SS upper placed at turbo removal · 0.016x0.022" NiTi lower with 1.8 mm reverse Curve of Spee · bite turbos removed · bilateral Class II elastics continued through settling · residual lower extrusion 0.3 mm and premolar intrusion 0.15 mm close out; lower arch within 0.3 mm of Class I.',
       teeth: {
         // Both arches stay bonded — bracket flags re-declared every stage.
         '11': { buccal: 0.5, torque: 0, extrusion: 0, bracket: true },
@@ -373,7 +373,7 @@ export default {
         lower: { sagittal: -0.3, vertical: 0 }
       },
       wires: {
-        upper: { alloy: 'ss', size: '0.016x0.022"', profile: 'rectangular', visible: true },
+        upper: { alloy: 'ss', size: '0.019x0.025"', profile: 'rectangular', visible: true },
         lower: {
           alloy: 'niti',
           size: '0.016x0.022"',

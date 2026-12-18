@@ -99,6 +99,29 @@ export interface ResinPadSpec {
   color?: string;
 }
 
+/**
+ * Deliberate bracket-placement error for teaching and comparison panels. These offsets move
+ * the rigid bracket on the crown; they are not a force, bond-strength or wire-expression solver.
+ * Positive directions follow the clinical crown's own axes, so the same values mean the same
+ * thing on either side of the arch.
+ */
+export interface BracketPlacementError {
+  /** Mesiodistal displacement from the centered crown, in mm. Positive moves the bracket mesially. */
+  mesialOffset?: number;
+  /** Additional outward displacement along the buccal normal, in mm. Positive is buccal/labial. */
+  buccalOffset?: number;
+  /**
+   * Coronal-plane tilt about the buccolingual axis, in degrees. Positive moves the bracket's
+   * mesial tie-wing occlusally (toward the biting plane) on both sides of the arch.
+   */
+  angulation?: number;
+  /**
+   * Rotation about the facial axis of the clinical crown (FACC), in degrees. Positive turns
+   * the mesial tie-wing labially/buccally on both sides of the arch.
+   */
+  rotation?: number;
+}
+
 export interface BracketOption {
   /** Hidden bracket for this tooth (debonded / unbracketed). */
   visible?: boolean;
@@ -114,6 +137,8 @@ export interface BracketOption {
   inverted?: boolean;
   /** Added resin wedge; the opposite pad edge stays seated. `false` removes it. */
   resinPad?: ResinPadSpec | false;
+  /** Explicit placement error; `{}` clears it. */
+  placementError?: BracketPlacementError;
   ligatureColor?: string;
 }
 
@@ -167,6 +192,23 @@ export interface WireClearanceBendSpec {
   transitionFraction?: number;
 }
 
+export interface WireEngagementSpec {
+  /** Interior tooth whose bracket engagement is being prescribed; it needs seated neighbours. */
+  tooth: string;
+  /**
+   * 0 = a passive straight bridge between the named neighbouring slots; 1 = follow this
+   * bracket's slot. Intermediate values blend the two geometric states for a seating morph.
+   */
+  seat?: number;
+  /**
+   * Optional seated anchors defining the straight bridge chord. Defaults to the nearest fully
+   * seated neighbours. Use adjacent teeth around the unseated bracket, e.g. `['21', '23']`.
+   */
+  between?: [string, string];
+  /** Labial/buccal clearance of the bridge in mm; fades to zero as `seat` approaches 1. */
+  buccalOffset?: number;
+}
+
 export interface WireSpec {
   /** Required for `wires.extra` overlays; defaults to `upper` for the main pair. */
   arch?: ArchName;
@@ -185,6 +227,8 @@ export interface WireSpec {
   reverseCurveOfSpee?: boolean | number;
   /** Segmented-wire overlays, each with its own tooth span. */
   segments?: WireSpec[];
+  /** Optional per-tooth slot engagement / straight-bridge geometry. */
+  engagement?: WireEngagementSpec[];
 }
 
 /**
@@ -258,16 +302,32 @@ export interface WorldAnchor {
 }
 
 /**
+ * A point interpolated between two other anchors, optionally offset labially/buccally or
+ * occlusally. Useful for shaping a wire bow or a spring arm around a rotated tooth without
+ * hard-coding world coordinates.
+ */
+export interface SpanAnchor {
+  /** Two anchors whose resolved positions define the span. */
+  between: [AnchorRef, AnchorRef];
+  /** Position along the straight chord, 0 = first, 1 = second (default 0.5). */
+  t?: number;
+  /** Offset in mm along the averaged labial/buccal normal (positive = labial). */
+  buccalOffset?: number;
+  /** Offset in mm along the averaged occlusal up vector (positive = occlusal). */
+  occlusalOffset?: number;
+}
+
+/**
  * Anything the `AnchorResolver` can turn into a live world frame.
  * A bare string is shorthand for `{ tooth, site: 'slot' }` (or a named anchor id).
  */
-export type AnchorRef = string | ToothAnchor | WireAnchor | BoneAnchor | NamedAnchor | WorldAnchor;
+export type AnchorRef = string | ToothAnchor | WireAnchor | BoneAnchor | NamedAnchor | WorldAnchor | SpanAnchor;
 
 /**
  * Structural (all-optional) view of an anchor, used where the resolver sniffs which
  * form was supplied at runtime rather than narrowing a discriminated union.
  */
-export type AnchorRefShape = Partial<ToothAnchor & WireAnchor & BoneAnchor & NamedAnchor & WorldAnchor> & {
+export type AnchorRefShape = Partial<ToothAnchor & WireAnchor & BoneAnchor & NamedAnchor & WorldAnchor & SpanAnchor> & {
   /** Only meaningful on the anchor forms that name a tooth surface. */
   surface?: string;
 };
@@ -295,7 +355,8 @@ export type AuxiliaryType =
   | 'tractionChain'
   | 'expander'
   | 'classIICorrector'
-  | 'fixedRetainer';
+  | 'fixedRetainer'
+  | 'wireTie';
 
 interface AuxBase {
   type: AuxiliaryType;
@@ -477,7 +538,11 @@ export interface LigatureWireSpec extends AuxBase {
   tooth?: string;
   /** Ordered teeth for multi-tooth continuous figure-8 or laceback ligature ties. */
   teeth?: string[];
-  /** Explicit anchor list (supports tooth IDs or `{ tooth, site: 'bracketHook' }`). */
+  /**
+   * Explicit anchor list (supports tooth IDs or a tooth site such as `{ tooth, site: 'bracketHook' }`).
+   * A single-tooth `short` tie whose anchor is a wing site (`mesialWing` / `distalWing`) wraps only
+   * that tie-wing pair instead of all four wings — used to tie the wing pair opposite a rotation wedge.
+   */
   anchors?: AnchorRef[];
   /**
    * 'short'        — single-tooth steel ligature loop around all 4 tie-wings + twisted tucked pigtail
@@ -504,7 +569,7 @@ export interface RotationWedgeSpec extends AuxBase {
   type: 'rotationWedge';
   /** Target rotated tooth (e.g. '12', '22', '35'). */
   tooth: string;
-  /** Tie-wing side carrying the thick elastomeric derotation cushion ('mesial' | 'distal'). */
+  /** Tie-wing pair carrying the thick elastomeric derotation cushion ('mesial' | 'distal'). The opposite pair stays free for the steel tie, and the archwire is lifted only on this cushion side. */
   side?: 'mesial' | 'distal';
   /** Cushion labial protrusion thickness in mm (default 0.95). */
   thickness?: number;
@@ -599,6 +664,30 @@ export interface ClassIICorrectorSpec extends AuxBase {
   turns?: number;
 }
 
+/**
+ * Short active wire segment tied from a bonded eyelet/button or tooth site to an archwire point
+ * (for example a 0.012" NiTi piggyback tie from a rotated incisor eyelet to the base wire).
+ * With `through`, it represents a wire threaded from one bracket through one or more
+ * intermediate attachments (for example a bonded eyelet) and on to other brackets; supplying
+ * every bracket slot yields a continuous archwire. Span anchors in `through` can shape bows.
+ */
+export interface WireTieSpec extends AuxBase {
+  type: 'wireTie';
+  /** Anchor the wire starts from (for example the previous adjacent bracket slot). */
+  from: AnchorRef;
+  /** Optional intermediate points the wire passes through, in order (for example an eyelet). */
+  through?: AnchorRef[];
+  /** Anchor the wire ends on (for example the next adjacent bracket slot). */
+  to: AnchorRef;
+  alloy?: WireAlloy | string;
+  /** Visual wire radius in mm; 0.012" is about 0.152 mm. */
+  wireRadius?: number;
+  /** Outward bow for a simple two-anchor tie; ignored when `through` is supplied. */
+  bow?: number;
+  /** Inset along the local normal at each `through` anchor (mm), e.g. 0.37 for the eyelet ring center. */
+  threadInset?: number;
+}
+
 export interface FixedRetainerSpec extends AuxBase {
   type: 'fixedRetainer';
   /** Ordered anterior teeth bonded lingually/palatally (defaults to lower 43–33 or upper 12–22). */
@@ -631,7 +720,8 @@ export type AuxSpec =
   | TractionChainSpec
   | ExpanderSpec
   | ClassIICorrectorSpec
-  | FixedRetainerSpec;
+  | FixedRetainerSpec
+  | WireTieSpec;
 
 /* ------------------------------------------------------------------ */
 /* Stages & scenario                                                   */

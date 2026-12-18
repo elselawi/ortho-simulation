@@ -15,8 +15,8 @@
  *    module integrated with a 0.010" stainless steel ligature. Seated between the archwire and
  *    the LABIALLY PROMINENT tie-wing, the cushion fills the slot behind the wire — the wire rides
  *    visibly labial over it, deflected out of its slot — and pushes that wing lingualward; the
- *    opposite, LINGUALLY DISPLACED wing is tightly ligated directly to the wire with a rigid
- *    0.010" stainless steel O-tie and is pushed labialward. The lingualward push paired with the
+ *    opposite, LINGUALLY DISPLACED wing pair is tied directly to the wire with a rigid 0.010"
+ *    stainless steel wing-pair ligature and is pushed labialward. The lingualward push paired with the
  *    labialward push is a pure first-order couple around the tooth's long axis — acting on this
  *    bracket alone, with no offset bend anywhere in the wire.
  *  - One wedge then serves the whole finish:
@@ -31,7 +31,7 @@
  *  1. Presentation        — finishing stage, three residual rotations on full-size steel
  *  2. The offset-bend trap — bends cut into the wire: partial correction, neighbors dragged
  *  3. Verdict             — a third of the rotation, twice the bench time, arch form disturbed
- *  4. The wedge couple    — wedge behind the wire + rigid SS O-tie: pure rotation couple
+ *  4. The wedge couple    — wedge behind the wire + rigid opposite-wing tie: pure rotation couple
  *  5. Overcorrection      — rotations driven past ideal to absorb fiber relapse
  *  6. Contact fine-tune   — a distal-wing wedge seats the tight lower incisor contact
  *  7. Debond settling     — wedges off; fibers pull the overcorrection back onto ideal
@@ -78,15 +78,32 @@ const WEDGE_42: RotationWedgeSpec = {
 };
 
 /**
- * Rigid 0.010" stainless steel O-tie over every wedged bracket: the tie captures the bracket and
- * the archwire together, so the wing OPPOSITE the cushion is pushed labialward toward the wire —
- * the second half of the derotation couple (the wedge supplies the lingualward push).
+ * Rigid 0.010" stainless steel tie on the tie-wing pair OPPOSITE the cushion: the wing-pair loop
+ * pushes the lingually displaced wings labialward toward the wire, while the cushion under the
+ * other pair pushes those wings lingualward — the two halves of the first-order couple. Anchoring
+ * the short tie to a single wing site keeps the loop off the wedge side (and puts the pigtail on
+ * that same opposite side).
  */
-const TIE_12: LigatureWireSpec = { type: 'ligatureWire', tooth: '12', style: 'short', alloy: 'ss' };
-const TIE_14: LigatureWireSpec = { ...TIE_12, tooth: '14' };
-const TIE_42: LigatureWireSpec = { ...TIE_12, tooth: '42' };
+const TIE_12: LigatureWireSpec = {
+  type: 'ligatureWire',
+  style: 'short',
+  anchors: [{ tooth: '12', site: 'distalWing' }],
+  pigtailCorner: 'distogingival',
+  wireRadius: 0.16,
+  alloy: 'ss'
+};
+const TIE_14: LigatureWireSpec = {
+  ...TIE_12,
+  anchors: [{ tooth: '14', site: 'mesialWing' }],
+  pigtailCorner: 'mesiogingival'
+};
+const TIE_42: LigatureWireSpec = {
+  ...TIE_12,
+  anchors: [{ tooth: '42', site: 'mesialWing' }],
+  pigtailCorner: 'mesiogingival'
+};
 
-/** Wedge behind the wire + rigid SS O-tie on each rotated bracket (tie-on module arrangement). */
+/** Wedge behind the wire + rigid SS opposite-wing tie on each rotated bracket. */
 const WEDGE_SET: (RotationWedgeSpec | LigatureWireSpec)[] = [
   WEDGE_12,
   TIE_12,
@@ -110,7 +127,7 @@ const WEDGE_SET_42: (RotationWedgeSpec | LigatureWireSpec)[] = [
 
 /**
  * The couple on each rotated tooth: the wedge pushes the labially prominent wing lingualward
- * (magenta) while the rigid SS O-tie pushes the lingually displaced wing labialward (amber). Two
+ * (magenta) while the rigid SS opposite-wing tie pulls the lingually displaced wings labialward (amber). Two
  * opposing vectors on opposite sides of the bracket = pure rotation around the long axis. The
  * lingualward arrows are fuchsia and slightly longer so they never merge with the blue cushion
  * they press against; the resolver starts each arrow 0.9 mm labial of its origin, clear of the
@@ -126,7 +143,7 @@ const COUPLE_14: Omit<ForceVectorSpec, 'type'>[] = [
   { origin: { tooth: '14', site: 'slot', offset: [2, 0, 0] }, direction: 'buccal', grams: 60, color: '#f59e0b' }
 ];
 
-/** Contact fine-tune couple: distal-wing wedge pushes lingualward, the O-tie pushes mesialward out. */
+/** Contact fine-tune couple: distal-wing wedge pushes lingualward, the mesial-wing tie pulls out. */
 const COUPLE_42: Omit<ForceVectorSpec, 'type'>[] = [
   { origin: { tooth: '42', site: 'slot', offset: [-2, 0, 0] }, direction: 'lingual', grams: 40, length: 6, color: '#e879f9' },
   { origin: { tooth: '42', site: 'slot', offset: [2, 0, 0] }, direction: 'labial', grams: 40, color: '#f59e0b' }
@@ -148,7 +165,7 @@ export default {
     category: 'Finishing & Rotation Mechanics',
     defaultCamera: 'upperOcclusal',
     summary:
-      'An Angle Class I finishing case on 0.019x0.025" stainless steel with three stubborn residuals: the upper right lateral incisor rotated 14° mesial-out, the upper right first premolar 9° distal-out, and the lower right lateral incisor 7° distal-out binding its distal contact. The tempting move — first-order offset bends in the finishing wire — flexes the whole wire: the target teeth correct only a fraction of their rotation while the reaction couples drag the adjacent brackets out of line and every re-activation costs another wire pull. The fix is the elastomeric rotation wedge: a small compressible polyurethane cushion, either a slip-on sleeve hooking over a single tie-wing of the twin bracket or a tie-on module integrated with a 0.010" stainless steel ligature. Seated between the archwire and the labially prominent tie-wing it deflects the wire labially out of the slot and pushes that wing lingualward, while the rigid stainless steel O-tie on each wedged bracket pushes the opposite wing labialward — a push paired with a push, a pure first-order rotational couple around the tooth\u2019s long axis acting on that bracket alone. The wedges finish the stubborn rotations, drive them past ideal before debonding so the supracrestal gingival fibers relax onto ideal instead of back into the rotation, and fine-tune the tight lower incisor contact — all on the same unbent rectangular wire.'
+      'An Angle Class I finishing case on 0.019x0.025" stainless steel with three stubborn residuals: the upper right lateral incisor rotated 14° mesial-out, the upper right first premolar 9° distal-out, and the lower right lateral incisor 7° distal-out binding its distal contact. The tempting move — first-order offset bends in the finishing wire — flexes the whole wire: the target teeth correct only a fraction of their rotation while the reaction couples drag the adjacent brackets out of line and every re-activation costs another wire pull. The fix is the elastomeric rotation wedge: a small compressible polyurethane cushion, either a slip-on sleeve hooking over a single tie-wing of the twin bracket or a tie-on module integrated with a 0.010" stainless steel ligature. Seated between the archwire and the labially prominent tie-wing it deflects the wire labially out of the slot and pushes that wing lingualward, while the rigid stainless steel tie on the opposite tie-wing pair pulls the lingually displaced wings labialward — a push paired with a pull, a pure first-order rotational couple around the tooth\u2019s long axis acting on that bracket alone. The wedges finish the stubborn rotations, drive them past ideal before debonding so the supracrestal gingival fibers relax onto ideal instead of back into the rotation, and fine-tune the tight lower incisor contact — all on the same unbent rectangular wire.'
   },
 
   // t = 0: finishing stage. Full-size steel engaged everywhere, every space closed — the only
@@ -239,9 +256,9 @@ export default {
       easing: 'easeInOutCubic',
       cameraHint: 'threeQuarterRight',
       description:
-        'The fix: rotation wedges. A compressible polyurethane cushion is seated between the archwire and the labially prominent tie-wing of each rotated bracket — the wire no longer seats in that slot but rides visibly labial over the cushion, deflected out of the channel, while the compressed cushion pushes the prominent wing lingualward. Each wedged bracket is then ligated with a rigid 0.010" stainless steel O-tie that captures the opposite, lingually displaced wing and pushes it labialward toward the wire. Lingualward push paired with labialward push is a pure first-order couple around the long axis, acting on that bracket alone — and the passive, unbent wire re-aligns the neighbors the bends had dragged.',
+        'The fix: rotation wedges. A compressible polyurethane cushion is seated between the archwire and the labially prominent tie-wing of each rotated bracket — the wire no longer seats in that slot but rides visibly labial over the cushion, deflected out of the channel, while the compressed cushion pushes the prominent wing lingualward. Each wedged bracket is then tied on the opposite, lingually displaced tie-wing pair with a rigid 0.010" stainless steel wing-pair tie, pulling those wings labialward toward the wire. Lingualward push paired with labialward pull is a pure first-order couple around the long axis, acting on that bracket alone — and the passive, unbent wire re-aligns the neighbors the bends had dragged.',
       mechanicsNote:
-        'Rotation wedge between wire and prominent wing on 12 (mesial) and 14 (distal) — wire deflected labially over each cushion · rigid 0.010" SS O-tie on every wedged bracket pushes the opposite wing labialward · wedge push lingualward + O-tie push labialward = first-order rotational couple (~60 g per wing) · 12 10° -> 3° · 14 -7.5° -> -3° · the unbent wire re-levels 11/13/15.',
+        'Rotation wedge between wire and prominent wing on 12 (mesial) and 14 (distal) — wire deflected labially over each cushion · rigid 0.010" SS tie on the opposite wing pair pulls those wings labialward · wedge push lingualward + opposite-wing tie pull labialward = first-order rotational couple (~60 g per wing) · 12 10° -> 3° · 14 -7.5° -> -3° · the unbent wire re-levels 11/13/15.',
       teeth: {
         '12': { rotation: 3 },
         '14': { rotation: -3 },
@@ -277,9 +294,9 @@ export default {
       easing: 'easeInOutCubic',
       cameraHint: 'lowerOcclusal',
       description:
-        'The same wedge fine-tunes tight interproximal contacts during the finishing stage. On the lower right lateral incisor the distal-out rotation has been binding its distal contact against the canine; a light slip-on wedge under the wire seats on the DISTAL tie-wing — the labially prominent one — pushing that wing lingualward, while the rigid stainless steel O-tie pushes the opposite mesial side labialward until the contact seats evenly and the embrasure opens. No re-bonding, no interproximal reduction — a cushion and a rigid tie.',
+        'The same wedge fine-tunes tight interproximal contacts during the finishing stage. On the lower right lateral incisor the distal-out rotation has been binding its distal contact against the canine; a light slip-on wedge under the wire seats on the DISTAL tie-wing — the labially prominent one — pushing that wing lingualward, while the rigid stainless steel tie on the mesial wings pulls them labialward until the contact seats evenly and the embrasure opens. No re-bonding, no interproximal reduction — a cushion and a rigid opposite-wing tie.',
       mechanicsNote:
-        'Slip-on rotation wedge on the prominent distal wing of 42, wire deflected labially over the cushion · rigid 0.010" SS O-tie pushes the mesial side labialward · wedge lingualward + O-tie labialward = light derotation couple (~40 g per wing) · rotation 7° -> 0° seats the tight distal contact with the canine · upper overcorrection holds.',
+        'Slip-on rotation wedge on the prominent distal wing of 42, wire deflected labially over the cushion · rigid 0.010" SS tie on the mesial wings pulls them labialward · wedge lingualward + mesial-wing tie labialward = light derotation couple (~40 g per wing) · rotation 7° -> 0° seats the tight distal contact with the canine · upper overcorrection holds.',
       teeth: {
         '42': { rotation: 0 }
       },

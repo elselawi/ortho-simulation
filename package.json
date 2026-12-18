@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "validate:scenarios": "node scripts/validate-scenarios.mjs",
     "check": "npm run typecheck && npm run validate:scenarios",
+    "test:wire-engagement": "node scripts/test-wire-engagement.mjs",
     "reel": "node video-tools/render-reel.mjs",
     "reel:check": "node video-tools/render-reel.mjs --check",
     "reel:narrate": "node video-tools/narrate-openrouter.mjs",

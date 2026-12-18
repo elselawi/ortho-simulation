@@ -164,6 +164,18 @@ wires: {
 - **`segments`** exists on `WireSpec` but the current engine does not consume it. Use `extra` for
   segmented wires.
 - **Define both arches when a stage changes wires** (see the replacement rule above).
+- **`engagement`:** optional per-tooth straight-bridge versus live-slot geometry. Each entry is
+  `{ tooth, seat?, between?, buccalOffset? }`. `seat: 0` makes a passive straight bridge between
+  two seated anchors; `seat: 1` follows the physical bracket slot and its local bow. Intermediate
+  values blend the geometry, but wire specs themselves still swap at stage entry rather than
+  interpolating. `between: ['21', '23']` explicitly names the seated chord anchors around tooth
+  `22`; without it, the engine uses the nearest fully seated neighbours. `buccalOffset` adds
+  labial clearance in mm and fades out as `seat` approaches 1. A fully unseated bridge is emitted
+  as true line segments, not a spline through the rotated slot. Engagement-aware wires use the
+  actual bracket world frame for slot normals and seat edges. Repeat `engagement` whenever a
+  stage replaces the wire object; omitted wires inherit, but a new wire object does not merge
+  fields from the previous one. This is prescribed visualization geometry, not a force or a
+  stress/strain solver.
 
 ---
 
@@ -204,6 +216,7 @@ Not every lesson is a longitudinal treatment case. For independent safe/unsafe e
 | `npm run typecheck` | The TypeScript contract, including every scenario and the `.agents` template. |
 | `npm run validate:scenarios` | Loads every scenario and checks `meta`, duplicate ids, camera presets, easing, bracket slots/placements, tooth IDs, upper/lower wire alloys and loop tooth IDs, auxiliary `type` values, and named anchor references. Warns on missing stage names and displacements over 8 mm vertical / 12 mm sagittal. |
 | `npm run check` | Runs both. |
+| `npm run test:wire-engagement` | Focused straight-bridge/live-slot geometry regression checks. |
 
 The validator is structural, not a clinical review. It will not tell you that an anchorage plan or
 a force level is wrong.
