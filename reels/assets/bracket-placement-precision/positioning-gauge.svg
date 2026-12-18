@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400" role="img" aria-label="Boone Orthodontic Bracket Positioning Gauge (3.5 mm, 4.0 mm, 4.5 mm, 5.0 mm)">
+  <defs>
+
+    <linearGradient id="steelBody" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#f3f5f7" />
+      <stop offset="28%" stop-color="#d5dbe0" />
+      <stop offset="52%" stop-color="#eef1f4" />
+      <stop offset="76%" stop-color="#b8c0c8" />
+      <stop offset="100%" stop-color="#dfe4e8" />
+    </linearGradient>
+
+
+    <linearGradient id="ledgeMetal" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="45%" stop-color="#cfd6dc" />
+      <stop offset="100%" stop-color="#9aa3ac" />
+    </linearGradient>
+
+
+    <linearGradient id="nibMetal" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#e5eaee" />
+      <stop offset="50%" stop-color="#b4bcc4" />
+      <stop offset="100%" stop-color="#8b949e" />
+    </linearGradient>
+
+
+    <filter id="gaugeShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#1e293b" flood-opacity="0.22" />
+    </filter>
+  </defs>
+
+  <g filter="url(#gaugeShadow)">
+
+
+    <path d="M 85 194 L 73 196 L 71 200 L 73 204 L 85 206 Z" fill="url(#nibMetal)" stroke="#5c6670" stroke-width="1.2" stroke-linejoin="round" />
+    <line x1="85" y1="200" x2="72" y2="200" stroke="#475569" stroke-width="0.9" />
+
+
+    <path d="M 194 85 L 196 71 L 200 69 L 204 71 L 206 85 Z" fill="url(#nibMetal)" stroke="#5c6670" stroke-width="1.2" stroke-linejoin="round" />
+    <line x1="200" y1="85" x2="200" y2="70" stroke="#475569" stroke-width="0.9" />
+
+
+    <path d="M 315 194 L 331 196 L 333 200 L 331 204 L 315 206 Z" fill="url(#nibMetal)" stroke="#5c6670" stroke-width="1.2" stroke-linejoin="round" />
+    <line x1="315" y1="200" x2="332" y2="200" stroke="#475569" stroke-width="0.9" />
+
+
+    <path d="M 194 315 L 196 333 L 200 335 L 204 333 L 206 315 Z" fill="url(#nibMetal)" stroke="#5c6670" stroke-width="1.2" stroke-linejoin="round" />
+    <line x1="200" y1="315" x2="200" y2="334" stroke="#475569" stroke-width="0.9" />
+
+
+    <path fill="url(#steelBody)" fill-rule="evenodd" stroke="#64707d" stroke-width="1.6" stroke-linejoin="round" d="M 178 85
+             L 222 85
+             L 226 138
+             C 228 164, 236 172, 262 174
+             L 315 178
+             L 315 222
+             L 262 226
+             C 236 228, 228 236, 226 262
+             L 222 315
+             L 178 315
+             L 174 262
+             C 172 236, 164 228, 138 226
+             L 85 222
+             L 85 178
+             L 138 174
+             C 164 172, 172 164, 174 138
+             Z
+             M 200 176
+             A 24 24 0 1 0 200 224
+             A 24 24 0 1 0 200 176
+             Z" />
+
+
+
+    <rect x="178" y="85" width="44" height="8" rx="1" fill="url(#ledgeMetal)" stroke="#707c88" stroke-width="1" />
+    <line x1="179" y1="94" x2="221" y2="94" stroke="#ffffff" stroke-opacity="0.7" stroke-width="1" />
+
+
+    <rect x="307" y="178" width="8" height="44" rx="1" fill="url(#ledgeMetal)" stroke="#707c88" stroke-width="1" />
+    <line x1="306" y1="179" x2="306" y2="221" stroke="#ffffff" stroke-opacity="0.7" stroke-width="1" />
+
+
+    <rect x="178" y="307" width="44" height="8" rx="1" fill="url(#ledgeMetal)" stroke="#707c88" stroke-width="1" />
+    <line x1="179" y1="306" x2="221" y2="306" stroke="#ffffff" stroke-opacity="0.7" stroke-width="1" />
+
+
+    <rect x="85" y="178" width="8" height="44" rx="1" fill="url(#ledgeMetal)" stroke="#707c88" stroke-width="1" />
+    <line x1="94" y1="179" x2="94" y2="221" stroke="#ffffff" stroke-opacity="0.7" stroke-width="1" />
+
+
+    <circle cx="200" cy="200" r="26.5" fill="none" stroke="#ffffff" stroke-opacity="0.65" stroke-width="1.2" />
+    <circle cx="200" cy="200" r="24" fill="none" stroke="#525d68" stroke-width="1.6" />
+    <circle cx="200" cy="200" r="39" fill="none" stroke="#8c96a0" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="2 2" />
+
+
+    <g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#334155">
+
+      <text x="128" y="196" font-size="16" letter-spacing="0.5">3.5</text>
+      <text x="128" y="211" font-size="9" font-weight="600" fill="#64748b">mm</text>
+
+
+      <text x="200" y="122" font-size="16" letter-spacing="0.5">4.0</text>
+      <text x="200" y="137" font-size="9" font-weight="600" fill="#64748b">mm</text>
+
+
+      <text x="272" y="196" font-size="16" letter-spacing="0.5">4.5</text>
+      <text x="272" y="211" font-size="9" font-weight="600" fill="#64748b">mm</text>
+
+
+      <text x="200" y="271" font-size="16" letter-spacing="0.5">5.0</text>
+      <text x="200" y="286" font-size="9" font-weight="600" fill="#64748b">mm</text>
+    </g>
+  </g>
+</svg>

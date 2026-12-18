@@ -1,55 +1,62 @@
 /**
- * Crimpable Hook + Laceback — Controlled Canine Retraction · Instagram Reel (9:16, ~97 s)
+ * Crimpable Hook + Steel Ligature — Controlled Canine Retraction · Instagram Reel (9:16, ~104 s)
  *
- * Story logic: the teaching point is WHERE the distalizing force is applied. The reel first shows
- * the tempting bracket-level chain, then judges the distopalatal spin it produces, then introduces
- * the three-part sliding setup — crimpable hook on the base wire, passive steel laceback, same
- * chain re-routed to the hook — and locks one fixed ¾-right close-up while the canine retracts
- * bodily instead of rotating.
+ * Story logic: the teaching point is WHERE the distalizing force is applied and what holds the
+ * crown on the wire. The reel shows the tempting bracket-level chain, judges the rotation and
+ * tipping it produces, then releases the trial and overtly resets the canines to the starting
+ * end-on position before introducing the correct setup: a crimpable hook on the base wire and a
+ * steel ligature tying the canine bracket to the archwire. The same setup then slides the canine
+ * distally from that clean baseline.
  *
- *   shot 1  the case: working wire, end-on canines      3/4 right arch, wide
- *   shot 2  the extraction spaces, occlusal             upper occlusal, wide
- *   shot 3  the tempting bracket-level chain + vector   3/4 right close, forces on, amber badge
- *   shot 4  morph: rotation + tip, not retraction       3/4 right close, forces on, camera locked
- *   shot 5  verdict: rotated crowns                     upper occlusal, red badge
- *   shot 6  hinge: hook + laceback + chain              3/4 right close, green badge
- *   shot 7  the laceback close-up                       upper occlusal right, skin-on
- *   shot 8  hook vs bracket line at the CR              3/4 right close, forces + root x-ray
- *   shot 9  morph: controlled bodily retraction         3/4 right close, forces + root x-ray, locked
- *   shot 10 result: upright, unrotated                   3/4 right close, forces + root x-ray
- *   shot 11 final: the three parts                       upper occlusal arch, slow orbit
+ *   shot 1  the case: working wire, end-on canines       3/4 right arch, wide
+ *   shot 2  the extraction spaces, occlusal              upper occlusal, wide
+ *   shot 3  the tempting bracket-level chain + vector    3/4 right close, forces on, amber badge
+ *   shot 4  the force line, coronal and buccal to CR     3/4 right close, forces + root x-ray
+ *   shot 5  morph: rotation instead of sliding           upper occlusal, forces on, camera locked
+ *   shot 6  verdict: tipping, not retraction             3/4 right close, forces + root x-ray, red badge
+ *   shot 7  reset: canines back to the starting pose     3/4 right close, green RESET badge
+ *   shot 8  hinge: hook + steel ligature + chain         3/4 right close, forces on, green badge
+ *   shot 9  the ligature close-up                        upper occlusal right
+ *   shot 10 morph: the canine slides along the wire       upper occlusal, camera locked
+ *   shot 11 hook vs bracket line at the CR               3/4 right close, forces + root x-ray
+ *   shot 12 the strong 19x25 stainless steel base wire   3/4 right close, forces + root x-ray
+ *   shot 13 ligature wire holds the crown to the wire     upper occlusal right
+ *   shot 14 stainless steel keeps friction low           3/4 right close, forces + root x-ray
+ *   shot 15 final: bodily movement, upright canine        upper occlusal arch, slow orbit
  *
- * Narration is written as one continuous argument: each line picks up a thread from the previous
- * one (so / it / that pull / though tied passively / with the wing braced...) instead of naming
- * facts in isolation. The biomechanics shots (3, 4, 6, 8, 9, 10) all share the same ¾-right focus,
- * margin and frozen orbit/zoom, so the trap and the fix are a like-for-like comparison. The root
- * x-ray (`roots: true, gingiva: 40`) is a display-only cutaway used on shots 8–10 so the force
- * lines and root paths read; the hardware shots (6, 7) stay skin-on. The morphs are camera-locked —
- * a moving camera would turn a small rotation into parallax.
+ * Narration is the English translation of the supplied Arabic script, kept in the same teaching
+ * order. The Arabic line timings were used as the pacing guide; English takes were budgeted
+ * individually so no cue overruns its window. The root x-ray (roots: true, gingiva: 40) is a
+ * display-only cutaway used on the force and result shots.
  *
  * Verdict grammar: the bracket-level chain is framed as the tempting shortcut (amber), judged in
- * red only after the trial morph has shown the spin, and the green hinge lands with the spoken
- * "here is the fix" before the two parts are walked through.
+ * red only after the trial morph has shown the spin and tip, the reset is its own green beat, and
+ * the green hinge lands with the spoken "the solution is..." before the parts are walked through.
  */
 export default {
   scenario: 'crimpable-hook-laceback-retraction',
-  title: 'Crimpable Hook + Laceback — Controlled Canine Retraction',
+  title: 'Crimpable Hook + Steel Ligature — Controlled Canine Retraction',
   fps: 30,
   width: 1080,
   height: 1920,
   fadeIn: 0.8,
   fadeOut: 0.7,
 
-  /** Voice for `npm run reel:narrate` (OpenRouter TTS; the published mix used "nadine"). */
-  tts: { model: 'heygen/heygen-voice-1-turbo:free', voice: 'nadine', format: 'pcm' },
+  /** Voice for `npm run reel:narrate` — the series default Fish Audio voice. */
+  tts: {
+    provider: 'fish',
+    model: 's3-pro-free',
+    voice: 'd66f7b7c41464e968598bc2f7ba65987',
+    format: 'mp3'
+  },
 
   shots: [
     {
-      id: 'hook',
-      label: 'Hook — the working wire is engaged',
+      id: 'case',
+      label: 'Case — leveling and alignment complete, extractions for the protrusion',
       stage: 0,
       at: 0.5,
-      duration: 7.3,
+      duration: 7,
       camera: {
         preset: 'threeQuarterRight',
         fit: 'arch',
@@ -61,16 +68,16 @@ export default {
       lines: [
         {
           at: 0.5,
-          text: 'Leveling is complete, and the rigid rectangular steel wire is engaged in every slot.'
+          text: 'Leveling and alignment are complete, and the extractions are done to correct the protrusion.'
         }
       ]
     },
     {
-      id: 'diagnosis',
-      label: 'Diagnosis — canines end-on, extraction spaces open',
+      id: 'extractions',
+      label: 'Extraction — both upper first premolars removed',
       stage: 0,
       at: 0.5,
-      duration: 7.3,
+      duration: 6.6,
       camera: {
         preset: 'upperOcclusal',
         fit: 'arch',
@@ -82,16 +89,16 @@ export default {
       lines: [
         {
           at: 0.5,
-          text: 'Both upper first premolars are gone, so each canine sits a full cusp forward.'
+          text: 'Both sides were extracted: the upper right and left first premolars.'
         }
       ]
     },
     {
       id: 'trap-setup',
-      label: 'The tempting shortcut — chain to the labial bracket',
+      label: 'The tempting shortcut — chain from the molar to the labial canine bracket',
       stage: 1,
       at: 0.1,
-      duration: 8.2,
+      duration: 7.4,
       camera: {
         preset: 'threeQuarterRight',
         fit: 'upperRight',
@@ -105,18 +112,40 @@ export default {
       lines: [
         {
           at: 0.5,
-          text: 'The tempting move is to run the chain straight from the molar hook to the bracket.'
+          text: 'The mistake is to run a power chain from the molar to the canine.'
+        }
+      ]
+    },
+    {
+      id: 'force-line',
+      label: 'Why it fails — the force is coronal and buccal to the center of resistance',
+      stage: 1,
+      at: 0.2,
+      duration: 8.4,
+      camera: {
+        preset: 'threeQuarterRight',
+        fit: 'upperRight',
+        margin: 0.84,
+        centerY: 0.46,
+        orbit: [0, 0],
+        zoom: [1, 1]
+      },
+      display: { forces: true, roots: true, gingiva: 40 },
+      lines: [
+        {
+          at: 0.5,
+          text: 'Why is that a mistake? The force is coronal and buccal to the center of resistance.'
         }
       ]
     },
     {
       id: 'trap-morph',
-      label: 'Trial — the canine spins and tips instead of sliding',
+      label: 'Morph — the buccal force produces rotation',
       stage: 1,
       motion: 'morph',
-      duration: 11.3,
+      duration: 6,
       camera: {
-        preset: 'threeQuarterRight',
+        preset: 'upperOcclusal',
         fit: 'upperRight',
         margin: 0.86,
         centerY: 0.46,
@@ -127,66 +156,39 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'It sits at bracket height, buccal to the centre of resistance.'
-        },
-        {
-          at: 5.4,
-          text: 'So the canine spins disto-palatally and tips back instead of sliding.'
+          text: 'Buccal to the center of resistance, the force produces rotation.'
         }
       ]
     },
     {
       id: 'trap-verdict',
-      label: 'Verdict — rotation, not retraction',
+      label: 'Verdict — the coronal position tips the crown, not sliding it',
       stage: 2,
       at: 0.5,
-      duration: 7.3,
+      duration: 7.2,
       camera: {
-        preset: 'upperOcclusal',
-        fit: 'arch',
-        margin: 0.9,
+        preset: 'threeQuarterRight',
+        fit: 'upperRight',
+        margin: 0.84,
         centerY: 0.46,
         orbit: [0, 0],
         zoom: [1, 1]
       },
-      display: { forces: true },
+      display: { forces: true, roots: true, gingiva: 40 },
       tag: { text: 'ROTATION NOT RETRACTION', tone: 'wrong' },
       lines: [
         {
           at: 0.5,
-          text: 'That is rotation, not retraction: the crown moved while the root barely followed.'
+          text: 'The coronal position tips the crown, so there is no sliding or bodily movement.'
         }
       ]
     },
     {
-      id: 'hinge',
-      label: 'Hinge — the sliding setup arrives',
+      id: 'reset',
+      label: 'Reset — the trial is discarded, canines back to the starting end-on position',
       stage: 3,
-      at: 0.1,
-      duration: 7.3,
-      camera: {
-        preset: 'threeQuarterRight',
-        fit: 'upperRight',
-        margin: 0.86,
-        centerY: 0.46,
-        orbit: [0, 0],
-        zoom: [1, 1]
-      },
-      display: { forces: true },
-      tag: { text: 'THE LACEBACK SETUP', tone: 'right' },
-      lines: [
-        {
-          at: 0.5,
-          text: 'Here is the fix: a crimpable hook on the wire and a steel laceback.'
-        }
-      ]
-    },
-    {
-      id: 'laceback-close',
-      label: 'The laceback — passive steel, rigid stop on the distal wing',
-      stage: 3,
-      at: 0.5,
-      duration: 11.4,
+      at: 1.9,
+      duration: 2,
       camera: {
         preset: 'upperOcclusal',
         fit: 'upperRight',
@@ -195,23 +197,15 @@ export default {
         orbit: [-2, 2],
         zoom: [1, 1]
       },
-      lines: [
-        {
-          at: 0.4,
-          text: 'A dead-soft steel laceback ties the molar hook to the canine bracket.'
-        },
-        {
-          at: 5.9,
-          text: 'Though tied passively, it braces the distal wing against any rotation.'
-        }
-      ]
+      display: { forces: false },
+      tag: { text: 'RESET TO START', tone: 'right' }
     },
     {
-      id: 'hook-cr',
-      label: 'The hook drops the force line (root x-ray)',
-      stage: 3,
-      at: 0.5,
-      duration: 11.75,
+      id: 'hinge',
+      label: 'Hinge — reset baseline; crimpable hook, steel ligature and chain',
+      stage: 4,
+      at: 0.1,
+      duration: 7,
       camera: {
         preset: 'threeQuarterRight',
         fit: 'upperRight',
@@ -220,46 +214,64 @@ export default {
         orbit: [0, 0],
         zoom: [1, 1]
       },
-      display: { forces: true, roots: true, gingiva: 40 },
-      lines: [
-        {
-          at: 0.4,
-          text: 'The crimpable hook carries the same chain gingival to the bracket.'
-        },
-        {
-          at: 5.4,
-          text: 'Closer to the centre of resistance, that pull tips the crown far less.'
-        }
-      ]
-    },
-    {
-      id: 'fix-morph',
-      label: 'Controlled retraction — bodily, root included (root x-ray)',
-      stage: 4,
-      motion: 'morph',
-      duration: 11,
-      camera: {
-        preset: 'threeQuarterRight',
-        fit: 'upperRight',
-        margin: 0.84,
-        centerY: 0.46,
-        orbit: [0, 0],
-        zoom: [1, 1]
-      },
-      display: { forces: true, roots: true, gingiva: 40 },
+      display: { forces: true },
+      tag: { text: 'THE SOLUTION', tone: 'right' },
       lines: [
         {
           at: 0.5,
-          text: 'With the wing braced and the force line lowered, the same chain retracts the canine bodily.'
+          text: 'The solution is to use a stainless steel ligature wire with a crimpable hook.'
         }
       ]
     },
     {
-      id: 'result',
-      label: 'Result — upright, unrotated, root included (root x-ray)',
-      stage: 5,
+      id: 'ligature-close',
+      label: 'The ligature — steel wire holds the canine firmly on the archwire',
+      stage: 4,
       at: 0.5,
       duration: 6.4,
+      camera: {
+        preset: 'upperOcclusal',
+        fit: ['13', '15', '16'],
+        margin: 0.9,
+        centerY: 0.46,
+        orbit: [-2, 2],
+        zoom: [1, 1]
+      },
+      lines: [
+        {
+          at: 0.5,
+          text: 'The stainless steel ligature wire holds the canine firmly against the archwire.'
+        }
+      ]
+    },
+    {
+      id: 'slide-morph',
+      label: 'Morph — from the reset pose the canine slides along the wire like a track',
+      stage: 5,
+      motion: 'morph',
+      duration: 8,
+      camera: {
+        preset: 'upperOcclusal',
+        fit: ['13', '15', '16'],
+        margin: 0.9,
+        centerY: 0.46,
+        orbit: [0, 0],
+        zoom: [1, 1]
+      },
+      display: { forces: true },
+      lines: [
+        {
+          at: 0.4,
+          text: 'So when the canine moves, it is forced to slide along the wire like a track.'
+        }
+      ]
+    },
+    {
+      id: 'hook-cr',
+      label: 'The hook lowers the force line toward the center of resistance',
+      stage: 5,
+      at: 5.7,
+      duration: 6.8,
       camera: {
         preset: 'threeQuarterRight',
         fit: 'upperRight',
@@ -272,16 +284,82 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'Crown and root travel together, and the canine arrives upright and unrotated.'
+          text: 'The crimpable hook brings the force closer to the center of resistance.'
+        }
+      ]
+    },
+    {
+      id: 'steel-wire',
+      label: 'The strong stainless steel base wire — 18x25 or 19x25 — limits tipping',
+      stage: 5,
+      at: 5.7,
+      duration: 8.2,
+      camera: {
+        preset: 'threeQuarterRight',
+        fit: 'upperRight',
+        margin: 0.84,
+        centerY: 0.46,
+        orbit: [0, 0],
+        zoom: [1, 1]
+      },
+      display: { forces: true, roots: true, gingiva: 40 },
+      lines: [
+        {
+          at: 0.4,
+          text: 'A strong 18 by 25 or 19 by 25 stainless steel wire reduces the chance of tipping.'
+        }
+      ]
+    },
+    {
+      id: 'ligature-rotation',
+      label: 'The 25 cross-section and the ligature wire prevent rotation',
+      stage: 5,
+      at: 5.7,
+      duration: 6.6,
+      camera: {
+        preset: 'upperOcclusal',
+        fit: 'upperRight',
+        margin: 0.86,
+        centerY: 0.46,
+        orbit: [2, -2],
+        zoom: [1, 1]
+      },
+      display: { forces: true },
+      lines: [
+        {
+          at: 0.4,
+          text: 'The wire cross-section is 25, and the ligature wire also prevents rotation.'
+        }
+      ]
+    },
+    {
+      id: 'friction',
+      label: 'Stainless steel instead of NiTi or TMA — less friction, faster movement',
+      stage: 5,
+      at: 5.7,
+      duration: 9.2,
+      camera: {
+        preset: 'threeQuarterRight',
+        fit: 'upperRight',
+        margin: 0.84,
+        centerY: 0.46,
+        orbit: [0, 0],
+        zoom: [1, 1]
+      },
+      display: { forces: true, roots: true, gingiva: 40 },
+      lines: [
+        {
+          at: 0.4,
+          text: 'Using stainless steel instead of nickel-titanium and TMA also reduces friction, giving faster movement.'
         }
       ]
     },
     {
       id: 'final',
-      label: 'Final — three simple parts on one base wire',
-      stage: 5,
+      label: 'Final — this force system gives movement as close as possible to bodily movement',
+      stage: 6,
       at: 0.5,
-      duration: 7.75,
+      duration: 7,
       camera: {
         preset: 'upperOcclusal',
         fit: 'arch',
@@ -290,10 +368,11 @@ export default {
         orbit: [2, -2],
         zoom: [0.99, 1]
       },
+      display: { forces: true },
       lines: [
         {
           at: 0.5,
-          text: 'Hook, laceback and chain: three simple parts that turn a rotating pull into controlled retraction.'
+          text: 'With this force system, we get movement as close as possible to bodily movement.'
         }
       ]
     }

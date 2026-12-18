@@ -1,37 +1,37 @@
 /**
- * Indirect Anchorage — Asymmetric Molar Protraction · Instagram Reel (9:16, ~110 s, 60 fps)
+ * Indirect Anchorage — Asymmetric Molar Protraction · Instagram Reel (9:16, ~130 s, 30 fps)
  *
- * Story arc mirrors the scenario: clean presentation → the direct trap (the failure happens
- * on screen) → verdict → editorial reset (never filmed; the correction starts from the clean
- * presenting state, it does not repair the damage) → hinge (mini-implant) → rigid bar →
- * chain route → mechanics → translation morph → midline stays centered → bodily protraction
- * → bone-borne finish.
+ * English translation of the user-supplied Arabic script. Same 13 narration beats, same
+ * shot grammar: presentation → tempting direct chain → the trap morph → verdict → TAD →
+ * ligature-wire splint → anchored chain → steel tie / rectangular wire → anchored movement
+ * → midline proof → third-molar chain → tandem buttons → tandem mechanics → final hold.
  *
- * Camera grammar (deliberately mixed, one fact per preset):
- *   - lowerOcclusal  — occlusal facts: the edentulous site, the chain route, the tipping,
- *                      the bodily translation (morphs frozen).
- *   - frontal        — midline facts: the drift verdict and the restored midline, shot as a
- *                      separated-bite cutaway so the lower incisors are exposed.
- *   - threeQuarterRight + roots cutaway — hardware facts: the mini-implant, the rigid bar,
- *                      the reaction entering bone.
+ * Tandem mechanics (the last two spoken beats, added to the scenario):
+ *   shot 12  lingual buttons bonded to the first premolar, second molar and third molar —
+ *            chains off so the attachments are the subject
+ *   shot 13  both chains on: buccal (cyan) and lingual (green) vectors pull in parallel
+ *   shot 14  morph to the tandem endpoint — rotation cancelled, bodily translation
  *
- * The trap morph and both treatment morphs hold one fixed camera (orbit/zoom frozen) so the
- * movement reads without parallax. Every narration line owns its window at 2.4 words/s.
+ * 60 fps was used for the first English master; this translation board was rendered at
+ * 30 fps and re-timed to the measured Fish Audio takes. Every line owns at least 0.5 s of
+ * air beyond its measured take. The Arabic variant in reels/variants/ shares this board.
  */
 export default {
   scenario: 'indirect-anchorage-asymmetric-molar-protraction',
   title: 'Indirect Anchorage — Asymmetric Molar Protraction',
-  fps: 60,
+  fps: 30,
   width: 1080,
   height: 1920,
   fadeIn: 0.8,
   fadeOut: 0.7,
 
-  /** Voice used by `npm run reel:narrate` — one pinned HeyGen voice for every cue. */
-  tts: { model: 'heygen/heygen-voice-1-turbo:free', voice: 'gareth', format: 'pcm' },
-
-  /** Voice used by the legacy Concat narrator (kept for reference; see tts above). */
-  narration: { model: 'kokoro-82m-v1.0', voice: 16 },
+  /** Voice-over (Fish Audio). One pinned voice for every cue. */
+  tts: {
+    provider: 'fish',
+    model: 's3-pro-free',
+    voice: 'd66f7b7c41464e968598bc2f7ba65987',
+    format: 'mp3'
+  },
 
   shots: [
     {
@@ -39,7 +39,7 @@ export default {
       label: 'Hook — the missing lower right first molar',
       stage: 0,
       at: 2.5,
-      duration: 8,
+      duration: 9.4,
       camera: {
         preset: 'lowerOcclusal',
         fit: ['48', '47', '45', '44'],
@@ -51,7 +51,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'The lower right first molar is missing, and the second molar has tipped into the space.'
+          text: "Let's suppose, in this case, we want molar protraction: pulling the second molar into the first molar's place."
         }
       ]
     },
@@ -60,7 +60,7 @@ export default {
       label: 'First attempt — the direct chain',
       stage: 1,
       at: 0.1,
-      duration: 8,
+      duration: 7.8667,
       camera: {
         preset: 'lowerOcclusal',
         fit: ['47', '45', '44', '43', '42', '41'],
@@ -74,7 +74,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'The tempting move is a direct chain from the second molar to the first premolar.'
+          text: 'The first idea is a power chain from the premolar to the second molar.'
         }
       ]
     },
@@ -83,7 +83,7 @@ export default {
       label: 'The trap — the molar tips and the anteriors drift',
       stage: 1,
       motion: 'morph',
-      duration: 9,
+      duration: 12.9,
       camera: {
         preset: 'lowerOcclusal',
         fit: ['47', '45', '44', '43', '42', '41'],
@@ -96,7 +96,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'It tips the molar forward, while the equal and opposite reaction pulls the anterior teeth back.'
+          text: 'What happens is the premolar and the molar meet in the middle: the premolar goes back half the distance, and the molar advances only half.'
         }
       ]
     },
@@ -105,7 +105,7 @@ export default {
       label: 'Verdict — the midline shifts, cutaway bite',
       stage: 1,
       at: 5.1,
-      duration: 8.5,
+      duration: 12.4,
       camera: {
         preset: 'frontal',
         fit: 'lowerAnterior',
@@ -118,7 +118,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'That is not how to protract a molar: the midline shifts and the incisors tip back.'
+          text: 'Of course this is not the right way to do molar protraction: mesial tipping of the premolar, lingual tipping of the incisors, and the midline changes.'
         }
       ]
     },
@@ -127,7 +127,7 @@ export default {
       label: 'Hinge — the mini-implant between canine and premolar',
       stage: 3,
       at: 0.1,
-      duration: 7.5,
+      duration: 6,
       camera: {
         preset: 'threeQuarterRight',
         fit: 'lowerRight',
@@ -139,20 +139,17 @@ export default {
       tag: { text: 'THE CORRECT WAY', tone: 'right' },
       lines: [
         {
-          // Reworded: HeyGen renders the emphatic "Here is the correct way:" construction in a
-          // visibly higher register (140-170 Hz against a ~116 Hz reel median on any voice),
-          // so the hinge reads in the narrator's normal register instead.
           at: 0.4,
-          text: 'The fix is indirect anchorage: the anterior segment is anchored to bone.'
+          text: 'The solution is to add a miniscrew and get absolute anchorage.'
         }
       ]
     },
     {
       id: 'splint-macro',
-      label: 'The rigid bar bonds the mini-implant to canine and premolar',
-      stage: 3,
+      label: 'Ligature-wire splint ties the screw to canine and first premolar',
+      stage: 4,
       at: 0.1,
-      duration: 9,
+      duration: 13,
       camera: {
         preset: 'lowerOcclusal',
         fit: ['44', '43'],
@@ -164,16 +161,16 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'A mini-implant between the canine and first premolar is bonded to both teeth with a rigid steel bar.'
+          text: 'We place this screw between the canine and first premolar (a safe site) and tie it with a ligature wire to both teeth, as shown.'
         }
       ]
     },
     {
       id: 'chain-route',
-      label: 'The closing chain starts on the splinted canine',
-      stage: 3,
+      label: 'The chain runs from the second molar to the splinted canine',
+      stage: 5,
       at: 0.1,
-      duration: 9,
+      duration: 6.6,
       camera: {
         preset: 'lowerOcclusal',
         fit: ['43', '44', '45', '47', '48'],
@@ -185,16 +182,16 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'The closing chain starts on the splinted canine, not on the screw, and runs to both molars.'
+          text: 'The power chain runs from the second molar to the canine.'
         }
       ]
     },
     {
       id: 'mechanics',
-      label: 'Mechanics — the reaction passes into bone',
-      stage: 3,
+      label: 'Steel canine tie and 0.019x0.025 stainless-steel working wire',
+      stage: 5,
       at: 0.1,
-      duration: 8.5,
+      duration: 11.5,
       camera: {
         preset: 'threeQuarterRight',
         fit: 'lowerRight',
@@ -206,16 +203,16 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'The mesial pull moves the molars; the distal reaction passes through the bar into bone.'
+          text: 'We must tie the canine with a steel ligature wire so it cannot rotate, and use stainless steel wire no less than 18x25.'
         }
       ]
     },
     {
       id: 'recovery-morph',
-      label: 'Translation begins — the anchor holds the anterior segment',
-      stage: 3,
+      label: 'Anchor holds — the molars begin to translate',
+      stage: 5,
       motion: 'morph',
-      duration: 9.5,
+      duration: 9.2,
       camera: {
         preset: 'lowerOcclusal',
         fit: ['43', '44', '45', '47', '48'],
@@ -228,16 +225,16 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'With the anchor in place, the molars begin to translate while the anterior segment stays put.'
+          text: 'The movement will be purely on the molars: the anterior teeth, canine and premolars do not move.'
         }
       ]
     },
     {
       id: 'midline-result',
       label: 'Midline centered under load — separated-bite cutaway',
-      stage: 3,
+      stage: 5,
       at: 5.5,
-      duration: 7.5,
+      duration: 6.2,
       camera: {
         preset: 'frontal',
         fit: 'lowerAnterior',
@@ -249,16 +246,16 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'The midline stays centered, and the incisor inclination is preserved.'
+          text: 'So no side effects on the incisors or the midline.'
         }
       ]
     },
     {
       id: 'protraction-morph',
-      label: 'Bodily protraction into the first-molar site',
-      stage: 4,
+      label: 'Third-molar chain — the second molar follows',
+      stage: 6,
       motion: 'morph',
-      duration: 10,
+      duration: 7.5,
       camera: {
         preset: 'lowerOcclusal',
         fit: ['43', '44', '45', '47', '48'],
@@ -267,20 +264,81 @@ export default {
         orbit: [0, 0],
         zoom: [1, 1]
       },
+      display: { wisdom: true, forces: true },
+      lines: [
+        {
+          at: 0.4,
+          text: 'Tighten the power chain on the third molar; the second molar may come with it.'
+        }
+      ]
+    },
+    {
+      id: 'tandem-buttons',
+      label: 'Tandem setup — lingual buttons on first premolar and molars, chains off',
+      stage: 7,
+      at: 0.1,
+      duration: 3.5,
+      camera: {
+        preset: 'lowerOcclusal',
+        fit: ['43', '44', '45', '47', '48'],
+        margin: 0.86,
+        centerY: 0.48,
+        orbit: [-22, 0]
+      },
+      display: { wisdom: true, gingiva: 75 },
+      tag: { text: 'ADD THE LINGUAL PAIR', tone: 'right' },
+      lines: []
+    },
+    {
+      id: 'tandem-forces',
+      label: 'Tandem mechanics — buccal and lingual chains pull from both sides',
+      stage: 8,
+      at: 0.1,
+      duration: 12.5,
+      camera: {
+        preset: 'lowerOcclusal',
+        fit: ['43', '44', '45', '47', '48'],
+        margin: 0.86,
+        centerY: 0.48,
+        orbit: [-22, 0],
+        zoom: [1, 1]
+      },
+      display: { wisdom: true, forces: true, roots: true, gingiva: 55 },
+      lines: [
+        {
+          at: 0.4,
+          text: 'We can also add tandem mechanics, as in our previous video: lingual buttons on the molars and first premolar let us pull from both sides without rotation.'
+        }
+      ]
+    },
+    {
+      id: 'tandem-morph',
+      label: 'Tandem protraction — rotation cancelled, bodily translation',
+      stage: 8,
+      motion: 'morph',
+      duration: 11.1,
+      camera: {
+        preset: 'lowerOcclusal',
+        fit: ['43', '44', '45', '47', '48'],
+        margin: 0.86,
+        centerY: 0.48,
+        orbit: [0, 0],
+        zoom: [1, 1]
+      },
       display: { wisdom: true },
       lines: [
         {
           at: 0.4,
-          text: 'The second molar then translates bodily into the first-molar site; the third molar follows.'
+          text: 'This is the best way to solve molar protraction without affecting the midline, and it gives bodily movement of the molars only.'
         }
       ]
     },
     {
       id: 'final-arch',
       label: 'Final arch — bone-borne asymmetric closure',
-      stage: 5,
+      stage: 9,
       at: 3.5,
-      duration: 7.5,
+      duration: 4.5,
       camera: {
         preset: 'lowerOcclusal',
         fit: 'arch',
@@ -289,19 +347,14 @@ export default {
         orbit: [2, -1]
       },
       display: { wisdom: true },
-      lines: [
-        {
-          at: 0.4,
-          text: 'Indirect anchorage turns a dental reaction into a bone-borne one.'
-        }
-      ]
+      lines: []
     },
     {
       id: 'final-midline',
       label: 'Final midline — coincident, no tipping',
-      stage: 5,
+      stage: 9,
       at: 3.5,
-      duration: 7,
+      duration: 4.0,
       camera: {
         preset: 'frontal',
         fit: 'lowerAnterior',
@@ -310,12 +363,7 @@ export default {
         orbit: [-1, 1]
       },
       display: { wisdom: true, separation: 5 },
-      lines: [
-        {
-          at: 0.4,
-          text: 'Asymmetric closure, a coincident midline, and no lingual tipping.'
-        }
-      ]
+      lines: []
     }
   ]
 };

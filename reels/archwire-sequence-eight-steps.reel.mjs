@@ -1,5 +1,10 @@
 /**
- * The Archwire Ladder — Eight Steps from Chaos to Settling · Instagram Reel (9:16, ~98.5 s)
+ * The Archwire Ladder — Eight Steps from Chaos to Settling · Instagram Reel (9:16, ~159.4 s)
+ *
+ * Arabic variant: the user's Iraqi-Arabic transcript replaces the English lines, with the
+ * shot durations and cue starts re-timed to the measured Fish Audio takes (see
+ * references/arabic-narration-and-captions.md). Visual structure, cameras and stages are
+ * unchanged; only the narration clock is longer.
  *
  * Story logic (one argument): severe crowding is corrected by a LADDER of eight wires, each rung
  * doing one biomechanical job before the next begins. The hook names the ladder; steps one to
@@ -35,12 +40,17 @@ export default {
   fadeOut: 0.7,
 
   /**
-   * Voice-over pinning (per AGENTS.md): one provider voice for the whole reel — an unpinned
+   * Voice-over pinning (per AGENTS.md): one Fish Audio voice for the whole reel — an unpinned
    * voice lets the provider pick a different speaker per line. Same series voice as the other
-   * plans in this workspace. The key lives in the git-ignored `openrouter.local` at the repo
-   * root; `npm run reel:narrate` owns cue timing, lead-in trim, caption re-timing and the mix.
+   * plans in this workspace. The key lives in the git-ignored `fish.local` at the repo root;
+   * `npm run reel:narrate` owns cue timing, lead-in trim, caption re-timing and the mix.
    */
-  tts: { model: 'heygen/heygen-voice-1-turbo:free', voice: 'nadine', format: 'pcm' },
+  tts: {
+    provider: 'fish',
+    model: 's3-pro-free',
+    voice: 'd66f7b7c41464e968598bc2f7ba65987',
+    format: 'mp3'
+  },
 
   shots: [
     {
@@ -48,7 +58,7 @@ export default {
       label: 'Hook — the presenting maze and the ladder',
       stage: 0,
       at: 0,
-      duration: 11.4,
+      duration: 13.8,
       motion: 'still',
       camera: {
         preset: 'threeQuarterRight',
@@ -60,8 +70,8 @@ export default {
       },
       display: { roots: false, gingiva: 100, theme: 'studio', forces: false },
       lines: [
-        { at: 0.4, text: 'Severe crowding leaves this Class One arch twisted in every plane.' },
-        { at: 5.5, text: 'The correction is a ladder of eight wires, each with one job.' }
+        { at: 0.4, text: 'هذي الحالة تعاني من crowding في اغلب الاسنان وفي اغلب المحاور' },
+        { at: 5.85, text: 'في حالات الـ crowding، اول شي نفكر بيه، هو الـ arch wire sequence من الـ اثنعش فما فوق' }
       ]
     },
     {
@@ -81,7 +91,7 @@ export default {
       },
       display: { roots: false, gingiva: 100, theme: 'studio', forces: true },
       lines: [
-        { at: 0.4, text: 'Step one: a twelve-thousandths thermal wire unravels the worst rotations at sixty gentle grams.' }
+        { at: 0.4, text: 'الخطوة الاولى هي استخدام واير ١٢، الي راح يساعدنا في الغالب بالـ rotations' }
       ]
     },
     {
@@ -89,7 +99,7 @@ export default {
       label: 'Step 2 — primary alignment and leveling',
       stage: 1,
       at: 0,
-      duration: 6.6,
+      duration: 10.8,
       motion: 'morph',
       camera: {
         preset: 'upperOcclusal',
@@ -101,7 +111,7 @@ export default {
       },
       display: { roots: false, gingiva: 100, theme: 'studio', forces: true },
       lines: [
-        { at: 0.4, text: 'Step two: a sixteen keeps derotating and levels the marginal ridges toward symmetry.' }
+        { at: 0.4, text: 'الخطوة الثانية هي استخدام واير ١٤ و واير ١٦، الي راح يكملون باقي الـ rotations اضافة الى الـ tipping والـ in and out' }
       ]
     },
     {
@@ -109,7 +119,7 @@ export default {
       label: 'Step 3 — secondary alignment, slots passive',
       stage: 2,
       at: 0,
-      duration: 7.0,
+      duration: 8.3,
       motion: 'morph',
       camera: {
         preset: 'frontal',
@@ -121,7 +131,7 @@ export default {
       },
       display: { roots: false, gingiva: 100, theme: 'studio', forces: true },
       lines: [
-        { at: 0.4, text: 'Step three: an eighteen clears the last tips until the slots line up passively.' }
+        { at: 0.4, text: 'الخطوة الثالثة تشمل استخدام واير ١٨ حتى يكمل باقي الـ tipping ويكمل ايضا الـ alignment' }
       ]
     },
     {
@@ -129,7 +139,7 @@ export default {
       label: 'Step 4 — transition to rectangle, early torque, and the skip-danger',
       stage: 3,
       at: 0,
-      duration: 13.2,
+      duration: 25.9,
       motion: 'morph',
       camera: {
         preset: 'overjet',
@@ -141,8 +151,8 @@ export default {
       },
       display: { roots: true, gingiva: 30, theme: 'xray', forces: true },
       lines: [
-        { at: 0.3, text: 'That passive engagement is the green light for rectangle: sixteen by twenty-two begins the gentlest torque.' },
-        { at: 7.5, text: 'Skipping rungs spikes stiffness exponentially: a hyalinized ligament stalls the case.' }
+        { at: 0.3, text: 'ننتظر الى ان يصير واير ١٨ passive حتى نتقدم الى الخطوة الرابعة والي هي استخدام واير 16x22 حتى يبدأ بتسليط الـ torque' },
+        { at: 12.0, text: 'اذا ما سوينا اي من الخطوات هذي قبل ما نتقدم للوايرات الأكبر، فراح يصير عدنا periodontal ligament hyalinization و necrosis والحالة تبدأ تاخذ وقت كثير أكثر من المتوقع' }
       ]
     },
     {
@@ -162,7 +172,7 @@ export default {
       },
       display: { roots: true, gingiva: 30, theme: 'xray', forces: true },
       lines: [
-        { at: 0.4, text: 'Step five: an eighteen by twenty-five expresses the bulk of the torque and flattens the deep bite.' }
+        { at: 0.4, text: 'الخطوة الخامسة هي استخدام 18x25 الي راح يسويلنا معظم الـ torque الي نحتاجو' }
       ]
     },
     {
@@ -170,7 +180,7 @@ export default {
       label: 'Step 6 — sliding mechanics consolidate the spaces',
       stage: 5,
       at: 0,
-      duration: 12.2,
+      duration: 20.2,
       motion: 'morph',
       camera: {
         preset: 'frontal',
@@ -182,8 +192,8 @@ export default {
       },
       display: { roots: false, gingiva: 100, theme: 'studio', forces: true },
       lines: [
-        { at: 0.4, text: 'Step six is sliding: nineteen by twenty-five steel leaves a couple of thousandths of slop.' },
-        { at: 7.3, text: 'So the chain closes the residual spaces at minimal friction.' }
+        { at: 0.4, text: 'أما بالخطوة السادسة فنستخدم واير 19x25 stainless steel الي ما يترك الا شي بسيط من الـ interplay بينه وبين الـ bracket' },
+        { at: 11.4, text: 'وهذي كانت اول خطوة نستخدم بيها الواير الـ steel اما الخطوات السابقة فكنا معتمدين تماما على الـ Nickel Titanium' }
       ]
     },
     {
@@ -191,7 +201,7 @@ export default {
       label: 'Step 7 — major torque, near-full slot',
       stage: 6,
       at: 0,
-      duration: 7.0,
+      duration: 15.4,
       motion: 'morph',
       camera: {
         preset: 'overjet',
@@ -203,7 +213,7 @@ export default {
       },
       display: { roots: true, gingiva: 30, theme: 'xray', forces: true },
       lines: [
-        { at: 0.4, text: 'Step seven: twenty-one by twenty-five TMA nearly fills the slot and finishes the torque.' }
+        { at: 0.4, text: 'في بعض الحالات نستخدم 21x25 stainless steel او TMA حتى نكمل ما تبقى من الـ torque، ولكن لازم نكون ضابطين الـ bracket position مئة بالمئة قبل ما نستخدم هذا الحجم الكبير' }
       ]
     },
     {
@@ -211,7 +221,7 @@ export default {
       label: 'Step 8 — round steel finishing and settling',
       stage: 7,
       at: 0,
-      duration: 11.5,
+      duration: 15.8,
       motion: 'morph',
       camera: {
         preset: 'threeQuarterRight',
@@ -223,8 +233,27 @@ export default {
       },
       display: { roots: false, gingiva: 100, theme: 'studio', forces: true },
       lines: [
-        { at: 0.4, text: 'Step eight drops the rigidity: a light round steel wire with vertical settling elastics.' },
-        { at: 6.7, text: 'The posterior teeth erupt into tight intercuspation, ready for debond.' }
+        { at: 0.4, text: 'بالخطوة الثامنة والاخيرة .. اذا حسينا الامور تمام وما باقي عدنا شي بالحالة نسويه فننزل بحجم الواير الى الـ 17x25 او الـ 18 round ونضيف inter maxillary elastics' }
+      ]
+    },
+    {
+      id: 'step8-settling-hold',
+      label: 'Step 8 — settled occlusion hold under the intermaxillary-elastic line',
+      stage: 7,
+      at: 4.5,
+      duration: 14.0,
+      motion: 'still',
+      camera: {
+        preset: 'threeQuarterRight',
+        fit: 'arch',
+        margin: 0.9,
+        centerY: 0.46,
+        orbit: [0, 0],
+        zoom: [1, 1]
+      },
+      display: { roots: false, gingiva: 100, theme: 'studio', forces: true },
+      lines: [
+        { at: 0.4, text: 'يعتمد نوع واتجاه الـ intermaxillary elastic بناء على المشاكل الموجودة بالـ occlusion واشون ممكن نكدر نحصل overjet و overbite و افضل intercuspation ممكن' }
       ]
     },
     {
@@ -232,7 +261,7 @@ export default {
       label: 'Payoff — eight rungs, one ladder',
       stage: 7,
       at: 4.5,
-      duration: 14.4,
+      duration: 20.0,
       motion: 'still',
       camera: {
         preset: 'frontal',
@@ -244,8 +273,8 @@ export default {
       },
       display: { roots: false, gingiva: 100, theme: 'studio', forces: false },
       lines: [
-        { at: 0.4, text: 'Eight wires, eight jobs, and in an eighteen slot the same ladder runs one size down.' },
-        { at: 8.2, text: 'The arch that started twisted now intercuspates tightly: the ladder did the work.' }
+        { at: 0.4, text: 'هذا الـ arch wire sequence الـ standard ولكن في 90 بالمئة من الحالات احنا راح نستخدم امور اضافية وراح نواجه مشاكل الـ arch wire sequence ما ممكن يحلها لوحده' },
+        { at: 12.9, text: 'وطبعا اكيد هو راح يشتغل على فرض انه احنا خلينا الـ brackets في مواقعها الصحيحة والمثالية' }
       ]
     }
   ]

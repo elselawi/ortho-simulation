@@ -1,5 +1,5 @@
 /**
- * Tandem Mechanics — Mandibular Molar Protraction · vertical clinical explainer (~96 s).
+ * Tandem Mechanics — Mandibular Molar Protraction · vertical clinical explainer (~110 s).
  *
  * Argument: a buccal-only mesial pull creates a buccolingual yaw moment; a comparable lingual
  * chain can oppose that yaw, while crown-level tipping and anchorage still require control.
@@ -16,7 +16,7 @@ export default {
   fadeIn: 0.7,
   fadeOut: 0.7,
 
-  // Fish Audio pinned voice used for this Arabic narration.
+  // Fish Audio pinned voice used for this English narration.
   tts: {
     provider: 'fish',
     model: 's3-pro-free',
@@ -42,7 +42,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'هذي الحالة تعاني من فقدان الـ premolar الثاني وقررنا نجيب الـ molar حتى يسد الفراغ'
+          text: 'We decided to bring the molar forward to close the space left by the missing second premolar.'
         }
       ]
     },
@@ -63,7 +63,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'فالفكرة كانت هي ان نستخدم واير stainless steel حتى لا يصير عدنا tipping او rotation'
+          text: 'The idea was to use a stainless steel wire to prevent tipping or rotation.'
         }
       ]
     },
@@ -86,7 +86,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'وشدينا الـ buccal tube بالبراكيت مال الـ premolar من خلال power chain'
+          text: 'We attached the buccal tube to the premolar bracket with a power chain.'
         }
       ]
     },
@@ -108,7 +108,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'وعلى الرغم من انه استخدمنا واير steel .. راح يصير عدنا rotation لانه القوة جاية بمستوى buccal بالنسبة للـ center of resistance'
+          text: 'Even with a steel wire, rotation occurs because the force is coming at the buccal level relative to the center of resistance.'
         }
       ]
     },
@@ -131,7 +131,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'فابسط interplay بين ال buccal tube والواير راح يصير بيها rotation واذا استخدمنا واير أكبر راح يصير عدنا friction اكثر'
+          text: 'The simplest interplay between the buccal tube and the wire will cause rotation; a larger wire will cause more friction.'
         }
       ]
     },
@@ -154,7 +154,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'الحل هو ان نسلط نفس القوة بنفس المقدار على جهة الـ lingual من خلال وضع lingual button'
+          text: 'The solution is to apply the same force on the lingual side with a lingual button.'
         }
       ]
     },
@@ -176,7 +176,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'فراح يصير عدنا سحب على الجهتين ٫٫ من جهة الـ buccal ومن جهة الـ lingual'
+          text: 'Then we will have pull on both sides: from the buccal and from the lingual.'
         }
       ]
     },
@@ -198,7 +198,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'فاذا كانت القوتين متساوية او على الاقل متقاربة، راح يصير عدنا protraction وما يصير عدنا rotation'
+          text: 'If the two forces are equal, or at least close, we get protraction and no rotation.'
         }
       ]
     },
@@ -220,7 +220,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'ولكن لازم ايضا نمنع الـ mesial tipping ونستخدم واير steel قوي، مو اقل من 18x25. كذلك من نخلي buccal tube على الـ seven فهذا راح يساعد بمنع الـ mesial tipping'
+          text: 'But we must also prevent mesial tipping and use a strong steel wire, no less than 18x25. Placing a buccal tube on the seven will also help prevent mesial tipping.'
         }
       ]
     },
@@ -242,7 +242,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'فلازم نبقى نتابع الوضع، ونتأكد انه ما صار tipping وأنه movement عتصير اقرب ما يكون للـ bodily movement'
+          text: 'So we must keep monitoring to ensure no tipping and movement as close as possible to bodily movement.'
         }
       ]
     },
@@ -264,7 +264,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'لا ننسى ايضا ان نربط الـ five بباقي الـ arch حتى لا يصيرله retraction او loss of anchorage. او ممكن نستخدم miniscrew'
+          text: "Remember to tie the five to the rest of the arch so it won't retract or lose anchorage; or use a miniscrew."
         }
       ]
     },
@@ -285,7 +285,7 @@ export default {
       lines: [
         {
           at: 0.4,
-          text: 'هذي الطريقة نسميها الـ tandem mechanics وهي طريقة مستخدمة بكثرة وفعالة في الـ molar protraction'
+          text: 'This method is called tandem mechanics, a commonly used and effective method for molar protraction.'
         }
       ]
     }

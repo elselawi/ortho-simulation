@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 400" width="500" height="400" role="img" aria-label="Digital Orthodontic Indirect Bonding Tray with Embedded Brackets">
+  <defs>
+
+    <linearGradient id="resinBody" x1="15%" y1="5%" x2="85%" y2="95%">
+      <stop offset="0%" stop-color="#f0f9ff" stop-opacity="0.92" />
+      <stop offset="35%" stop-color="#dbeafe" stop-opacity="0.78" />
+      <stop offset="68%" stop-color="#e0f2fe" stop-opacity="0.86" />
+      <stop offset="100%" stop-color="#bae6fd" stop-opacity="0.76" />
+    </linearGradient>
+
+
+    <radialGradient id="toothWell" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.85" />
+      <stop offset="65%" stop-color="#cbd5e1" stop-opacity="0.42" />
+      <stop offset="100%" stop-color="#94a3b8" stop-opacity="0.55" />
+    </radialGradient>
+
+
+    <linearGradient id="bracketSteel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f8fafc" />
+      <stop offset="40%" stop-color="#cbd5e1" />
+      <stop offset="75%" stop-color="#94a3b8" />
+      <stop offset="100%" stop-color="#64748b" />
+    </linearGradient>
+
+
+    <linearGradient id="resinSheen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.25" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.75" />
+    </linearGradient>
+
+
+    <filter id="trayShadow" x="-12%" y="-12%" width="124%" height="128%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#0f172a" flood-opacity="0.18" />
+    </filter>
+
+
+    <g id="bracket">
+
+      <rect x="-11.5" y="-8.5" width="23" height="17" rx="4" fill="#e0f2fe" fill-opacity="0.65" stroke="#7dd3fc" stroke-width="1" />
+
+      <rect x="-8.5" y="-5.5" width="17" height="11" rx="2" fill="url(#bracketSteel)" stroke="#475569" stroke-width="0.9" />
+
+      <rect x="-7" y="-4.5" width="4.5" height="3.2" rx="0.8" fill="#f1f5f9" stroke="#475569" stroke-width="0.6" />
+      <rect x="2.5" y="-4.5" width="4.5" height="3.2" rx="0.8" fill="#f1f5f9" stroke="#475569" stroke-width="0.6" />
+      <rect x="-7" y="1.3" width="4.5" height="3.2" rx="0.8" fill="#e2e8f0" stroke="#475569" stroke-width="0.6" />
+      <rect x="2.5" y="1.3" width="4.5" height="3.2" rx="0.8" fill="#e2e8f0" stroke="#475569" stroke-width="0.6" />
+
+      <rect x="-8.5" y="-1.1" width="17" height="2.2" fill="#334155" />
+
+      <line x1="0" y1="-4.5" x2="0" y2="4.5" stroke="#64748b" stroke-width="0.6" />
+    </g>
+
+
+    <g id="molarTube">
+      <rect x="-13.5" y="-8.5" width="27" height="17" rx="4" fill="#e0f2fe" fill-opacity="0.65" stroke="#7dd3fc" stroke-width="1" />
+      <rect x="-10.5" y="-5.5" width="21" height="11" rx="2.2" fill="url(#bracketSteel)" stroke="#475569" stroke-width="0.9" />
+
+      <rect x="-8.5" y="-3" width="17" height="6" rx="1.2" fill="#e2e8f0" stroke="#475569" stroke-width="0.7" />
+      <rect x="-9" y="-1.1" width="18" height="2.2" fill="#334155" />
+
+      <circle cx="-6" cy="4.2" r="1.4" fill="#cbd5e1" stroke="#475569" stroke-width="0.6" />
+    </g>
+  </defs>
+
+  <g filter="url(#trayShadow)">
+
+    <path d="M 84 318
+             C 70 250, 74 176, 112 126
+             C 156 60, 344 60, 388 126
+             C 426 176, 430 250, 416 318
+             C 412 338, 376 344, 366 322
+             C 374 260, 368 202, 340 162
+             C 308 118, 192 118, 160 162
+             C 132 202, 126 260, 134 322
+             C 124 344, 88 338, 84 318 Z" fill="url(#resinBody)" stroke="#64748b" stroke-opacity="0.55" stroke-width="1.6" stroke-linejoin="round" />
+
+
+    <path d="M 140 316
+             C 132 258, 138 204, 165 166
+             C 195 124, 305 124, 335 166
+             C 362 204, 368 258, 360 316" fill="none" stroke="#ffffff" stroke-opacity="0.75" stroke-width="2" stroke-linecap="round" />
+
+
+    <g stroke="#94a3b8" stroke-opacity="0.55" stroke-width="1">
+
+      <ellipse cx="226" cy="100" rx="18" ry="12" transform="rotate(-9 226 100)" fill="url(#toothWell)" />
+      <ellipse cx="182" cy="113" rx="16" ry="11.5" transform="rotate(-27 182 113)" fill="url(#toothWell)" />
+      <ellipse cx="144" cy="142" rx="16" ry="12.5" transform="rotate(-48 144 142)" fill="url(#toothWell)" />
+      <ellipse cx="118" cy="184" rx="16" ry="13.5" transform="rotate(-68 118 184)" fill="url(#toothWell)" />
+      <ellipse cx="106" cy="233" rx="17" ry="14.5" transform="rotate(-82 106 233)" fill="url(#toothWell)" />
+      <rect x="89" y="272" width="38" height="38" rx="12" transform="rotate(-6 108 291)" fill="url(#toothWell)" />
+
+
+      <ellipse cx="274" cy="100" rx="18" ry="12" transform="rotate(9 274 100)" fill="url(#toothWell)" />
+      <ellipse cx="318" cy="113" rx="16" ry="11.5" transform="rotate(27 318 113)" fill="url(#toothWell)" />
+      <ellipse cx="356" cy="142" rx="16" ry="12.5" transform="rotate(48 356 142)" fill="url(#toothWell)" />
+      <ellipse cx="382" cy="184" rx="16" ry="13.5" transform="rotate(68 382 184)" fill="url(#toothWell)" />
+      <ellipse cx="394" cy="233" rx="17" ry="14.5" transform="rotate(82 394 233)" fill="url(#toothWell)" />
+      <rect x="373" y="272" width="38" height="38" rx="12" transform="rotate(6 392 291)" fill="url(#toothWell)" />
+    </g>
+
+
+    <g stroke="#94a3b8" stroke-opacity="0.5" stroke-width="1.1" fill="none" stroke-linecap="round">
+      <path d="M 101 284 L 115 298 M 115 284 L 101 298" />
+      <path d="M 385 284 L 399 298 M 399 284 L 385 298" />
+    </g>
+
+
+    <g stroke="#64748b" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="3 2">
+      <line x1="250" y1="74" x2="250" y2="128" />
+      <line x1="127" y1="158" x2="160" y2="176" />
+      <line x1="373" y1="158" x2="340" y2="176" />
+    </g>
+
+
+    <path d="M 92 295
+             C 82 238, 86 178, 120 132
+             C 162 72, 338 72, 380 132
+             C 414 178, 418 238, 408 295" fill="none" stroke="url(#resinSheen)" stroke-width="3.2" stroke-linecap="round" />
+
+
+
+    <use href="#bracket" transform="translate(222, 76) rotate(-10)" />
+    <use href="#bracket" transform="translate(170, 91) rotate(-28)" />
+    <use href="#bracket" transform="translate(125, 124) rotate(-49)" />
+    <use href="#bracket" transform="translate(95, 173) rotate(-69)" />
+    <use href="#bracket" transform="translate(82, 230) rotate(-83)" />
+    <use href="#molarTube" transform="translate(83, 291) rotate(-96)" />
+
+
+    <use href="#bracket" transform="translate(278, 76) rotate(10)" />
+    <use href="#bracket" transform="translate(330, 91) rotate(28)" />
+    <use href="#bracket" transform="translate(375, 124) rotate(49)" />
+    <use href="#bracket" transform="translate(405, 173) rotate(69)" />
+    <use href="#bracket" transform="translate(418, 230) rotate(83)" />
+    <use href="#molarTube" transform="translate(417, 291) rotate(96)" />
+  </g>
+</svg>

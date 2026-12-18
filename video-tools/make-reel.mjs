@@ -27,7 +27,31 @@ if (args.includes('--help') || args.includes('-h') || args.length === 0) {
   process.exit(args.length === 0 ? 1 : 0);
 }
 
-const target = args.find((arg) => !arg.startsWith('-'));
+const variantPattern = /^[a-z0-9][a-z0-9-]*$/;
+const valueOptions = new Set(['--out', '--base-url', '--quality', '--variant']);
+let target = null;
+let variant = null;
+for (let i = 0; i < args.length; i++) {
+  const arg = args[i];
+  if (arg === '--variant') {
+    const value = args[i + 1];
+    if (typeof value !== 'string' || !variantPattern.test(value)) {
+      process.stderr.write('--variant requires a nonempty lowercase slug such as "en" or "ar".\n');
+      process.exit(1);
+    }
+    variant = value;
+    i++;
+  } else if (valueOptions.has(arg)) {
+    // The renderer validates these values; skip them when finding the plan target.
+    i++;
+  } else if (!arg.startsWith('-') && target === null) {
+    target = arg;
+  }
+}
+if (!target) {
+  process.stderr.write('No reel specified. Usage: npm run reel:full -- <scenario-id> [options]\n');
+  process.exit(1);
+}
 const run = (script, scriptArgs) => {
   const result = spawnSync(process.execPath, [resolve(HERE, script), ...scriptArgs], { stdio: 'inherit' });
   return result.status ?? 1;
@@ -37,7 +61,7 @@ const renderStatus = run('render-reel.mjs', args);
 if (renderStatus !== 0) process.exit(renderStatus);
 
 // The narrator only needs the scenario id; render-only flags would make it complain.
-const narrateStatus = run('narrate-openrouter.mjs', [target]);
+const narrateStatus = run('narrate-openrouter.mjs', [target, ...(variant ? ['--variant', variant] : [])]);
 if (narrateStatus !== 0) {
   process.stderr.write(
     '\nThe silent reel + transcript are done; the voice-over step failed.\n' +

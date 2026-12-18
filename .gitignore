@@ -3,6 +3,7 @@ dist
 node_modules
 .DS_Store
 *.local
+.tmp/
 
 # Reel pipeline artifacts (tool deps, browsers and rendered videos stay local)
 recordings/

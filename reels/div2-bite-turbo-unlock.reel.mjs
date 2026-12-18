@@ -1,5 +1,5 @@
 /**
- * Class II Div 2 — Bite-Turbo Unlock · Instagram Reel (9:16, ~115 s, silent master + OpenRouter voice)
+ * Class II Div 2 — Bite-Turbo Unlock · Instagram Reel (9:16, ~122 s, silent master + Fish Audio voice)
  *
  * v2 — revised after review:
  *  - Narration rewritten as one connected argument (problem → three first-appointment moves →
@@ -23,8 +23,13 @@ export default {
   fadeIn: 0.8,
   fadeOut: 0.7,
 
-  /** Voice for `npm run reel:narrate` (OpenRouter TTS; one pinned provider voice). */
-  tts: { model: 'heygen/heygen-voice-1-turbo:free', voice: 'hugh', format: 'pcm' },
+  /** Voice for `npm run reel:narrate` (Fish Audio; one pinned provider voice). */
+  tts: {
+    provider: 'fish',
+    model: 's3-pro-free',
+    voice: 'd66f7b7c41464e968598bc2f7ba65987',
+    format: 'mp3'
+  },
 
   shots: [
     {
@@ -44,7 +49,7 @@ export default {
       label: 'Frontal close-up — why it is locked',
       stage: 0,
       at: 2.3,
-      duration: 8.3,
+      duration: 8.4,
       motion: 'still',
       camera: { preset: 'frontal', fit: 'anterior', margin: 0.78, centerY: 0.46 },
       lines: [
@@ -73,7 +78,7 @@ export default {
       label: 'Upper occlusal — the ramps and the pre-curved wire',
       stage: 1,
       at: 4.9,
-      duration: 13.0,
+      duration: 15.3,
       motion: 'still',
       camera: { preset: 'upperOcclusal', fit: 'upperAnterior', margin: 0.92, centerY: 0.46, orbit: [-3, 2] },
       lines: [
@@ -81,7 +86,7 @@ export default {
           at: 0.5,
           text: 'Behind the centrals we bond two small ramps — ready-made metal or composite.'
         },
-        { at: 6.3, text: 'The reverse-curve wire levels by relative intrusion — intruding the anteriors, extruding the premolars.' }
+        { at: 7.2, text: 'The reverse-curve wire levels by relative intrusion — intruding the anteriors, extruding the premolars.' }
       ]
     },
     {
@@ -89,7 +94,7 @@ export default {
       label: 'Three-quarter — the ramp contact resolves the load',
       stage: 1,
       at: 4.9,
-      duration: 13.3,
+      duration: 14.6,
       motion: 'still',
       camera: { preset: 'threeQuarterRight', fit: 'arch', margin: 0.9, centerY: 0.46, orbit: [-3, 2] },
       display: { forces: true },
@@ -98,23 +103,23 @@ export default {
           at: 0.5,
           text: 'When lower incisors contact the angled ramps, each biting force splits into two vectors.'
         },
-        { at: 7.1, text: 'One vector intrudes the central incisors, and the other proclines their crowns forward.' }
+        { at: 8.3, text: 'One vector intrudes the central incisors, and the other proclines their crowns forward.' }
       ]
     },
     {
       id: 'disclusion',
       label: 'Morph — disclusion protects the brackets, jaw releases',
       stage: 2,
-      duration: 12.5,
+      duration: 13.0,
       motion: 'morph',
       camera: { preset: 'frontal', fit: 'arch', margin: 0.9, centerY: 0.46 },
       display: { forces: true },
       lines: [
         {
           at: 0.5,
-          text: 'With the bite propped open, the posterior teeth disclude, so nothing can shear the lower brackets.'
+          text: 'With the bite propped open, the posterior teeth disclude, so no lower bracket is exposed to shearing.'
         },
-        { at: 8.8, text: 'Freed of interference, the mandible repositions forward.' }
+        { at: 8.3, text: 'Freed of interference, the mandible repositions forward.' }
       ]
     },
     {
@@ -122,13 +127,13 @@ export default {
       label: 'Three-quarter — rocking chair: intrusion, premolar extrusion, root torque',
       stage: 2,
       at: 6.4,
-      duration: 13.7,
+      duration: 15.3,
       motion: 'still',
       camera: { preset: 'threeQuarterLeft', fit: 'arch', margin: 0.9, centerY: 0.46, orbit: [2, -2] },
       display: { forces: true, roots: true },
       lines: [
         { at: 0.5, text: 'Meanwhile, the light wire tips each crown forward around its center of resistance.' },
-        { at: 7.1, text: 'The root apex swings palatally as each crown proclines, correcting the Division 2 inclination.' }
+        { at: 7.4, text: 'The root apex swings palatally as each crown proclines, correcting the Division 2 inclination.' }
       ]
     },
     {
@@ -161,7 +166,7 @@ export default {
     },
     {
       id: 'settle',
-      label: 'Morph — turbos off, small rectangular wire finishes the roots',
+      label: 'Morph — turbos off, full-size rectangular wire finishes the roots',
       stage: 4,
       duration: 8.8,
       motion: 'morph',
@@ -178,12 +183,12 @@ export default {
       label: 'Final occlusion — Division 1 finish',
       stage: 5,
       at: 2.9,
-      duration: 11.2,
+      duration: 12.4,
       motion: 'still',
       camera: { preset: 'frontal', fit: 'arch', margin: 0.88, centerY: 0.46, orbit: [3, -1] },
       lines: [
         { at: 0.5, text: 'A finished Class I occlusion — normal overbite, normal overjet.' },
-        { at: 5.4, text: 'Two ramps, one light wire, and two elastics — unlocked on day one.' }
+        { at: 6.2, text: 'Two ramps, one light wire, and two elastics — unlocked on day one.' }
       ]
     }
   ]

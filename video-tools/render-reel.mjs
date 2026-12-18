@@ -4,6 +4,7 @@
  *
  *   npm run reel -- deep-bite-tad-anterior-intrusion
  *   npm run reel -- reels/deep-bite-tad-anterior-intrusion.reel.mjs --check
+ *   npm run reel -- reels/variants/<id>.en.reel.mjs --variant en
  *
  * Renders `reels/<id>.reel.mjs` into:
  *   recordings/<id>/<id>-reel.mp4            1080x1920, 30 fps, H.264, watermark, silent
@@ -48,7 +49,9 @@ function parseArgs(argv) {
     out: null,
     // null = start a private studio on a free port (safe for concurrent renders).
     baseUrl: process.env.REEL_BASE_URL || null,
-    quality: 0.98
+    quality: 0.98,
+    // Optional output suffix for bilingual variants of the same scenario (e.g. --variant en).
+    variant: null
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -57,10 +60,17 @@ function parseArgs(argv) {
     else if (arg === '--out') opts.out = argv[++i];
     else if (arg === '--base-url') opts.baseUrl = argv[++i];
     else if (arg === '--quality') opts.quality = Number(argv[++i]);
+    else if (arg === '--variant') opts.variant = argv[++i];
     else if (arg === '--help' || arg === '-h') opts.help = true;
     else if (arg.startsWith('-')) throw new PlanError(`Unknown option "${arg}"`);
     else if (!opts.target) opts.target = arg;
     else throw new PlanError(`Unexpected argument "${arg}"`);
+  }
+  if (
+    opts.variant !== null &&
+    (typeof opts.variant !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(opts.variant))
+  ) {
+    throw new PlanError('--variant must be a nonempty lowercase slug such as "en" or "ar".');
   }
   return opts;
 }
@@ -76,6 +86,7 @@ Options:
   --out <path>       override the output mp4 path
   --base-url <url>   reuse an existing studio at this URL (default: a private studio on a free port)
   --quality <0..1>   intermediate frame JPEG quality (default 0.98)
+  --variant <slug>   write <id>-<slug>-reel.* instead of the scenario's primary files
 `;
 }
 
@@ -252,9 +263,10 @@ async function main() {
   let studio = null;
   let encoder = null;
   let encoded = false;
+  const baseName = opts.variant ? `${plan.scenario}-${opts.variant}` : plan.scenario;
   const videoPath = opts.out
     ? resolve(process.cwd(), opts.out)
-    : resolve(outDir, `${plan.scenario}-reel.mp4`);
+    : resolve(outDir, `${baseName}-reel.mp4`);
   const videoTmp = `${videoPath}.part-${process.pid}.mp4`;
 
   try {
@@ -373,14 +385,14 @@ async function main() {
     encoded = true;
     const elapsed = ((Date.now() - started) / 1000).toFixed(1);
 
-    const transcriptPath = resolve(outDir, `${plan.scenario}-reel.transcript.md`);
-    const srtPath = resolve(outDir, `${plan.scenario}-reel.srt`);
-    const timelinePath = resolve(outDir, `${plan.scenario}-reel.timeline.json`);
+    const transcriptPath = resolve(outDir, `${baseName}-reel.transcript.md`);
+    const srtPath = resolve(outDir, `${baseName}-reel.srt`);
+    const timelinePath = resolve(outDir, `${baseName}-reel.timeline.json`);
     writeAtomic(transcriptPath, buildTranscript(timeline, cues, { videoFile: videoPath, srtFile: srtPath }));
     writeAtomic(srtPath, buildSrt(cues));
     writeAtomic(
       timelinePath,
-      JSON.stringify(buildTimelineJson(timeline, cues, { video: videoPath, plan: planPath, title: timeline.title }), null, 2)
+      JSON.stringify(buildTimelineJson(timeline, cues, { video: videoPath, plan: planPath, title: timeline.title, variant: opts.variant || null }), null, 2)
     );
 
     log(`\n${ANSI.green}done in ${elapsed}s${ANSI.reset}`);

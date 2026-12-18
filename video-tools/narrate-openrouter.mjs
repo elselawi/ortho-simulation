@@ -4,6 +4,7 @@
  * captions. This is the default narrator: `npm run reel:narrate`.
  *
  *   npm run reel:narrate -- <scenario-id>
+ *   npm run reel:narrate -- reels/variants/<id>.en.reel.mjs --variant en
  *
  * The default provider is direct Fish Audio (`/v1/tts`), model `s3-pro-free`, voice
  * `d66f7b7c41464e968598bc2f7ba65987`, mp3. The key is read from `fish.local` at the repo root
@@ -39,6 +40,7 @@
  *   --instructions <text> optional delivery direction (OpenRouter models; direct Fish ignores it)
  *   --out <path>          override the output mp4
  *   --no-captions         skip burning captions
+ *   --variant <slug>      narrate the <id>-<slug>-reel.mp4 variant and write <id>-<slug>-final.mp4
  *   --check-key           load the active provider key and make one tiny TTS request
  */
 import { execFileSync } from 'node:child_process';
@@ -111,7 +113,8 @@ function parseArgs(argv) {
     instructions: null,
     out: null,
     captions: true,
-    checkKey: false
+    checkKey: false,
+    variant: null
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -123,10 +126,17 @@ function parseArgs(argv) {
     else if (arg === '--out') opts.out = argv[++i];
     else if (arg === '--no-captions') opts.captions = false;
     else if (arg === '--check-key') opts.checkKey = true;
+    else if (arg === '--variant') opts.variant = argv[++i];
     else if (arg === '--help' || arg === '-h') opts.help = true;
     else if (arg.startsWith('-')) throw new PlanError(`Unknown option "${arg}"`);
     else if (!opts.target) opts.target = arg;
     else throw new PlanError(`Unexpected argument "${arg}"`);
+  }
+  if (
+    opts.variant !== null &&
+    (typeof opts.variant !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(opts.variant))
+  ) {
+    throw new PlanError('--variant must be a nonempty lowercase slug such as "en" or "ar".');
   }
   return opts;
 }
@@ -147,6 +157,7 @@ Options:
   --instructions <text> optional delivery direction (OpenRouter models; direct Fish ignores it)
   --out <path>          override the output mp4
   --no-captions         skip burning captions
+  --variant <slug>      narrate the <id>-<slug>-reel.mp4 variant and write <id>-<slug>-final.mp4
   --check-key           load the active key and make one tiny TTS request, then exit
 `;
 }
@@ -624,9 +635,10 @@ async function main() {
   }
 
   const outDir = resolve(RECORDINGS_DIR, scenario);
-  const videoPath = resolve(outDir, `${scenario}-reel.mp4`);
-  const timelinePath = resolve(outDir, `${scenario}-reel.timeline.json`);
-  const srtPath = resolve(outDir, `${scenario}-reel.srt`);
+  const baseName = opts.variant ? `${scenario}-${opts.variant}` : scenario;
+  const videoPath = resolve(outDir, `${baseName}-reel.mp4`);
+  const timelinePath = resolve(outDir, `${baseName}-reel.timeline.json`);
+  const srtPath = resolve(outDir, `${baseName}-reel.srt`);
   mkdirSync(outDir, { recursive: true });
 
   const releaseOutput = await acquireLock(outputLockPath(outDir), {
@@ -671,7 +683,7 @@ async function main() {
         ` · key: ${keySource}${ANSI.reset}`
     );
 
-    const voiceDir = resolve(outDir, 'voice');
+    const voiceDir = resolve(outDir, opts.variant ? `voice-${opts.variant}` : 'voice');
     mkdirSync(voiceDir, { recursive: true });
     for (const file of readdirSync(voiceDir)) {
       if (/^cue-\d+\.(wav|mp3|pcm)$/.test(file) || /\.trim\.wav$/.test(file)) {
@@ -813,14 +825,14 @@ async function main() {
     for (const warning of warnings) log(`${ANSI.yellow}pacing: ${warning}${ANSI.reset}`);
 
     const srtContent = buildSrt(spoken);
-    const assPath = resolve(outDir, `${scenario}-reel.ass`);
+    const assPath = resolve(outDir, `${baseName}-reel.ass`);
     const assContent = buildAss(spoken, { width: timeline.width, height: timeline.height });
     assTmp = `${assPath}.part-${process.pid}.ass`;
     writeFileSync(assTmp, assContent);
 
     const output = opts.out
       ? resolve(process.cwd(), opts.out)
-      : resolve(outDir, `${scenario}-final.mp4`);
+      : resolve(outDir, `${baseName}-final.mp4`);
     mkdirSync(dirname(output), { recursive: true });
     const outputTmp = `${output}.part-${process.pid}.mp4`;
 
@@ -914,7 +926,7 @@ async function main() {
     log(`\n${ANSI.green}done${ANSI.reset}`);
     log(`  final       ${output}`);
     log(
-      `  voice-over  ${resolve(outDir, 'voice')}  ${ANSI.dim}(${spoken.length} clips · ` +
+      `  voice-over  ${voiceDir}  ${ANSI.dim}(${spoken.length} clips · ` +
         `${totalSpeech.toFixed(1)}s of speech in ${timeline.duration.toFixed(1)}s)${ANSI.reset}`
     );
     log(`  captions    ${opts.captions ? `${srtPath} (+ .ass burned in)` : 'skipped'}`);

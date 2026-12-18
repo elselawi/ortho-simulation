@@ -1,100 +1,138 @@
 /**
- * Longitudinal teaching sequence, not a biological-response prediction.
- * Stage contract: 0 initial 55°/unbracketed 31 + continuous SS bypass;
- * 1 unchanged pose + bare labial eyelet, bands off; 2 unchanged pose + thread;
- * 3 six-second prescribed 55° -> 0° derotation, eyelet/thread retained;
- * 4 two-second eyelet/thread removal + bracketed 31 in passive continuous wire.
- * Adjacent tipping and the optional opposing-force alternative are NOT animated.
+ * Micro-eyelet severe lower-incisor rotation — Arabic primary plan.
+ *
+ * Source: the user supplied Iraqi-Arabic transcript (dental terms kept in English).
+ * The plan splits the long "tooth comes out / real bracket" and "real bracket / steel
+ * ligature" sentences into separate cues at their natural clauses so the picture can
+ * change with the sentence. Only obvious spellings were corrected:
+ *   eyelit → eyelet, علدخول → عالدخول. The user's requested wording changes are applied too:
+ *   نكدر → نقدر, كدرنا → قدرنا, نعبرو → نجتازو, ثم نشك → ثم ندخل, and the wire is spoken as "12"
+ *   (the common orthodontic shorthand for 0.012 inch).
+ *
+ * Story:
+ *   s0  31 is 55° rotated and unbracketed; there is no lower archwire.
+ *   s1  a micro-eyelet is bonded on the labial surface.
+ *   s2  a continuous lower 12 NiTi archwire runs bracket-to-bracket from 47 to 37; it bows
+ *       labially mesially and lingually distally while threading through the 31 eyelet.
+ *   s3  the threaded continuous 12 NiTi arch unwinds the severe rotation to an 18° residual.
+ *   s4  the eyelet is removed; a real bracket is bonded at that residual.
+ *   s5  a stainless-steel figure-8 ligature finishes the residual rotation.
+ *   s6  finishing tie removed; aligned passive steel arches.
+ * Prescribed poses and arrows are teaching geometry, not a material or biological solver.
  */
 export default {
   scenario: 'micro-eyelet-incisor-derotation',
-  title: 'Micro-eyelet — bypass first, then derotate',
+  title: 'Micro-eyelet — 12 NiTi Tie, Then a Steel Ligature',
   fps: 30,
   width: 1080,
   height: 1920,
   fadeIn: 0.8,
   fadeOut: 0.7,
-  tts: { model: 'heygen/heygen-voice-1-turbo:free', voice: 'hugh', format: 'pcm' },
+  tts: {
+    provider: 'fish',
+    model: 's3-pro-free',
+    voice: 'd66f7b7c41464e968598bc2f7ba65987',
+    format: 'mp3'
+  },
   shots: [
     {
-      id: 'presenting-rotation', label: 'Initial — 55-degree lower incisor rotation',
-      stage: 0, at: 0, duration: 9, motion: 'still',
-      camera: { preset: 'lowerOcclusal', fit: 'lowerAnterior', margin: 0.84, centerY: 0.45 },
+      id: 'severe-rotation', label: 'Hook — severe lower-incisor rotation, no bracket',
+      stage: 0, at: 0, duration: 8.4, motion: 'still',
+      camera: { preset: 'lowerOcclusal', fit: ['43', '42', '41', '31', '32', '33'], margin: 0.86, centerY: 0.45, orbit: [-2, 2], zoom: [1.02, 1] },
       display: { forces: false, roots: false, gingiva: 100, separation: 8 },
-      lines: [{ at: 0.5, text: 'This lower left central incisor is severely rotated, leaving little room for a conventional twin bracket.' }],
+      lines: [{ at: 0.5, text: 'هذا الـ lower incisor صاير بيه rotation كلش قوي .. بحيث ما عدنا مجال حتى ان نخلي bracket' }]
     },
     {
-      id: 'span-collapse', label: 'Problem — projected span collapses',
-      stage: 0, at: 0, duration: 10, motion: 'still',
-      camera: { preset: 'lowerOcclusal', fit: 'lowerAnterior', margin: 0.87, centerY: 0.45, orbit: [-2, 2] },
+      id: 'no-wire-engagement', label: 'Problem — even the smallest wire cannot be engaged',
+      stage: 0, at: 0, duration: 9.6, motion: 'still',
+      camera: { preset: 'lowerOcclusal', fit: ['41', '31', '32'], margin: 0.94, centerY: 0.45, orbit: [0, 0] },
       display: { forces: false, roots: false, gingiva: 100, separation: 8 },
-      tag: { text: 'SPAN COLLAPSE', tone: 'warn' },
-      lines: [{ at: 0.5, text: 'With this severe rotation, the narrow crown leaves insufficient clearance and sharply reduces the usable interbracket span.' }],
+      lines: [{ at: 0.5, text: 'وحتى لو قدرنا ان نخلي bracket فما راح نقدر ان ندخل حتى ولو اصغر واير من الـ incisor الي يمو عليه' }]
     },
     {
-      id: 'niti-caution', label: 'Conceptual risk — forced NiTi engagement, not demonstrated',
-      stage: 0, at: 0, duration: 10, motion: 'still',
-      camera: { preset: 'frontal', fit: 'lowerAnterior', margin: 0.84, centerY: 0.45 },
+      id: 'deflection-limit', label: 'The trap — forced wire deflection and permanent deformation',
+      stage: 0, at: 0, duration: 12.2, motion: 'still',
+      camera: { preset: 'threeQuarterLeft', fit: ['43', '42', '41', '31', '32', '33'], margin: 0.84, centerY: 0.46, orbit: [2, -2] },
       display: { forces: false, roots: false, gingiva: 100, separation: 8 },
-      tag: { text: 'DO NOT FORCE ENGAGE', tone: 'wrong' },
-      lines: [{ at: 0.5, text: 'Do not force engagement: steep nickel titanium deflections can exceed recoverable strain, depending on the wire and activation.' }],
+      tag: { text: 'PERMANENT DEFORMATION', tone: 'wrong' },
+      lines: [{ at: 0.5, text: 'واذا اجبرنا الواير عالدخول بقوة .. ما نستفاد شي لانه الـ wire deflection بيه limit معين ومن نجتازو نكون سببنا permanent deformation' }]
     },
     {
-      id: 'bypass-support', label: 'Continuous stainless-steel bypass — adjacent tipping risk is conceptual',
-      stage: 0, at: 0, duration: 10, motion: 'still',
-      camera: { preset: 'threeQuarterLeft', fit: 'lowerAnterior', margin: 0.84, centerY: 0.45 },
+      id: 'eyelet-solution', label: 'The solution — a micro-eyelet on the labial surface',
+      stage: 1, at: 2.1, duration: 9.0, motion: 'still',
+      camera: { preset: 'lowerOcclusal', fit: ['41', '31', '32'], margin: 0.96, centerY: 0.45, orbit: [0, 0] },
       display: { forces: false, roots: false, gingiva: 100, separation: 8 },
-      lines: [{ at: 0.5, text: 'Those unwanted forces can tip adjacent teeth, so here is the fix: bypass the incisor with a continuous stabilizing wire.' }],
+      tag: { text: 'MICRO-EYELET', tone: 'right' },
+      lines: [{ at: 0.5, text: 'زين … الحل شنو؟ الحل هو انه نخلي eyelet على اعمق مكان بالـ labial surface مالتو' }]
     },
     {
-      id: 'bare-eyelet', label: 'Stage 1 — bare labial eyelet, no active thread, bands off',
-      stage: 1, at: 0.2, duration: 8, motion: 'still',
-      camera: { preset: 'frontal', fit: 'lowerAnterior', margin: 0.84, centerY: 0.45 },
+      id: 'niti-tie-engaged', label: 'Stage 2 — continuous lower 12 NiTi arch threaded through the eyelet',
+      stage: 2, at: 2.3, duration: 9.4, motion: 'still',
+      camera: { preset: 'lowerOcclusal', fit: ['47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37'], margin: 0.9, centerY: 0.45, orbit: [0, 0] },
       display: { forces: false, roots: false, gingiva: 100, separation: 8 },
-      lines: [{ at: 0.5, text: 'Bond the compact circular eyelet pad onto the accessible labial line angle, without crowding neighboring attachments.' }],
+      tag: { text: 'NiTi TIE', tone: 'right' },
+      lines: [{ at: 0.5, text: 'ثم ندخل واير Nickel titanium قياس 12 من داخل هذا الـ eyelet والى باقي الاسنان' }]
     },
     {
-      id: 'thread-connection', label: 'Stage 2 — eyelet to bypass wire, unchanged tooth pose',
-      stage: 2, at: 0.2, duration: 9, motion: 'still',
-      camera: { preset: 'threeQuarterLeft', fit: 'lowerAnterior', margin: 0.84, centerY: 0.45 },
-      display: { forces: false, roots: false, gingiva: 100, separation: 8 },
-      tag: { text: 'LIGHT TANGENTIAL FORCE', tone: 'right' },
-      lines: [{ at: 0.5, text: 'Now loop a light elastomeric thread from the eyelet to the bypass wire, directing traction tangentially.' }],
-    },
-    {
-      id: 'moment-not-couple', label: 'Mechanics — single tangential force creates a moment, not a pure couple',
-      stage: 2, at: 0.2, duration: 9, motion: 'still',
-      camera: { preset: 'lowerOcclusal', fit: 'lowerAnterior', margin: 0.84, centerY: 0.45 },
+      id: 'light-continuous', label: 'Mechanics — mesial-labial and distal-lingual bows around the threaded eyelet',
+      stage: 2, at: 2.3, duration: 8.0, motion: 'still',
+      camera: { preset: 'lowerOcclusal', fit: ['41', '31', '32'], margin: 0.95, centerY: 0.45, orbit: [1, -1] },
       display: { forces: true, roots: false, gingiva: 100, separation: 8 },
-      lines: [{ at: 0.5, text: 'This single force creates both a derotating moment and possible translation, while the base wire shares the reaction.' }],
+      lines: [{ at: 0.5, text: 'الـ deflection بهاي الحالة ما راح يكون كلش severe والقوة راح تكون light و continuous' }]
     },
     {
-      id: 'prescribed-derotation', label: 'Stage 3 — six-second prescribed derotation stretched to ten seconds',
-      stage: 3, at: 0, duration: 10, motion: 'morph',
-      camera: { preset: 'lowerOcclusal', fit: 'lowerAnterior', margin: 0.84, centerY: 0.45 },
+      id: 'derotation', label: 'Morph — the continuous 12 NiTi arch unwinds the severe rotation',
+      stage: 3, at: 0, duration: 5.2, motion: 'morph',
+      camera: { preset: 'lowerOcclusal', fit: ['41', '31', '32'], margin: 0.95, centerY: 0.45, orbit: [0, 0] },
       display: { forces: false, roots: false, gingiva: 100, separation: 8 },
-      lines: [{ at: 0.5, text: 'As the incisor turns toward the arch form, monitor translation and anchorage, adjusting the traction direction as needed.' }],
+      lines: [{ at: 0.5, text: 'فبالتالي راح يبرز هذا السن الي فايت لي جوا' }]
     },
     {
-      id: 'alternative-not-shown', label: 'Aligned hold — opposing buccal-lingual forces are an alternative, not shown',
-      stage: 3, at: 5.9, duration: 12, motion: 'still',
-      camera: { preset: 'threeQuarterLeft', fit: 'lowerAnterior', margin: 0.84, centerY: 0.45 },
+      id: 'clearance', label: 'Stage 4 — clearance achieved; bond the real bracket',
+      stage: 4, at: 2.1, duration: 5.0, motion: 'still',
+      camera: { preset: 'lowerOcclusal', fit: ['41', '31', '32'], margin: 0.94, centerY: 0.45, orbit: [0, 0] },
       display: { forces: false, roots: false, gingiva: 100, separation: 8 },
-      lines: [{ at: 0.5, text: 'An alternative, not shown here, uses paired buccal and lingual eyelets with equal, opposite, separated forces forming a couple.' }],
+      lines: [{ at: 0.5, text: 'ويصير عدنا clearance كافي انه نخلي bracket حقيقي' }]
     },
     {
-      id: 'passive-engagement', label: 'Stage 4 endpoint — eyelet removed, bracket and passive wire include 31',
-      stage: 4, at: 1.9, duration: 9, motion: 'still',
-      camera: { preset: 'frontal', fit: 'lowerAnterior', margin: 0.84, centerY: 0.45 },
+      id: 'bracket-ready', label: 'Real bracket in place — residual rotation remains',
+      stage: 4, at: 2.1, duration: 3.8, motion: 'still',
+      camera: { preset: 'threeQuarterLeft', fit: ['43', '42', '41', '31', '32', '33'], margin: 0.84, centerY: 0.46, orbit: [-2, 2] },
       display: { forces: false, roots: false, gingiva: 100, separation: 8 },
-      lines: [{ at: 0.5, text: 'Once clearance permits, remove the eyelet and bond a conventional bracket that accepts the main wire passively.' }],
+      lines: [{ at: 0.5, text: 'ومن نكون خلينا bracket حقيقي' }]
     },
     {
-      id: 'reassess', label: 'Follow-up — reassess rather than promise speed',
-      stage: 4, at: 1.9, duration: 9, motion: 'still',
-      camera: { preset: 'lowerOcclusal', fit: 'lowerAnterior', margin: 0.86, centerY: 0.45, orbit: [-2, 2] },
+      id: 'ligature-finish', label: 'Stage 5 — stainless-steel ligature finishes the residual rotation',
+      stage: 5, at: 0, duration: 7.2, motion: 'morph',
+      camera: { preset: 'lowerOcclusal', fit: ['41', '31', '32'], margin: 0.94, centerY: 0.45, orbit: [0, 0] },
       display: { forces: false, roots: false, gingiva: 100, separation: 8 },
-      lines: [{ at: 0.5, text: 'Reassess at the next visit: derotate with the small attachment first, rather than distorting the main archwire.' }],
+      tag: { text: 'SS LIGATURE FINISH', tone: 'right' },
+      lines: [{ at: 0.5, text: 'نقدر نخلي ligature wire يكون stainless steel فيصلح ما تبقى من الـ rotation' }]
     },
-  ],
+    {
+      id: 'alternative-method', label: 'Alternatives — labial and lingual buttons with opposing forces (narrated, not installed)',
+      stage: 6, at: 2.1, duration: 10.2, motion: 'still',
+      camera: { preset: 'threeQuarterLeft', fit: ['43', '42', '41', '31', '32', '33'], margin: 0.84, centerY: 0.46, orbit: [0, 0] },
+      display: { forces: false, roots: false, gingiva: 100, separation: 8 },
+      tag: { text: 'ALTERNATIVE METHOD', tone: 'warn' },
+      lines: [{ at: 0.5, text: 'اكو طرق اخرى لتصليح هذا الوضع مثل ان نخلي buttons واحد labial والثاني lingual ونشدهم بقوة متعاكسة' }]
+    },
+    {
+      id: 'no-forced-deflection', label: 'Rule — never place the bracket or wire where the tooth cannot tolerate it',
+      stage: 6, at: 2.1, duration: 10.2, motion: 'still',
+      camera: { preset: 'lowerOcclusal', fit: ['43', '42', '41', '31', '32', '33'], margin: 0.88, centerY: 0.45, orbit: [2, -2] },
+      display: { forces: false, roots: false, gingiva: 100, separation: 8 },
+      lines: [
+        { at: 0.5, text: 'كل الطرق ممكنة…' },
+        { at: 2.4, text: 'اهم شي لا نخلي bracket بمكان ما يتحملها ولا نسوي wire deflection يسببلنا permanent damage' }
+      ]
+    },
+    {
+      id: 'common-in-crowding', label: 'Closing context — severe lower anterior rotations are common in crowding',
+      stage: 6, at: 2.1, duration: 8.4, motion: 'still',
+      camera: { preset: 'lowerOcclusal', fit: 'lowerAnterior', margin: 0.9, centerY: 0.45, orbit: [-3, 3], zoom: [1.04, 1.0] },
+      display: { forces: false, roots: false, gingiva: 100, separation: 8 },
+      lines: [{ at: 0.5, text: 'علما انه الـ severe rotations بالـ lower anterior teeth جدا common ونشوفها باغلب حالات الـ crowding' }]
+    }
+  ]
 };

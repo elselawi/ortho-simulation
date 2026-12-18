@@ -1,18 +1,14 @@
 /**
- * Bite Turbos — Early Occlusal Uncoupling · Instagram Reel (9:16, ~98 s, silent)
+ * Bite Turbos — Early Occlusal Uncoupling · Arabic Reel (9:16, ~108.9 s).
  *
- * Story logic: a deep bite is a *vertical* problem, so the reel lives on frontal and occlusal
- * views. The palatal composite ramps are shown from above (upperOcclusal — the only preset that
- * sees a palatal surface), the GIC stop from a tight lower-occlusal fit on the first-molar pair
- * (the two molars frame the stop and crop the upper attachments out), and the load-path vectors
- * from a 3/4 view with forces on. Occlusal shots of stages that carry auxiliaries are avoided
- * except where the fit crops the opposite arch's attachments out of frame, so nothing floats
- * unsupported.
+ * Arabic transcript supplied by the user (Iraqi dialect, dental terms kept in English). Cue starts are packed from the measured Fish takes (pinned voice) with enough air for the
+ * word-pacing gate; the takes need a longer timeline than the original 98.5 s script, so later
+ * cues are moved and the reel ends at ~108.9 s. No wording was changed.
  *
- * Narration register: plain clinical speech for clinicians — everyday ortho words only
- * (deep bite, brackets, elastics, erupts, ramps, stops). No "vector / occlusal contact /
- * interference / shear / intermaxillary / sagittal protraction" phrasing; the mechanism is
- * said the way it is said chairside.
+ * Every cue is one shot; occlusal shots are used only while the elastics are off (the upper
+ * anchor of an intermaxillary elastic would float in `lowerOcclusal`). The six-point Class II box
+ * is introduced in the stage-2 morph, shown close up with its anchors, and carried through the
+ * finishing shots.
  */
 export default {
   scenario: 'bite-turbos-occlusal-uncoupling',
@@ -23,168 +19,251 @@ export default {
   fadeIn: 0.8,
   fadeOut: 0.7,
 
-  /** Voice used by `npm run reel:narrate` (OpenRouter TTS; one pinned provider voice). */
-  tts: { model: 'heygen/heygen-voice-1-turbo:free', voice: 'hugh', format: 'pcm' },
+  tts: {
+    provider: 'fish',
+    model: 's3-pro-free',
+    voice: 'd66f7b7c41464e968598bc2f7ba65987',
+    format: 'mp3'
+  },
 
   shots: [
     {
-      id: 'hook',
-      label: 'Hook — the locked deep bite',
+      id: 'deep-bite',
+      label: 'الـ deep bite القوي',
       stage: 0,
-      duration: 7,
+      duration: 8.36,
       motion: 'still',
       camera: { preset: 'frontal', fit: 'arch', margin: 0.92, centerY: 0.46, zoom: [1.06, 1.0] },
       lines: [
         {
           at: 0.5,
-          text: 'In this deep bite, the back teeth are locked firmly together.'
+          text: 'في مثل هذه الحالة نلاحظ الـ deep bite كلش قوي بحيث حتى ممكن ان يعمل debonding للـ brackets'
         }
       ]
     },
     {
-      id: 'overlap',
-      label: 'Frontal close-up — the overlap',
+      id: 'lower-incisors-hidden',
+      label: 'الـ lower incisors مختفية',
       stage: 0,
-      duration: 5,
+      duration: 4.95,
       motion: 'still',
       camera: { preset: 'frontal', fit: 'anterior', margin: 0.78, centerY: 0.46 },
-      lines: [{ at: 0.4, text: 'The lower incisors almost disappear behind the uppers.' }]
-    },
-    {
-      id: 'spee-problem',
-      label: 'Lower occlusal — premolars with no room',
-      stage: 0,
-      duration: 6.8,
-      motion: 'still',
-      camera: { preset: 'lowerOcclusal', fit: 'arch', margin: 0.92, centerY: 0.46 },
       lines: [
         {
-          at: 0.4,
-          text: 'Underneath, the premolars sit low, with no room to erupt.'
+          at: 0,
+          text: 'نلاحظ ان الـ lower incisors مختفية تماما خلف الـ upper arch'
         }
       ]
     },
     {
-      id: 'ramps',
-      label: 'Upper occlusal — composite ramps behind the centrals',
+      id: 'premolars-locked',
+      label: 'الـ premolars وما عدها مجال للـ eruption',
+      stage: 0,
+      duration: 9.54,
+      motion: 'still',
+      camera: { preset: 'lowerOcclusal', fit: 'arch', margin: 0.92, centerY: 0.46, zoom: [1.04, 1.0] },
+      lines: [
+        {
+          at: 0,
+          text: 'بينما الضواحك او الـ premolars مختفية تماما وما عدها مجال للـ eruption .. هذي اوضح علامات الـ class two Division two'
+        }
+      ]
+    },
+    {
+      id: 'palatal-ramps',
+      label: 'Upper occlusal — الـ bite raisers على الـ palatal side',
       stage: 1,
       at: 4.4,
-      duration: 11.8,
+      duration: 5.36,
       motion: 'still',
       camera: { preset: 'upperOcclusal', fit: 'upperAnterior', margin: 0.92, centerY: 0.46, orbit: [-3, 2] },
       lines: [
         {
-          at: 0.4,
-          text: 'So we bond small composite ramps behind the upper central incisors.'
-        },
-        { at: 7.2, text: 'Ready-made metal and acrylic ramps work the same way.' }
+          at: 0,
+          text: 'فأول خطوة نسويها هي bite raisers بالـ palatal side مال الـ incisors'
+        }
       ]
     },
     {
-      id: 'stops',
-      label: 'Lower occlusal — glass ionomer stop on the first molar',
+      id: 'ready-made-turbos',
+      label: 'Upper occlusal — الـ bite turbos الجاهزة',
       stage: 1,
       at: 4.4,
-      duration: 7.8,
+      duration: 5.78,
+      motion: 'still',
+      camera: { preset: 'upperOcclusal', fit: ['11', '21'], margin: 0.55, centerY: 0.46, orbit: [6, 10] },
+      lines: [
+        {
+          at: 0,
+          text: 'ممكن نستخدم bite turbos والي هي تجي ready made وراح تعمل نفس الغرض'
+        }
+      ]
+    },
+    {
+      id: 'gic-stops',
+      label: 'Lower occlusal — الـ GIC bite raisers',
+      stage: 1,
+      at: 4.4,
+      duration: 5.36,
       motion: 'still',
       camera: { preset: 'lowerOcclusal', fit: ['46', '45'], margin: 0.9, centerY: 0.46 },
       lines: [
         {
-          at: 0.4,
-          text: 'A glass ionomer stop lifts the bite on each lower first molar.'
+          at: 0,
+          text: 'نضيف ايضا GIC bite raisers على الـ occlusal side مال الـ posteriors'
         }
       ]
     },
     {
-      id: 'contact',
-      label: 'The bite touches only on the turbos',
+      id: 'turbos-only',
+      label: 'الاطباق فقط على الـ bite turbos',
       stage: 1,
       at: 4.4,
-      duration: 10.2,
+      duration: 6.61,
       motion: 'still',
       camera: { preset: 'threeQuarterRight', fit: 'arch', margin: 0.9, centerY: 0.46, orbit: [-3, 2] },
-      display: { forces: true },
       lines: [
-        { at: 0.4, text: 'The bite now touches only the turbos.' },
         {
-          at: 4.0,
-          text: 'So chewing force runs down the tooth, not sideways onto the brackets.'
+          at: 0,
+          text: 'الى ان نجعل الاطباق يكون فقط على الـ bite turbos في كل انحاء الـ arch'
         }
       ]
     },
     {
-      id: 'unlock',
-      label: 'Morph — the back teeth are free',
-      stage: 2,
-      duration: 10.2,
-      motion: 'morph',
-      camera: { preset: 'frontal', fit: 'arch', margin: 0.92, centerY: 0.46 },
-      display: { forces: true },
+      id: 'chewing-force',
+      label: 'قوة المضغ على الـ long axis — root view (cutaway)',
+      stage: 1,
+      at: 4.4,
+      duration: 10.78,
+      motion: 'still',
+      camera: { preset: 'threeQuarterLeft', fit: 'arch', margin: 0.9, centerY: 0.46, orbit: [2, -2] },
+      display: { forces: true, roots: true, gingiva: 40 },
       lines: [
         {
-          at: 0.4,
-          text: 'With the front teeth propped open, the back teeth lose contact.'
-        },
-        { at: 6.2, text: 'So the premolars erupt freely into the space.' }
+          at: 0,
+          text: 'بهذه الطريقة، من المريض راح يمضغ فراح تكون قوة المضغ نازلة بشكل موازي للـ long axis of the tooth وتكون خلف الـ center of resistance'
+        }
       ]
     },
     {
-      id: 'elastic',
-      label: 'Early box elastics on the premolars',
-      stage: 2,
-      at: 5.4,
-      duration: 11.7,
+      id: 'protrusion-tendency',
+      label: 'الـ incisors والـ protrusion',
+      stage: 1,
+      at: 4.4,
+      duration: 7.61,
       motion: 'still',
+      camera: { preset: 'overjet', fit: 'arch', margin: 0.9, centerY: 0.46 },
+      display: { forces: true },
+      lines: [
+        {
+          at: 0,
+          text: 'فتدفع الـ incisors وتوسيلهم protrusion .. اضافة الى انه الـ premolars حاليا ما بيهم contact'
+        }
+      ]
+    },
+    {
+      id: 'class-ii-elastics',
+      label: 'Morph — الـ intermaxillary elastics',
+      stage: 2,
+      duration: 9.22,
+      motion: 'morph',
       camera: { preset: 'threeQuarterRight', fit: 'arch', margin: 0.92, centerY: 0.46, orbit: [-2, 2] },
       display: { forces: true },
       lines: [
         {
-          at: 0.4,
-          text: 'Early box elastics, upper to lower, bridge the premolars on each side.'
-        },
-        { at: 7.2, text: 'Gently pulling the teeth back into the bite.' }
+          at: 0,
+          text: 'فنكدر نضيف intermaxillary elastics بطريقة معينة حتى نسيطر على الـ protrusion مال الـ arch ونسوي extrusion للـ premolars'
+        }
       ]
     },
     {
-      id: 'ramp-work',
-      label: 'Morph — ramps hold the front open',
-      stage: 3,
-      duration: 9,
-      motion: 'morph',
-      camera: { preset: 'frontal', fit: 'arch', margin: 0.9, centerY: 0.46 },
+      id: 'start-elastics-early',
+      label: 'الـ elastics من وقت مبكر',
+      stage: 2,
+      at: 5.4,
+      duration: 5.05,
+      motion: 'still',
+      camera: { preset: 'threeQuarterRight', fit: ['13', '14', '15', '44', '45', '46'], margin: 0.8, centerY: 0.46 },
       display: { forces: true },
       lines: [
         {
-          at: 0.5,
-          text: 'The ramps hold the front open while the premolars keep rising.'
+          at: 0,
+          text: 'وأشكد نبدأ بالـ intermaxillary elastics من وقت اكثر اشكد احسن'
+        }
+      ]
+    },
+    {
+      id: 'occlusion-returns',
+      label: 'Morph — الاطباق يرجع لطبيعته',
+      stage: 3,
+      duration: 3.37,
+      motion: 'morph',
+      camera: { preset: 'frontal', fit: 'arch', margin: 0.9, centerY: 0.46 },
+      lines: [
+        {
+          at: 0,
+          text: 'فيرجع الاطباق على وضعه الطبيعي والصحيح'
+        }
+      ]
+    },
+    {
+      id: 'wire-and-force-changes',
+      label: 'تبديل الواير والـ brackets والـ elastic',
+      stage: 3,
+      at: 5.4,
+      duration: 8.62,
+      motion: 'still',
+      camera: { preset: 'threeQuarterRight', fit: 'arch', margin: 0.9, centerY: 0.46, orbit: [-2, 2] },
+      display: { forces: true },
+      lines: [
+        {
+          at: 0,
+          text: 'ممكن كلما تتقدم الحالة نبدل الواير أو نبدل موضع الـ brackets مال premolars أو نزيد قوة اللاستيك'
         }
       ]
     },
     {
       id: 'turbos-off',
-      label: 'Morph — turbos off, lower arch settles',
+      label: 'Morph — شيل الـ bite turbos',
       stage: 4,
-      duration: 7.5,
+      duration: 7.45,
       motion: 'morph',
-      camera: { preset: 'lowerOcclusal', fit: 'arch', margin: 0.9, centerY: 0.46 },
+      camera: { preset: 'threeQuarterRight', fit: 'arch', margin: 0.9, centerY: 0.46, orbit: [-2, 2] },
       lines: [
         {
-          at: 0.4,
-          text: 'Once the back teeth meet again, the turbos come off.'
+          at: 0,
+          text: 'ومن نشوف انه الـ premolars الـ upper اصبحو بتماس مع الـ lower فنكدر نشيل الـ bite turbos'
         }
       ]
     },
     {
-      id: 'final',
-      label: 'Final occlusion',
+      id: 'normal-overjet-overbite',
+      label: 'Overjet و overbite طبيعي',
+      stage: 4,
+      at: 4.5,
+      duration: 4.94,
+      motion: 'still',
+      camera: { preset: 'frontal', fit: 'arch', margin: 0.9, centerY: 0.46 },
+      lines: [
+        {
+          at: 0,
+          text: 'وباكمال اللاستيكات نحصل على overjet و overbite طبيعي'
+        }
+      ]
+    },
+    {
+      id: 'crossbite-closing',
+      label: 'نفس الطريقة للـ anterior cross bite',
       stage: 5,
       at: 2.9,
-      duration: 11.5,
+      duration: 5.93,
       motion: 'still',
       camera: { preset: 'frontal', fit: 'arch', margin: 0.9, centerY: 0.46, orbit: [3, -1] },
       lines: [
-        { at: 0.5, text: 'A normal overbite, and every tooth meets its partner.' },
-        { at: 5.6, text: 'The same trick unlocks crossbites, so the uppers can jump forward.' }
+        {
+          at: 0,
+          text: 'وأخيرا٫٫٫ نفس الطريقة ممكن نستخدمها في حل حالات الـ anterior cross bite'
+        }
       ]
     }
   ]

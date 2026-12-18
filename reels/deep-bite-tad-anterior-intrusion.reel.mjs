@@ -17,6 +17,9 @@ export default {
   fadeIn: 0.8,
   fadeOut: 0.7,
 
+  /** Slightly transparent gingiva with visible roots throughout the reel (every shot inherits it). */
+  display: { gingiva: 65, roots: true },
+
   /** Voice used by `npm run reel:narrate` (OpenRouter TTS; one pinned provider voice). */
   tts: { model: 'heygen/heygen-voice-1-turbo:free', voice: 'hugh', format: 'pcm' },
 
